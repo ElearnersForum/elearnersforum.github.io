@@ -1276,8 +1276,8 @@ function renderObserve(){
   drafts.forEach(r => r.visitId ? (visits[r.visitId] ||= []).push(r) : loose.push(r));
   const vlist = Object.entries(visits).map(([id, rs]) => ({id, rs, storeId:rs[0].storeId, storeName:rs[0].storeName, started:Math.min(...rs.map(r=>r.startedAt||0)), last:Math.max(...rs.map(r=>r.updatedAt||0))})).sort((a,b)=>b.last-a.last);
   return `<div class="pagehead"><div><h1>My stores</h1><p>Start a visit at a store: every questionnaire assigned to you is available in it, store-level and individual. Answers save as you go; nothing is final until you submit.</p></div></div>
-  ${vlist.length || loose.length ? `<h3 style="margin:4px 0 10px">Visits in progress</h3><div class="grid g3" style="margin-bottom:22px">
-    ${vlist.map(v=>`<div class="card store"><h3>${esc(v.storeName)}</h3><div class="meta">Started ${fmtDT(v.started)} · ${v.rs.length} form(s) in progress<br>${v.rs.map(r=>esc(r.questionnaireName.split(" · ")[0])+(r.staffName?" ("+esc(r.staffName)+")":"")).join(", ")}</div><div class="btnrow"><button class="btn sm" data-visit="${esc(v.id)}" data-store="${esc(v.storeId)}" data-started="${v.started}">Continue visit</button><button class="btn danger sm" data-vdiscard="${esc(v.id)}">Discard</button></div></div>`).join("")}
+  ${vlist.length || loose.length ? `<h3 style="margin:4px 0 10px">Visits with pending forms</h3><div class="grid g3" style="margin-bottom:22px">
+    ${vlist.map(v=>`<div class="card store"><h3>${esc(v.storeName)}</h3><div class="meta">Started ${fmtDT(v.started)} · ${v.rs.length} pending form(s)<br>${v.rs.map(r=>esc(r.questionnaireName.split(" · ")[0])+(r.staffName?" ("+esc(r.staffName)+")":"")).join(", ")}</div><div class="btnrow"><button class="btn sm" data-visit="${esc(v.id)}" data-store="${esc(v.storeId)}" data-started="${v.started}">Continue visit</button><button class="btn danger sm" data-vdiscard="${esc(v.id)}">Discard</button></div></div>`).join("")}
     ${loose.map(r=>`<div class="card store"><h3>${esc(r.storeName)}</h3><div class="meta">${esc(r.staffName)} · ${esc(r.questionnaireName)}<br>Last saved ${fmtDT(r.updatedAt)}</div><div class="btnrow"><button class="btn sm" data-cont="${esc(r.id)}">Continue</button><button class="btn danger sm" data-discard="${esc(r.id)}">Discard</button></div></div>`).join("")}</div>` : ""}
   ${stores.length?`<div class="grid g3">${stores.map(s=>{ const n = qnsForObserver(byId("users", S.me.id) || S.me, s.clientId).length;
     return `<div class="card store"><h3>${esc(s.name)}</h3><div class="meta">${esc(nameOf("clients",s.clientId))} · ${esc(nameOf("locations",s.locationId))}<br>${n} questionnaire(s) available · ${DB.reports.filter(r=>r.storeId===s.id&&r.status==="submitted").length} submitted report(s)</div><button class="btn" data-start="${esc(s.id)}">Start visit</button></div>`; }).join("")}</div>`
@@ -1338,8 +1338,9 @@ function latestFor(key, qnId){ return personReports(key).filter(r => r.questionn
 function personStatus(key, role){
   const forms = personForms(key, role), rows = forms.map(q => ({q, r: latestFor(key, q.id)}));
   const drafts = rows.filter(x => x.r && x.r.status === "draft"), started = rows.filter(x => x.r);
-  return {forms, rows, drafts, started, complete: started.filter(x => formComplete(x.r)).length,
-    canSubmit: drafts.length > 0 && drafts.every(x => formComplete(x.r)), allSubmitted: started.length > 0 && started.every(x => x.r.status === "submitted")};
+  const ready = drafts.filter(x => formComplete(x.r)), pending = drafts.filter(x => !formComplete(x.r));
+  return {forms, rows, drafts, started, ready, pending, complete: started.filter(x => formComplete(x.r)).length,
+    canSubmit: ready.length > 0, allSubmitted: started.length > 0 && started.every(x => x.r.status === "submitted")};
 }
 const personLabel = key => key ? (personReports(key)[0]?.staffName || S.visit.staff || key) : "Store level";
 function renderVisit(){
@@ -1364,8 +1365,10 @@ function renderVisit(){
     const badge = k === key ? `<span class="pill ok">Observing now</span>` : ps.allSubmitted ? `<span class="pill good">Submitted ${lastSub?new Date(lastSub).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):""}</span>`
       : ps.started.length ? `<span class="pill draft">${ps.complete} of ${ps.started.length} complete</span>` : `<span class="pill draft">Not started</span>`;
     return `<div class="frow"><span style="flex:1;min-width:200px"><b>${esc(k ? personLabel(k) : "Store level")}</b>${rl?` · ${esc(rl)}`:""}<br><span class="small muted">${ps.started.length ? ps.started.map(x=>esc(x.q.name.split(" · ")[0])).join(", ") : k ? "No forms yet" : "Forms not about a named person"}</span></span>${badge}${k !== key ? `<button class="btn ghost sm" data-person="${esc(k ? personLabel(k) : "")}" data-prole="${esc(rl||"")}">Switch to</button>` : ""}</div>`; }).join("");
-  const why = st.canSubmit ? (notStarted ? `${notStarted} form(s) not started will not be included.` : `All ${st.drafts.length} form(s) are complete.`)
-    : st.drafts.length ? `Finish all of ${esc(name)}’s forms, then submit them together. ${incomplete.map(x => `${esc(x.q.name.split(" · ")[0])}: ${missingItems(x.r.items||[]).length || "no"} answer(s) still needed`).join(" · ")}`
+  const pendTxt = incomplete.map(x => `${esc(x.q.name.split(" · ")[0])}: ${missingItems(x.r.items||[]).length || "no"} answer(s) still needed`).join(" · ");
+  const why = st.canSubmit ? (st.pending.length ? `${st.ready.length} completed form(s) can be submitted now. ${st.pending.length} pending form(s) stay saved for ${esc(name)} to finish and submit on a later date (${pendTxt}).`
+        : notStarted ? `All started forms are complete. ${notStarted} form(s) not started will not be included.` : `All ${st.drafts.length} form(s) are complete.`)
+    : st.drafts.length ? `Complete at least one form to submit. ${pendTxt}`
     : st.allSubmitted ? `Everything for ${esc(name)} has been submitted.` : `Start a form to begin observing ${esc(name)}.`;
   return `<div class="pagehead"><div><h1>${esc(store.name)}</h1><p>Visit started ${fmtDT(v.startedAt)} · ${esc(nameOf("clients",store.clientId))}</p></div>
     <button class="btn ghost" id="vHome">← My stores</button></div>
@@ -1378,7 +1381,7 @@ function renderVisit(){
       ${st.started.length ? `<span class="pill ${st.canSubmit||st.allSubmitted?"good":"ok"}">${st.complete} of ${st.started.length} complete</span>` : ""}</div>
     <div style="margin-top:6px">${st.rows.length ? st.rows.map(row).join("") : `<p class="muted" style="padding:12px 0">${key && !role ? "Choose the team member’s designation above to see the questionnaires for their role." : "No questionnaires are assigned for this."}</p>`}</div>
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px;padding-top:14px;border-top:1px solid var(--line)"><span class="small muted" style="flex:1;min-width:220px">${why}</span>
-      <button class="btn" id="vSubmitPerson" ${st.canSubmit?"":"disabled"}>Submit all for ${esc(name)}</button></div></div>
+      <button class="btn" id="vSubmitPerson" ${st.canSubmit?"":"disabled"}>${st.pending.length && st.ready.length ? `Submit ${st.ready.length} completed for ${esc(name)}` : `Submit all for ${esc(name)}`}</button></div></div>
   <h3 style="margin:6px 0 10px">Team members in this visit</h3><div class="card" style="padding:6px 18px">${people}</div>`;
 }
 AFTER.visit = () => {
@@ -1395,28 +1398,30 @@ AFTER.visit = () => {
 };
 async function submitPerson(key){
   const role = key ? (S.visit.role || personRole(key)) : "", st = personStatus(key, role), name = key ? (S.visit.staff || personLabel(key)) : "Store level";
-  const bad = st.drafts.filter(x => !formComplete(x.r));
+  const bad = st.pending;
   if (!st.drafts.length) return toast(`Nothing to submit for ${name} yet.`);
-  if (bad.length) { openModal(`Finish ${name}’s forms first`, `<p>These forms still need answers before ${esc(name)}’s observation can be submitted:</p><ul>${bad.map(x=>`<li><b>${esc(x.q.name)}</b> — ${missingItems(x.r.items||[]).length || "no"} answer(s) still needed</li>`).join("")}</ul>`,
+  if (!st.ready.length) { openModal(`No completed forms yet`, `<p>None of ${esc(name)}’s forms is complete yet:</p><ul>${bad.map(x=>`<li><b>${esc(x.q.name)}</b> — ${missingItems(x.r.items||[]).length || "no"} answer(s) still needed</li>`).join("")}</ul>`,
       [{label:"Close",cls:"ghost"},{label:"Open " + bad[0].q.name.split(" · ")[0], fn:()=>{ setTimeout(()=>go("form",{reportId:bad[0].r.id}),0); }}]); return; }
   const notStarted = st.rows.filter(x => !x.r);
-  const list = st.drafts.map(x => { const sc = scoreItems(x.r.items); return `<li>${esc(x.q.name)}${sc.max?` — ${pctTxt(sc.pct)}`:""}</li>`; }).join("");
-  if (!await confirmBox(`Submit all for ${name}`, `Submit ${st.drafts.length} form(s) for <b>${esc(name)}</b>${role?` (${esc(role)})`:""} as one observation?<ul>${list}</ul>${notStarted.length?`<p class="small muted">Not started, so not included: ${notStarted.map(x=>esc(x.q.name.split(" · ")[0])).join(", ")}</p>`:""}Once submitted the forms are locked and the admin is notified.`, "Submit all", "")) return;
+  const list = st.ready.map(x => { const sc = scoreItems(x.r.items); return `<li>${esc(x.q.name)}${sc.max?` — ${pctTxt(sc.pct)}`:""}</li>`; }).join("");
+  const keep = bad.length ? `<p style="margin-top:10px"><b>Kept as pending</b> — saved for ${esc(name)} so you can finish and submit them on a later date:</p><ul>${bad.map(x=>`<li>${esc(x.q.name)} — ${missingItems(x.r.items||[]).length || "no"} answer(s) still needed</li>`).join("")}</ul>` : "";
+  if (!await confirmBox(bad.length ? `Submit completed forms for ${name}` : `Submit all for ${name}`, `Submit ${st.ready.length} completed form(s) for <b>${esc(name)}</b>${role?` (${esc(role)})`:""}?<ul>${list}</ul>${keep}${notStarted.length?`<p class="small muted">Not started, so not included: ${notStarted.map(x=>esc(x.q.name.split(" · ")[0])).join(", ")}</p>`:""}Submitted forms are locked and the admin is notified.`, bad.length ? "Submit completed" : "Submit all", "")) return;
   const now = Date.now(), sid = rid(), done = [];
-  for (const x of st.drafts) { const sc = scoreItems(x.r.items);
+  for (const x of st.ready) { const sc = scoreItems(x.r.items);
     await B.update("reports", x.r.id, {score:sc.score, max:sc.max, pct:sc.pct, updatedAt:now, submittedAt:now, status:"submitted", submissionId:sid}); done.push({...x.r, score:sc.score, max:sc.max, pct:sc.pct, submittedAt:now}); }
   if (S.view === "form") { document.body.querySelector(".sticky")?.remove(); draft = null; dirty = false; go("visit", {visit:S.visit}); }
-  toast(`${name}: ${done.length} form(s) submitted. Sending alert email…`, 3000);
-  try { await sendPersonAlert(done, name, role); for (const r of done) B.update("reports", r.id, {emailStatus:"sent"}).catch(()=>{}); toast(`${name}’s observation submitted and admin notified ✓`); }
+  toast(`${name}: ${done.length} form(s) submitted${bad.length ? `, ${bad.length} kept as pending` : ""}. Sending alert email…`, 3000);
+  try { await sendPersonAlert(done, name, role, bad.map(x => x.q.name)); for (const r of done) B.update("reports", r.id, {emailStatus:"sent"}).catch(()=>{}); toast(`${name}’s observation submitted and admin notified ✓`); }
   catch(err){ for (const r of done) B.update("reports", r.id, {emailStatus:"failed"}).catch(()=>{}); toast("Submitted. The alert email could not be sent: " + err.message, 5000); }
 }
-async function sendPersonAlert(reports, name, role){
+async function sendPersonAlert(reports, name, role, pendingNames){
   const key = alertCfg().web3formsKey; if (!key) throw new Error("Email alerts aren’t switched on yet. Ask the admin to add the access key in Settings.");
   const r0 = reports[0], body = { access_key:key, from_name:"Store Observation Tracker",
     subject:`Observation submitted – ${name}${role?` (${role})`:""} · ${r0.storeName}`,
     "Observer": r0.observerName, "Client": r0.clientName, "Store": r0.storeName, "Location": r0.locationName || "",
     "Team member observed": name + (role ? ` (${role})` : ""), "Forms submitted": String(reports.length), "Submitted at": fmtDT(reports[0].submittedAt) };
   reports.forEach((r, i) => { const sc = scoreItems(r.items); body[`Form ${i+1}`] = `${r.questionnaireName} — ${sc.max ? `${pctTxt(sc.pct)} (${sc.score}/${sc.max})` : "notes, not scored"}${r.remarks ? ` · Remarks: ${r.remarks}` : ""}`; });
+  if (pendingNames && pendingNames.length) body["Still pending (to be submitted later)"] = pendingNames.join("; ");
   body["Open the app"] = location.origin + location.pathname;
   let res; try { res = await fetch("https://api.web3forms.com/submit", {method:"POST", headers:{"Content-Type":"application/json","Accept":"application/json"}, body:JSON.stringify(body)}); }
   catch(e){ throw new Error("Couldn’t reach the email service (check the internet connection)."); }
@@ -1446,7 +1451,7 @@ function renderForm(v){
   let st = document.body.querySelector(".sticky"); if (!st) { st = document.createElement("div"); st.className = "sticky"; document.body.appendChild(st); }
   st.innerHTML = `<div class="in"><div><div class="small" style="color:var(--night-muted)">Live score</div><div class="score" id="lsc">—</div></div>
     <div class="prog"><div class="small">${draft.visitId ? `<span id="lperson"></span> · ` : ""}<span id="lans">0/0 answered</span> · <span class="saved" id="lsv">Saved</span></div><div class="track"><div class="fill" id="lpb" style="width:0"></div></div></div>
-    <button class="btn" id="submitR">${draft.visitId ? `Submit all for ${esc(draft.staffName || "store level")}` : "Submit report"}</button></div>`;
+    <button class="btn" id="submitR">${draft.visitId ? `Submit for ${esc(draft.staffName || "store level")}` : "Submit report"}</button></div>`;
   v.querySelectorAll(".rate button").forEach(b => b.onclick = () => { const i=+b.dataset.i; const it=draft.items[i]; const val = b.dataset.v;
     if (it.qtype === "multi") { const a = Array.isArray(it.value) ? [...it.value] : []; const k = a.indexOf(val); k>=0 ? a.splice(k,1) : a.push(val); it.value = a.length ? a : null;
       b.classList.toggle("on", a.includes(val)); }
@@ -1479,9 +1484,11 @@ function renderForm(v){
     if (!draft.visitId) return submitReport(groups);
     const miss = missingItems(draft.items);
     document.querySelectorAll(".q.missing").forEach(e=>e.classList.remove("missing"));
-    if (miss.length) { miss.forEach(x=>{ const q=$("#q"+x.i); q?.classList.add("missing"); const sec=q?.closest(".module"); if (sec && S.openSection) S.openSection(+sec.id.slice(3), true); }); $("#q"+miss[0].i)?.scrollIntoView({behavior:"smooth",block:"center"});
-      return toast(`${miss.length} question(s) in this form still need an answer before ${draft.staffName || "the store-level forms"} can be submitted.`, 5000); }
-    await flushDraft(); S.visit.staff = draft.staffName || ""; S.visit.role = draft.staffRole || S.visit.role; await submitPerson(pKey(draft.staffName)); };
+    await flushDraft(); S.visit.staff = draft.staffName || ""; S.visit.role = draft.staffRole || S.visit.role;
+    if (miss.length) { const ps = personStatus(pKey(draft.staffName), draft.staffRole || S.visit.role);
+      miss.forEach(x=>{ const q=$("#q"+x.i); q?.classList.add("missing"); const sec=q?.closest(".module"); if (sec && S.openSection) S.openSection(+sec.id.slice(3), true); }); $("#q"+miss[0].i)?.scrollIntoView({behavior:"smooth",block:"center"});
+      if (!ps.ready.length) return toast(`${miss.length} question(s) in this form still need an answer. You can leave it pending and come back later.`, 5000);
+      return submitPerson(pKey(draft.staffName)); } S.visit.staff = draft.staffName || ""; S.visit.role = draft.staffRole || S.visit.role; await submitPerson(pKey(draft.staffName)); };
   updateLive(groups);
 }
 const S03_TIPS = {0:"Not done",1:"Attempted, with clear gaps",2:"Done, with small gaps",3:"Done well and consistently; a model for others",na:"Did not apply in this interaction"};
@@ -1596,7 +1603,9 @@ function renderReports(){
   const stores = [...new Map(DB.reports.filter(r=>!f.client||r.clientId===f.client).map(r=>[r.storeId,r.storeName])).entries()];
   const obs = [...new Map(DB.reports.map(r=>[r.observerId,r.observerName])).entries()];
   const opt = (arr,v) => arr.sort((a,b)=>String(a[1]).localeCompare(b[1])).map(([k,l])=>`<option value="${esc(k)}" ${k===v?"selected":""}>${esc(l)}</option>`).join("");
-  return `<div class="pagehead"><div><h1>${isAdmin?"Observation reports":"My reports"}</h1><p>${rs.length} report(s). Click a row to open it.</p></div></div>
+  S.rsShown = rs;
+  return `<div class="pagehead"><div><h1>${isAdmin?"Observation reports":"My reports"}</h1><p>${rs.length} report(s). Click a row to open it.</p></div>
+    <button class="btn" id="xlsx" ${rs.length?"":"disabled"}>⬇ Export to Excel</button></div>
   <div class="filters"><select id="rfc"><option value="">All clients</option>${opt(clients,f.client)}</select><select id="rfs"><option value="">All stores</option>${opt(stores,f.store)}</select>
   ${isAdmin?`<select id="rfo"><option value="">All observers</option>${opt(obs,f.observer)}</select>`:""}<select id="rft"><option value="">Any status</option><option value="submitted" ${f.status==="submitted"?"selected":""}>Submitted</option><option value="draft" ${f.status==="draft"?"selected":""}>In progress</option></select></div>
   ${rs.length?`<table class="t"><thead><tr><th>Date</th><th>Client / store</th><th>Staff observed</th>${isAdmin?"<th>Observer</th>":""}<th>Questionnaire</th><th>Score</th><th>Status</th></tr></thead><tbody>
@@ -1608,6 +1617,8 @@ function renderReports(){
 AFTER.reports = AFTER.myreports = () => {
   const bind = (id,k) => { const el=$(id); if (el) el.onchange = () => { S.rf[k] = el.value; if (k==="client") S.rf.store=""; render(); }; };
   bind("#rfc","client"); bind("#rfs","store"); bind("#rfo","observer"); bind("#rft","status");
+  $("#xlsx") && ($("#xlsx").onclick = async e => { const b = e.currentTarget; b.disabled = true; b.textContent = "Preparing…";
+    try { await exportExcel(S.rsShown || []); } catch(x){ toast("Export failed: " + x.message, 5000); } finally { b.disabled = false; b.textContent = "⬇ Export to Excel"; } });
   document.querySelectorAll("[data-r]").forEach(tr => tr.onclick = () => { const r = byId("reports", tr.dataset.r);
     if (r.status==="draft" && r.observerId===S.me.obsId) go("form",{reportId:r.id}); else go("report",{reportId:r.id}); });
 };
@@ -1644,6 +1655,57 @@ function renderReport(){
   ${r.remarks?`<div class="card"><h3>Overall remarks</h3><p style="white-space:pre-wrap">${esc(r.remarks)}</p></div>`:""}`;
 }
 AFTER.report = () => { $("#back")?.addEventListener("click", () => { const to = S.backTo; S.backTo = null; go(to === "visit" && S.visit ? "visit" : S.me.role==="admin"?"reports":"myreports"); }); };
+
+/* ---------- Excel export: one workbook, store level and individual level on separate sheets ---------- */
+function answerText(it){
+  const v = it.value;
+  if (it.qtype === "tick") return v === true ? "Seen" : "Not seen";
+  if (it.qtype === "table") { const cols = lines(it.cols), rl = lines(it.rows); return tableValue(it).map((row, ri) => row.some(c => String(c).trim()) ? (rl[ri] ? rl[ri] + ": " : "") + row.map((c, ci) => c ? `${cols[ci]||""} ${c}`.trim() : "").filter(Boolean).join(", ") : "").filter(Boolean).join(" | "); }
+  if (it.qtype === "text") return it.comment || "";
+  if (v === null || v === undefined || v === "") return "";
+  if (v === "na") return "N/A"; if (v === "nobs") return "N/O";
+  if (it.qtype === "ynp") return v === "yes" ? "Yes" : v === "partly" ? "Partly" : "No";
+  if (it.qtype === "yesno") return v === "yes" ? "Yes" : "No";
+  if (it.qtype === "likert") return likertLabels(it)[+v-1] || String(v);
+  if (it.qtype === "scale03" || it.qtype === "scale03o") return `${v} / 3`;
+  if (it.qtype === "rating" || it.qtype === "stars") return `${v} / 5`;
+  if (it.qtype === "scale") return `${v} / ${scaleRange(it)[1]}`;
+  if (Array.isArray(v)) return v.join(", ");
+  return String(v);
+}
+function loadXLSX(){ return window.XLSX ? Promise.resolve() : new Promise((ok, bad) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"; sc.onload = ok; sc.onerror = () => bad(new Error("couldn’t load the Excel tool — check the internet connection")); document.head.appendChild(sc); }); }
+async function exportExcel(rs){
+  if (!rs.length) return toast("No reports to export.");
+  await loadXLSX();
+  const d = t => t ? new Date(t) : "", pc = p => p == null ? "" : Math.round(p*10)/10;
+  const level = r => r.staffName ? "Individual" : "Store level";
+  const summary = rs.map(r => ({ "Date": d(r.submittedAt || r.updatedAt), "Status": r.status === "submitted" ? "Submitted" : "Pending", "Level": level(r), "Client": r.clientName, "Store": r.storeName, "Location": r.locationName || "",
+    "Observer": r.observerName, "Team member": r.staffName || "", "Designation": r.staffRole || "", "Questionnaire": r.questionnaireName,
+    "Score %": r.status === "submitted" ? pc(r.pct) : pc(scoreItems(r.items).pct), "Points": scoreItems(r.items).score, "Max points": scoreItems(r.items).max, "Answered": formProgress(r)[0], "Questions": formProgress(r)[1], "Remarks": r.remarks || "" }));
+  const answers = (list, withPerson) => list.flatMap(r => (r.items||[]).map(it => { const p = itemPoints(it);
+    return { "Date": d(r.submittedAt || r.updatedAt), "Status": r.status === "submitted" ? "Submitted" : "Pending", "Client": r.clientName, "Store": r.storeName, "Observer": r.observerName,
+      ...(withPerson ? {"Team member": r.staffName, "Designation": r.staffRole || ""} : {}), "Questionnaire": r.questionnaireName, "Section": String(it.moduleName||"").replace(/^[A-Z0-9-]+ · /,""),
+      "Question": it.text, "Answer": answerText(it), "Points": p ? p[0] : "", "Max": p ? p[1] : "", "Comment / evidence": it.qtype === "text" ? "" : (it.comment || ""), "Context": it.context || "" }; }));
+  const storeRs = rs.filter(r => !r.staffName), indRs = rs.filter(r => r.staffName);
+  const sub = rs.filter(r => r.status === "submitted" && r.pct != null);
+  const group = (list, keyFn) => { const g = {}; list.forEach(r => (g[keyFn(r)] ||= []).push(r)); return Object.values(g); };
+  const stats = list => { const ps = list.map(r => r.pct); return { "Scored forms": ps.length, "Average score %": pc(avg(ps)), "Lowest %": pc(Math.min(...ps)), "Highest %": pc(Math.max(...ps)), "Last observation": d(Math.max(...list.map(r => r.submittedAt||0))) }; };
+  const storeScores = group(sub, r => r.storeId).map(l => ({ "Client": l[0].clientName, "Store": l[0].storeName, "Team members observed": new Set(l.filter(r=>r.staffName).map(r=>normTxt(r.staffName))).size, ...stats(l) }));
+  const indScores = group(sub.filter(r => r.staffName), r => normTxt(r.staffName) + "|" + r.storeId).map(l => ({ "Team member": l[0].staffName, "Designation": l.find(r=>r.staffRole)?.staffRole || "", "Store": l[0].storeName, "Client": l[0].clientName,
+    "Forms": [...new Set(l.map(r => r.questionnaireName.split(" · ")[0]))].join(", "), ...stats(l) }));
+  const wb = XLSX.utils.book_new();
+  const add = (rows, name, empty) => { const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{[empty]: "No data for the current filters"}], {cellDates:true, dateNF:"dd-mmm-yyyy hh:mm"});
+    const keys = Object.keys(rows[0] || {[empty]:""}); ws["!cols"] = keys.map(k => ({wch: Math.min(60, Math.max(k.length + 2, ...rows.slice(0, 200).map(r => String(r[k] instanceof Date ? "dd-mmm-yyyy hh:mm" : r[k] ?? "").length + 1)))}));
+    if (rows.length) ws["!autofilter"] = {ref: ws["!ref"]}; XLSX.utils.book_append_sheet(wb, ws, name); };
+  add(summary, "Summary", "Summary");
+  add(answers(storeRs, false), "Store level", "Store level");
+  add(answers(indRs, true), "Individual level", "Individual level");
+  add(storeScores, "Store scores", "Store scores");
+  add(indScores, "Individual scores", "Individual scores");
+  const t = new Date(), stamp = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`;
+  XLSX.writeFile(wb, `Observation reports ${stamp}.xlsx`);
+  toast(`Exported ${rs.length} report(s) to Excel`);
+}
 
 /* ---------- scorecards ---------- */
 function scData(){
