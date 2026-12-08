@@ -234,7 +234,9 @@ const fmtDT = t => t ? new Date(t).toLocaleString("en-IN",{day:"2-digit",month:"
 const rag = p => p == null ? "" : p >= 80 ? "good" : p >= 60 ? "ok" : "low";
 const pctTxt = p => p == null ? "—" : Math.round(p) + "%";
 const sortName = (a,b) => String(a.name||"").localeCompare(String(b.name||""));
-const activeUsers = () => DB.users.filter(u => u.active && !u.deleted).sort(sortName);
+const listedUsers = () => DB.users.filter(u => !u.deleted && !u.replacedBy).sort(sortName);
+const activeUsers = () => listedUsers().filter(u => u.active && !u.disabled);
+const obsStatus = obsId => { const us = DB.users.filter(u => u.obsId === obsId && !u.replacedBy); if (!us.length) return ""; const u = us[0]; return u.deleted ? "deleted" : u.disabled ? "disabled" : ""; };
 const modulesSorted = () => [...DB.modules].sort((a,b)=>((+a.order||999)-(+b.order||999)) || sortName(a,b));
 const normUser = u => String(u||"").trim().toLowerCase();
 function toast(msg, ms=2600){ const t=$("#toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast.h); toast.h=setTimeout(()=>t.hidden=true, ms); }
@@ -376,6 +378,7 @@ function LocalBackend(){
       const l = data.logins[normUser(username)];
       if (!l || l.pw !== pw) throw new Error("Wrong username or password.");
       const p = data.cols.users[l.uid];
+      if (p && p.disabled) throw new Error("This account has been disabled. Please contact your admin.");
       if (!p || !p.active) throw new Error("This account is not active.");
       localStorage.setItem(SKEY, l.uid); onAuth({...p, id:l.uid});
     },
@@ -393,6 +396,10 @@ function LocalBackend(){
       data.logins[u] = {uid, pw}; save(); return {...data.cols.users[uid], id:uid};
     },
     async resetPassword(user, pw){ data.logins[user.username] = {uid:user.id, pw}; save(); return user.id; },
+    async setDisabled(user, off){ const p = data.cols.users[user.id]; if (p) { p.disabled = off; p.active = !off; } save(); },
+    async updateProfile(patch){ const uid = localStorage.getItem(SKEY); Object.assign(data.cols.users[uid], patch); save(); },
+    async changePassword(cur, next){ const uid = localStorage.getItem(SKEY), u = data.cols.users[uid], l = data.logins[u.username];
+      if (!l || l.pw !== cur) throw new Error("Your current password is not correct."); l.pw = next; save(); },
     async deleteUser(user){
       const p = data.cols.users[user.id]; if (p) { p.active = false; p.deleted = true; }
       delete data.logins[user.username];
@@ -460,7 +467,7 @@ async function FirebaseBackend(cfg){
     if (!u) return onAuth(null);
     const s = await F.getDoc(F.doc(fs,"users",u.uid)).catch(()=>null);
     const p = s && s.exists() ? {...s.data(), id:u.uid} : null;
-    if (!p || !p.active) { await AU.signOut(auth); return onAuth(null, "This account is not active."); }
+    if (!p || !p.active) { await AU.signOut(auth); return onAuth(null, "This account is not active — it may have been disabled. Please contact your admin."); }
     onAuth(p);
   }
   return {
@@ -519,11 +526,17 @@ async function FirebaseBackend(cfg){
       try {
         const sa = secAuth(); const cred = await AU.createUserWithEmailAndPassword(sa, fakeEmail(user.username), pw); await AU.signOut(sa);
         const uid = cred.user.uid, {id, ...rest} = user, b = F.writeBatch(fs);
-        b.set(F.doc(fs,"users",uid), {...rest, uid, active:true});
+        b.set(F.doc(fs,"users",uid), {...rest, uid, active:!rest.disabled});
         b.update(F.doc(fs,"users",user.id), {active:false, replacedBy:uid});
         b.set(F.doc(fs,"logins",user.username), {email:cred.user.email, uid});
         await b.commit(); return uid;
       } catch(e){ throw friendly(e); }
+    },
+    async setDisabled(user, off){ try { await F.updateDoc(F.doc(fs,"users",user.id), {disabled:off, active:!off}); } catch(e){ throw friendly(e); } },
+    async updateProfile(patch){ try { await F.updateDoc(F.doc(fs,"users",auth.currentUser.uid), patch); } catch(e){ throw friendly(e); } },
+    async changePassword(cur, next){
+      try { const u = auth.currentUser; await AU.reauthenticateWithCredential(u, AU.EmailAuthProvider.credential(u.email, cur)); await AU.updatePassword(u, next); }
+      catch(e){ const c = e?.code || ""; if (c.includes("wrong-password") || c.includes("invalid-credential")) throw new Error("Your current password is not correct."); throw friendly(e); }
     },
     async deleteUser(user){
       try {
@@ -565,8 +578,8 @@ async function sendAlert(r, test=false){
    UI
    ===================================================================== */
 const NAV = {
-  admin: [["dashboard","Scorecards"],["reports","Reports"],["observers","Observers"],["share","Share access"],["stores","Stores & assignment"],["clients","Clients"],["clientTypes","Client types"],["locations","Locations"],["modules","Modules"],["questions","Questions"],["questionnaires","Questionnaires"],["settings","Settings"]],
-  observer: [["observe","My stores"],["myreports","My reports"],["dashboard","Scorecards"]]
+  admin: [["dashboard","Scorecards"],["reports","Reports"],["observers","Observers"],["share","Share access"],["profile","My profile"],["stores","Stores & assignment"],["clients","Clients"],["clientTypes","Client types"],["locations","Locations"],["modules","Modules"],["questions","Questions"],["questionnaires","Questionnaires"],["settings","Settings"]],
+  observer: [["observe","My stores"],["myreports","My reports"],["dashboard","Scorecards"],["profile","My profile"]]
 };
 function go(v, extra={}){ Object.assign(S, extra); S.view = v; S.formReady = false; S.shareReady = false; render(); window.scrollTo(0,0); }
 
@@ -589,11 +602,12 @@ function render(){
   if (!S.me) return renderLogin(v);
   if (S.view === "form") { if (!S.formReady) renderForm(v); return; }
   if (S.view === "share" && S.shareReady && $("#shMsg")) return; // keep the message being written
+  if (S.view === "profile" && $("#pfName")) return; // keep what is being typed
   document.body.querySelector(".sticky")?.remove();
   const demo = B.mode === "demo" ? `<div class="banner"><b>Demo mode</b> — data is kept only in this browser. Follow the setup guide to put the app online so every observer, on any device, shares one live database.</div>` : "";
   const fn = { dashboard:renderDashboard, reports:renderReports, myreports:renderReports, observers:renderObservers, stores:()=>renderEntity("stores"),
     clients:()=>renderEntity("clients"), clientTypes:()=>renderEntity("clientTypes"), locations:()=>renderEntity("locations"), modules:()=>renderEntity("modules"),
-    questions:renderQuestions, questionnaires:()=>renderEntity("questionnaires"), settings:renderSettings, share:renderShare, observe:renderObserve, report:renderReport }[S.view];
+    questions:renderQuestions, questionnaires:()=>renderEntity("questionnaires"), settings:renderSettings, share:renderShare, profile:renderProfile, observe:renderObserve, report:renderReport }[S.view];
   v.innerHTML = demo + (fn ? fn() : "");
   if (S.view === "share") S.shareReady = !!$("#shMsg");
   const after = AFTER[S.view] || AFTER[ENT[S.view] ? "entity" : ""]; after && after();
@@ -643,7 +657,7 @@ const ENT = {
   stores:{title:"Stores & observer assignment", one:"store", sub:"Add each client store and assign one or more observers to it.",
     fields:[{k:"name",l:"Store name",req:1},{k:"clientId",l:"Client",t:"ref",ref:"clients",req:1},{k:"locationId",l:"Location",t:"ref",ref:"locations"},{k:"address",l:"Address",t:"textarea"},{k:"observerIds",l:"Assigned observers",t:"observers"}],
     cols:[["Store",r=>esc(r.name)],["Client",r=>esc(nameOf("clients",r.clientId))],["Location",r=>esc(nameOf("locations",r.locationId))],
-      ["Observers",r=>{ const n=(r.observerIds||[]).map(o=>activeUsers().find(u=>u.obsId===o)?.name).filter(Boolean); return n.length?n.map(esc).join(", "):`<span class="pill low">None assigned</span>`; }]]},
+      ["Observers",r=>{ const n=(r.observerIds||[]).map(o=>{ const u=listedUsers().find(u=>u.obsId===o); return u ? u.name + (u.disabled?" (disabled)":"") : null; }).filter(Boolean); return n.length?n.map(esc).join(", "):`<span class="pill low">None assigned</span>`; }]]},
   modules:{title:"Modules", one:"module", sub:"Sections of a questionnaire, e.g. Greeting, Eye test, Closing.",
     fields:[{k:"name",l:"Module name",req:1},{k:"description",l:"Description",t:"textarea"},{k:"order",l:"Display order (1 shows first)",t:"number"}],
     cols:[["#",r=>esc(r.order||"—")],["Module",r=>esc(r.name)],["Questions",r=>DB.questions.filter(q=>q.moduleId===r.id).length]], sort:()=>modulesSorted()},
@@ -1054,24 +1068,73 @@ AFTER.share = () => {
   refresh();
 };
 
+/* ---------- my profile (everyone) ---------- */
+function renderProfile(){
+  const me = byId("users", S.me.id) || S.me;
+  return `<div class="pagehead"><div><h1>My profile</h1><p>Your sign-in details and contact information.</p></div></div>
+  <div class="grid g2" style="align-items:start">
+    <div class="card"><h3>Personal information</h3>
+      <label class="f" for="pfName">Full name</label><input type="text" id="pfName" value="${esc(me.name||"")}" autocomplete="name">
+      <label class="f" for="pfEmail">Email</label><input type="email" id="pfEmail" value="${esc(me.email||"")}" autocomplete="email">
+      <label class="f" for="pfPhone">Mobile / WhatsApp number</label><input type="text" id="pfPhone" inputmode="tel" value="${esc(me.phone||"")}" autocomplete="tel">
+      <div class="err" id="pfErr"></div><button class="btn" id="pfSave">Save changes</button></div>
+    <div class="card"><h3>Sign-in details</h3>
+      <label class="f">Username</label><div style="font-size:18px;font-weight:700">${esc(me.username)}</div><div class="hint">Use this to sign in. Usernames can’t be changed.</div>
+      <label class="f">Role</label><div>${me.role==="admin"?"Admin":"Observer"}</div>
+      <label class="f">Password</label><div style="font-size:18px;letter-spacing:3px">••••••••</div>
+      <div class="hint">For your security, passwords are stored encrypted and can’t be shown to anyone, including the admin. Change yours below; if you forget it, ask the admin to reset it.</div>
+      <h3 style="margin-top:18px">Change password</h3>
+      <label class="f" for="pwCur">Current password</label><input type="password" id="pwCur" autocomplete="current-password">
+      <label class="f" for="pwNew">New password</label><input type="password" id="pwNew" autocomplete="new-password"><div class="hint">At least 6 characters.</div>
+      <label class="f" for="pwNew2">Confirm new password</label><input type="password" id="pwNew2" autocomplete="new-password">
+      <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:14px"><input type="checkbox" id="pwShow"> Show passwords while typing</label>
+      <div class="err" id="pwErr"></div><button class="btn" id="pwSave">Change password</button></div>
+  </div>`;
+}
+AFTER.profile = () => {
+  $("#pfSave").onclick = async e => { const name = $("#pfName").value.trim(), email = $("#pfEmail").value.trim(), phone = $("#pfPhone").value.trim();
+    if (!name) return $("#pfErr").textContent = "Name is required.";
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return $("#pfErr").textContent = "Please check the email address.";
+    e.target.disabled = true; $("#pfErr").textContent = "";
+    try { await B.updateProfile({name, email, phone, updatedAt:Date.now()}); Object.assign(S.me, {name, email, phone}); if (S.me.role !== "admin") DB.users = [S.me]; renderChrome(); toast("Profile saved"); }
+    catch(x){ $("#pfErr").textContent = x.message; } finally { e.target.disabled = false; } };
+  $("#pwShow").onchange = e => ["#pwCur","#pwNew","#pwNew2"].forEach(id => $(id).type = e.target.checked ? "text" : "password");
+  $("#pwSave").onclick = async e => { const cur = $("#pwCur").value, n1 = $("#pwNew").value, n2 = $("#pwNew2").value, er = $("#pwErr");
+    if (!cur) return er.textContent = "Enter your current password.";
+    if (n1.length < 6) return er.textContent = "New password must be at least 6 characters.";
+    if (n1 !== n2) return er.textContent = "The new passwords don’t match.";
+    e.target.disabled = true; er.textContent = "";
+    try { await B.changePassword(cur, n1); ["#pwCur","#pwNew","#pwNew2"].forEach(id => $(id).value = ""); toast("Password changed — use the new one next time you sign in", 4000); }
+    catch(x){ er.textContent = x.message; } finally { e.target.disabled = false; } };
+};
+
 /* ---------- observers (users) ---------- */
 function renderObservers(){
-  const us = activeUsers();
-  return `<div class="pagehead"><div><h1>Observers</h1><p>Create sign-ins for trainers and observers, assign their stores and reset passwords.</p></div><button class="btn" id="addU">+ Add observer</button></div>
-  <table class="t"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Assigned stores</th><th>Reports</th><th></th></tr></thead><tbody>
-  ${us.map(u=>{ const st = DB.stores.filter(s=>(s.observerIds||[]).includes(u.obsId));
-    return `<tr><td data-l="Name"><b>${esc(u.name)}</b>${u.email?`<div class="small muted">${esc(u.email)}</div>`:""}</td><td data-l="Username">${esc(u.username)}</td>
-    <td data-l="Role"><span class="pill">${u.role==="admin"?"Admin":"Observer"}</span></td><td data-l="Assigned stores">${st.length?st.map(s=>esc(s.name)).join(", "):`<span class="muted">—</span>`}</td>
+  const us = listedUsers();
+  return `<div class="pagehead"><div><h1>Observers</h1><p>Create sign-ins for trainers and observers, assign their stores, reset passwords, and disable or delete access.</p></div><button class="btn" id="addU">+ Add observer</button></div>
+  <div class="banner" style="background:var(--tint);border-color:var(--line);color:var(--ink)"><b>Reports are always kept.</b> Disabling or deleting an observer only stops them signing in. Every report they submitted stays in Reports and the Scorecards, under their name.</div>
+  <table class="t"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Assigned stores</th><th>Reports</th><th></th></tr></thead><tbody>
+  ${us.map(u=>{ const st = DB.stores.filter(s=>(s.observerIds||[]).includes(u.obsId)); const me = u.id===S.me.id;
+    return `<tr><td data-l="Name"><b>${esc(u.name)}</b>${u.email?`<div class="small muted">${esc(u.email)}</div>`:""}${u.phone?`<div class="small muted">${esc(u.phone)}</div>`:""}</td><td data-l="Username">${esc(u.username)}</td>
+    <td data-l="Role"><span class="pill">${u.role==="admin"?"Admin":"Observer"}</span></td>
+    <td data-l="Status">${u.disabled?`<span class="pill low">Disabled</span>`:`<span class="pill good">Active</span>`}</td>
+    <td data-l="Assigned stores">${st.length?st.map(s=>esc(s.name)).join(", "):`<span class="muted">—</span>`}</td>
     <td data-l="Reports">${DB.reports.filter(r=>r.observerId===u.obsId&&r.status==="submitted").length}</td>
-    <td class="act"><button class="btn ghost sm" data-ue="${esc(u.id)}">Edit</button> <button class="btn ghost sm" data-up="${esc(u.id)}">Reset password</button> ${u.id===S.me.id?"":`<button class="btn danger sm" data-ud="${esc(u.id)}">Delete</button>`}</td></tr>`; }).join("")}
+    <td class="act"><button class="btn ghost sm" data-ue="${esc(u.id)}">Edit</button> <button class="btn ghost sm" data-up="${esc(u.id)}">Reset password</button>
+      ${me?"":`<button class="btn ghost sm" data-uo="${esc(u.id)}">${u.disabled?"Enable":"Disable"}</button> <button class="btn danger sm" data-ud="${esc(u.id)}">Delete</button>`}</td></tr>`; }).join("")}
   </tbody></table>`;
 }
 AFTER.observers = () => {
   $("#addU").onclick = () => userForm(null);
   document.querySelectorAll("[data-ue]").forEach(b => b.onclick = () => userForm(byId("users", b.dataset.ue)));
   document.querySelectorAll("[data-up]").forEach(b => b.onclick = () => resetPw(byId("users", b.dataset.up)));
+  document.querySelectorAll("[data-uo]").forEach(b => b.onclick = async () => { const u = byId("users", b.dataset.uo), off = !u.disabled;
+    const msg = off ? `Disable <b>${esc(u.name)}</b>? They won’t be able to sign in until you enable them again. Their store assignments and all their reports are kept.`
+                    : `Enable <b>${esc(u.name)}</b> again? They can sign in with their existing username and password.`;
+    if (await confirmBox(off ? "Disable observer" : "Enable observer", msg, off ? "Disable" : "Enable", off ? "danger" : "")) { await B.setDisabled(u, off); toast(off ? "Observer disabled" : "Observer enabled"); } });
   document.querySelectorAll("[data-ud]").forEach(b => b.onclick = async () => { const u = byId("users", b.dataset.ud);
-    if (await confirmBox("Delete observer", `Delete <b>${esc(u.name)}</b>? They will no longer be able to sign in. Their submitted reports stay in the system.`, "Delete")) { await B.deleteUser(u); toast("Observer deleted"); } });
+    const n = DB.reports.filter(r=>r.observerId===u.obsId).length;
+    if (await confirmBox("Delete observer", `Delete <b>${esc(u.name)}</b>? Their sign-in is removed and they’re taken off their stores.<br><br><b>Their ${n} report(s) are not deleted</b> — they stay in Reports and the Scorecards under ${esc(u.name)}’s name.<br><br>To stop access for now but keep everything as it is, use Disable instead.`, "Delete")) { await B.deleteUser(u); toast("Observer deleted — their reports are kept"); } });
 };
 function userForm(u){
   const stores = [...DB.stores].sort(sortName); const mine = new Set(u ? stores.filter(s=>(s.observerIds||[]).includes(u.obsId)).map(s=>s.id) : []);
@@ -1287,7 +1350,7 @@ function renderReports(){
   ${isAdmin?`<select id="rfo"><option value="">All observers</option>${opt(obs,f.observer)}</select>`:""}<select id="rft"><option value="">Any status</option><option value="submitted" ${f.status==="submitted"?"selected":""}>Submitted</option><option value="draft" ${f.status==="draft"?"selected":""}>In progress</option></select></div>
   ${rs.length?`<table class="t"><thead><tr><th>Date</th><th>Client / store</th><th>Staff observed</th>${isAdmin?"<th>Observer</th>":""}<th>Questionnaire</th><th>Score</th><th>Status</th></tr></thead><tbody>
   ${rs.map(r=>{ const p = r.status==="submitted" ? r.pct : scoreItems(r.items).pct; return `<tr class="click" data-r="${esc(r.id)}"><td data-l="Date">${fmtDate(r.submittedAt||r.updatedAt)}</td><td data-l="Client / store"><b>${esc(r.storeName)}</b><div class="small muted">${esc(r.clientName)}</div></td>
-  <td data-l="Staff observed">${esc(r.staffName)}</td>${isAdmin?`<td data-l="Observer">${esc(r.observerName)}</td>`:""}<td data-l="Questionnaire">${esc(r.questionnaireName)}</td>
+  <td data-l="Staff observed">${esc(r.staffName)}</td>${isAdmin?`<td data-l="Observer">${esc(r.observerName)}${obsStatus(r.observerId)?` <span class="pill ${obsStatus(r.observerId)==="deleted"?"low":"draft"}">${obsStatus(r.observerId)==="deleted"?"Former observer":"Disabled"}</span>`:""}</td>`:""}<td data-l="Questionnaire">${esc(r.questionnaireName)}</td>
   <td data-l="Score"><span class="pill ${rag(p)}">${pctTxt(p)}</span></td><td data-l="Status">${r.status==="submitted"?`<span class="pill good">Submitted</span>`:`<span class="pill draft">In progress</span>`}</td></tr>`; }).join("")}</tbody></table>`
   : `<div class="card empty">No reports match.</div>`}`;
 }
