@@ -392,14 +392,14 @@ function LocalBackend(){
       const u = normUser(prof.username);
       if (data.logins[u]) throw new Error("That username is already taken.");
       const uid = rid(); const obsId = rid();
-      data.cols.users[uid] = {...prof, username:u, uid, obsId, active:true, createdAt:Date.now()};
+      data.cols.users[uid] = {...prof, username:u, uid, obsId, active:true, createdAt:Date.now(), pwChangedAt:Date.now(), pwChangedBy:"admin"};
       data.logins[u] = {uid, pw}; save(); return {...data.cols.users[uid], id:uid};
     },
-    async resetPassword(user, pw){ data.logins[user.username] = {uid:user.id, pw}; save(); return user.id; },
+    async resetPassword(user, pw){ data.logins[user.username] = {uid:user.id, pw}; Object.assign(data.cols.users[user.id], {pwChangedAt:Date.now(), pwChangedBy:"admin"}); save(); return user.id; },
     async setDisabled(user, off){ const p = data.cols.users[user.id]; if (p) { p.disabled = off; p.active = !off; } save(); },
     async updateProfile(patch){ const uid = localStorage.getItem(SKEY); Object.assign(data.cols.users[uid], patch); save(); },
     async changePassword(cur, next){ const uid = localStorage.getItem(SKEY), u = data.cols.users[uid], l = data.logins[u.username];
-      if (!l || l.pw !== cur) throw new Error("Your current password is not correct."); l.pw = next; save(); },
+      if (!l || l.pw !== cur) throw new Error("Your current password is not correct."); l.pw = next; Object.assign(u, {pwChangedAt:Date.now(), pwChangedBy:"self"}); save(); },
     async deleteUser(user){
       const p = data.cols.users[user.id]; if (p) { p.active = false; p.deleted = true; }
       delete data.logins[user.username];
@@ -514,7 +514,7 @@ async function FirebaseBackend(cfg){
       try {
         if ((await F.getDoc(F.doc(fs,"logins",u))).exists()) throw new Error("That username is already taken.");
         const sa = secAuth(); const cred = await AU.createUserWithEmailAndPassword(sa, fakeEmail(u), pw); await AU.signOut(sa);
-        const uid = cred.user.uid, rec = {...prof, username:u, uid, obsId:rid(), active:true, createdAt:Date.now()};
+        const uid = cred.user.uid, rec = {...prof, username:u, uid, obsId:rid(), active:true, createdAt:Date.now(), pwChangedAt:Date.now(), pwChangedBy:"admin"};
         const b = F.writeBatch(fs);
         b.set(F.doc(fs,"users",uid), rec); b.set(F.doc(fs,"logins",u), {email:cred.user.email, uid});
         await b.commit(); return {...rec, id:uid};
@@ -526,7 +526,7 @@ async function FirebaseBackend(cfg){
       try {
         const sa = secAuth(); const cred = await AU.createUserWithEmailAndPassword(sa, fakeEmail(user.username), pw); await AU.signOut(sa);
         const uid = cred.user.uid, {id, ...rest} = user, b = F.writeBatch(fs);
-        b.set(F.doc(fs,"users",uid), {...rest, uid, active:!rest.disabled});
+        b.set(F.doc(fs,"users",uid), {...rest, uid, active:!rest.disabled, pwChangedAt:Date.now(), pwChangedBy:"admin"});
         b.update(F.doc(fs,"users",user.id), {active:false, replacedBy:uid});
         b.set(F.doc(fs,"logins",user.username), {email:cred.user.email, uid});
         await b.commit(); return uid;
@@ -535,7 +535,8 @@ async function FirebaseBackend(cfg){
     async setDisabled(user, off){ try { await F.updateDoc(F.doc(fs,"users",user.id), {disabled:off, active:!off}); } catch(e){ throw friendly(e); } },
     async updateProfile(patch){ try { await F.updateDoc(F.doc(fs,"users",auth.currentUser.uid), patch); } catch(e){ throw friendly(e); } },
     async changePassword(cur, next){
-      try { const u = auth.currentUser; await AU.reauthenticateWithCredential(u, AU.EmailAuthProvider.credential(u.email, cur)); await AU.updatePassword(u, next); }
+      try { const u = auth.currentUser; await AU.reauthenticateWithCredential(u, AU.EmailAuthProvider.credential(u.email, cur)); await AU.updatePassword(u, next);
+        await F.updateDoc(F.doc(fs,"users",u.uid), {pwChangedAt:Date.now(), pwChangedBy:"self"}).catch(()=>{}); }
       catch(e){ const c = e?.code || ""; if (c.includes("wrong-password") || c.includes("invalid-credential")) throw new Error("Your current password is not correct."); throw friendly(e); }
     },
     async deleteUser(user){
@@ -1081,7 +1082,7 @@ function renderProfile(){
     <div class="card"><h3>Sign-in details</h3>
       <label class="f">Username</label><div style="font-size:18px;font-weight:700">${esc(me.username)}</div><div class="hint">Use this to sign in. Usernames can’t be changed.</div>
       <label class="f">Role</label><div>${me.role==="admin"?"Admin":"Observer"}</div>
-      <label class="f">Password</label><div style="font-size:18px;letter-spacing:3px">••••••••</div>
+      <label class="f">Password</label><div style="font-size:18px;letter-spacing:3px">••••••••</div>${me.pwChangedAt?`<div class="hint">Last changed ${fmtDT(me.pwChangedAt)}${me.pwChangedBy==="self"?" (by you)":" (set by admin)"}</div>`:""}
       <div class="hint">For your security, passwords are stored encrypted and can’t be shown to anyone, including the admin. Change yours below; if you forget it, ask the admin to reset it.</div>
       <h3 style="margin-top:18px">Change password</h3>
       <label class="f" for="pwCur">Current password</label><input type="password" id="pwCur" autocomplete="current-password">
@@ -1104,7 +1105,7 @@ AFTER.profile = () => {
     if (n1.length < 6) return er.textContent = "New password must be at least 6 characters.";
     if (n1 !== n2) return er.textContent = "The new passwords don’t match.";
     e.target.disabled = true; er.textContent = "";
-    try { await B.changePassword(cur, n1); ["#pwCur","#pwNew","#pwNew2"].forEach(id => $(id).value = ""); toast("Password changed — use the new one next time you sign in", 4000); }
+    try { await B.changePassword(cur, n1); Object.assign(S.me, {pwChangedAt:Date.now(), pwChangedBy:"self"}); ["#pwCur","#pwNew","#pwNew2"].forEach(id => $(id).value = ""); toast("Password changed — use the new one next time you sign in", 4000); }
     catch(x){ er.textContent = x.message; } finally { e.target.disabled = false; } };
 };
 
@@ -1113,11 +1114,12 @@ function renderObservers(){
   const us = listedUsers();
   return `<div class="pagehead"><div><h1>Observers</h1><p>Create sign-ins for trainers and observers, assign their stores, reset passwords, and disable or delete access.</p></div><button class="btn" id="addU">+ Add observer</button></div>
   <div class="banner" style="background:var(--tint);border-color:var(--line);color:var(--ink)"><b>Reports are always kept.</b> Disabling or deleting an observer only stops them signing in. Every report they submitted stays in Reports and the Scorecards, under their name.</div>
-  <table class="t"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Assigned stores</th><th>Reports</th><th></th></tr></thead><tbody>
+  <table class="t"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Password last changed</th><th>Assigned stores</th><th>Reports</th><th></th></tr></thead><tbody>
   ${us.map(u=>{ const st = DB.stores.filter(s=>(s.observerIds||[]).includes(u.obsId)); const me = u.id===S.me.id;
     return `<tr><td data-l="Name"><b>${esc(u.name)}</b>${u.email?`<div class="small muted">${esc(u.email)}</div>`:""}${u.phone?`<div class="small muted">${esc(u.phone)}</div>`:""}</td><td data-l="Username">${esc(u.username)}</td>
     <td data-l="Role"><span class="pill">${u.role==="admin"?"Admin":"Observer"}</span></td>
     <td data-l="Status">${u.disabled?`<span class="pill low">Disabled</span>`:`<span class="pill good">Active</span>`}</td>
+    <td data-l="Password last changed">${u.pwChangedAt?`${fmtDT(u.pwChangedAt)}<div class="small muted">${u.pwChangedBy==="self"?"by the user":"set by admin"}</div>`:`<span class="muted small">Not recorded yet</span>`}</td>
     <td data-l="Assigned stores">${st.length?st.map(s=>esc(s.name)).join(", "):`<span class="muted">—</span>`}</td>
     <td data-l="Reports">${DB.reports.filter(r=>r.observerId===u.obsId&&r.status==="submitted").length}</td>
     <td class="act"><button class="btn ghost sm" data-ue="${esc(u.id)}">Edit</button> <button class="btn ghost sm" data-up="${esc(u.id)}">Reset password</button>
