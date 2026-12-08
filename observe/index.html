@@ -265,14 +265,14 @@ function confirmBox(title, msg, label="Confirm", cls="danger"){
 }
 
 /* ---------- answer types & scoring ---------- */
-const QTYPES = [["scale03","Score 0–3 + N/A (scored)"],["ynp","Yes / Partly / No (scored)"],["rating","Rating 1–5 (scored)"],["yesno","Yes / No + N/A (scored)"],
+const QTYPES = [["scale03","Score 0–3 + N/A (scored)"],["scale03o","Score 0–3 + N/O + N/A, evidence required (scored)"],["ynp","Yes / Partly / No (scored)"],["rating","Rating 1–5 (scored)"],["yesno","Yes / No + N/A (scored)"],
   ["tick","Seen tick-box (not scored)"],["choice","Single choice (not scored)"],["multi","Multi-select (not scored)"],["number","Number (not scored)"],
   ["shorttext","Short answer (not scored)"],["time","Time (not scored)"],["text","Notes / comment (not scored)"],["table","Table (not scored)"]];
 const QLABEL = Object.fromEntries(QTYPES.map(([k,l])=>[k,l.replace(/ \((not )?scored\)/,"")]));
-const SCORED = {scale03:3, ynp:2, rating:5, yesno:1};
+const SCORED = {scale03:3, scale03o:3, ynp:2, rating:5, yesno:1};
 const lines = s => String(s||"").split("\n").map(x=>x.trim()).filter(Boolean);
 function itemPoints(it){ // [points, max] or null when not counted
-  const v = it.value; if (!SCORED[it.qtype] || v === null || v === undefined || v === "" || v === "na") return null;
+  const v = it.value; if (!SCORED[it.qtype] || v === null || v === undefined || v === "" || v === "na" || v === "nobs") return null;
   if (it.qtype === "yesno") return [v==="yes"?1:0, 1];
   if (it.qtype === "ynp") return [v==="yes"?2:v==="partly"?1:0, 2];
   return [+v, SCORED[it.qtype]];
@@ -300,7 +300,7 @@ const HEAD = (role) => ({name:"Details", items:[
   ["shorttext","Time in role"],["shorttext","Time in industry"],["shorttext","Duration"]]});
 const SUMMARY = {name:"Interviewer summary", items:[["choice","Energy and engagement seen","High\nMedium\nLow"],["text","Key points to take into the diagnostic report"]]};
 const SEC = (name, start, qs) => ({name, items: qs.map((q,i) => ["text", `${start+i}. ${q}`])});
-const LIB_PRISM = { pack:"Prism 20/20 GROWTH · Month 1 Diagnose · Role conversations", forms:[
+const LIB_PRISM = { label:"Role conversation question sets, Rev 00 · Dec 2026 · 4 forms (EF-OBS-D06A to D06D)", pack:"Prism 20/20 GROWTH · Month 1 Diagnose · Role conversations", forms:[
  {code:"D06A", name:"EF-OBS-D06A · Common questions across the store", desc:"Asked to every team member, in every role. Ask every team member these questions, whatever their role.", modules:[
   HEAD(null),
   SEC("Your role and your day", 1, ["Walk me through a typical day, from opening to closing.","Which part of your role do you enjoy most?","Which part of your role do you find hardest?"]),
@@ -343,7 +343,7 @@ function libraryRecords(lib){
     const qids = [];
     f.modules.forEach((m, mi) => {
       const mid = "m_" + f.code + "_" + mi;
-      mods.push({_id:mid, name:`${f.code} · ${m.name}`, order:(fi+1)*100 + mi, description:f.name});
+      mods.push({_id:mid, name:`${f.prefix || f.code} · ${m.name}`, order:(lib.orderBase||0) + (fi+1)*100 + mi, description:f.name});
       m.items.forEach(([qtype, text, extra], qi) => {
         const qid = "q_" + f.code + "_" + mi + "_" + qi; qids.push(qid);
         const q = {_id:qid, moduleId:mid, text, qtype, guidance:"", options:"", cols:"", rows:""};
@@ -352,10 +352,33 @@ function libraryRecords(lib){
         qs.push(q);
       });
     });
-    qns.push({_id:"qn_" + f.code, name:f.name, description:f.desc, instructions:PRISM_RULES, questionIds:qids, pack:lib.pack});
+    qns.push({_id:"qn_" + f.code, name:f.name, description:f.desc, instructions:f.rules || PRISM_RULES, questionIds:qids, pack:lib.pack});
   });
   return {mods, qs, qns};
 }
+
+const LIB_OPACE = { orderBase:1000, label:"Interaction observation · 26 coded items (REC-01 to EXP-02)", pack:"O-PACE · Employee–customer interaction observation", forms:[
+ {code:"OPACE", prefix:"O-PACE", name:"O-PACE · Employee–customer interaction observation", desc:"Use one copy per employee–customer interaction. Rate only what was observable in this interaction. Record evidence for every 0 or 1 rating and for any disputed judgement.", rules:"Use one copy per employee–customer interaction. Rate only what was observable in this interaction. Record evidence for every 0 or 1 rating and for any disputed judgement.\n\nStandard observation items — do not edit question wording or IDs.\n\nRating: 0–3, N/O (not observed) or N/A (not applicable). N/O and N/A don’t count towards the score.\nEvidence (words or actions observed) is required for every 0 or 1 rating; a context / reason is required for every N/O or N/A.", modules:[
+  {name:"Interaction details", items:[["shorttext","Visit ID"],["shorttext","Interaction ID"],["time","Start time"],["time","End time"],["shorttext","Employee code"],["shorttext","Employee role / department"],["choice","Customer journey type","Browsing\nPurchase\nCollection\nService\nOther"],["choice","Observer mode","Solo\nPaired calibration"]]},
+  {name:"Reception", items:[["scale03o", "REC-01 · Did the employee acknowledge the customer promptly when available to do so?", {"guidance": "Acknowledges arrival; makes eye contact or equivalent acknowledgement; avoids leaving customer uncertain; explains briefly if currently occupied."}], ["scale03o", "REC-02 · Did the employee open the interaction in a polite and welcoming manner?", {"guidance": "Uses an appropriate greeting; tone is courteous; body language is open; avoids an abrupt or overly familiar opening."}]]},
+  {name:"Engagement", items:[["scale03o", "ENG-01 · Did the employee establish how they could help without pressuring the customer?", {"guidance": "Offers assistance naturally; gives browsing space if requested; does not repeatedly interrupt or make assumptions."}]]},
+  {name:"Needs discovery", items:[["scale03o", "DISC-01 · Did the employee establish the customer's reason for visiting?", {"guidance": "Clarifies whether browsing, buying, replacing, collecting, repair/service or seeking information; does not jump immediately to a product."}], ["scale03o", "DISC-02 · Did the employee ask relevant questions about intended use and lifestyle?", {"guidance": "Explores relevant use such as everyday wear, work, driving, reading, outdoor activity or screen use when appropriate; questions are relevant and not intrusive."}], ["scale03o", "DISC-03 · Did the employee explore style, comfort and product preferences?", {"guidance": "Checks preferred shape, colour, fit, material, brand or other preferences; listens to stated likes/dislikes."}], ["scale03o", "DISC-04 · Did the employee establish budget or price expectations appropriately?", {"guidance": "Asks tactfully or responds to customer-stated budget; does not assume affordability based on appearance."}], ["scale03o", "DISC-05 · Did the employee clarify and confirm the customer's priorities before recommending products?", {"guidance": "Summarises or checks key needs; confirms priorities; recommendation follows the information gathered."}]]},
+  {name:"Product introduction", items:[["scale03o", "PROD-01 · Did the employee introduce products that were relevant to the needs identified?", {"guidance": "Selects relevant options; explains why each is being shown; avoids displaying unrelated products without explanation."}]]},
+  {name:"Product knowledge", items:[["scale03o", "PROD-02 · Did the employee explain relevant frame or product features accurately?", {"guidance": "Explains applicable features such as material, construction, design, durability, weight or fit; avoids unsupported claims."}], ["scale03o", "PROD-03 · Did the employee explain brand or range differences when relevant?", {"guidance": "Provides accurate, understandable brand/range information; differentiates options without disparaging other brands."}], ["scale03o", "PROD-04 · Did the employee connect product features to benefits for this customer?", {"guidance": "Translates features into relevant customer benefits; does not rely only on technical terms or feature listing."}]]},
+  {name:"Demonstration", items:[["scale03o", "DEMO-01 · Did the employee invite or support an appropriate product trial or demonstration?", {"guidance": "Offers try-on or demonstration when suitable; handles products carefully; gives customer time to experience the product."}], ["scale03o", "DEMO-02 · Did the employee help the customer compare options meaningfully?", {"guidance": "Explains differences using relevant criteria; limits choice overload; checks customer preference."}]]},
+  {name:"Fit and comfort", items:[["scale03o", "DEMO-03 · Did the employee respond appropriately to fit or comfort feedback?", {"guidance": "Listens to comfort concerns; provides permitted basic assistance or seeks qualified colleague; does not perform clinical procedures beyond role."}]]},
+  {name:"Lens conversation", items:[["scale03o", "LENS-01 · Did the employee explain relevant lens options within their role and competence?", {"guidance": "Uses clear, non-misleading language; links options to stated use where appropriate; does not overstate benefits."}], ["scale03o", "LENS-02 · Did the employee refer clinical or prescription-related questions to a qualified professional when required?", {"guidance": "Recognises limits; avoids diagnosis or prescription interpretation; arranges appropriate referral or support."}]]},
+  {name:"Recommendation", items:[["scale03o", "REC-01A · Did the employee make a clear recommendation based on the customer's stated needs?", {"guidance": "Identifies a preferred option; explains reason; checks customer response; recommendation is not solely price- or incentive-led."}]]},
+  {name:"Value explanation", items:[["scale03o", "VAL-01 · Did the employee explain price and value clearly when relevant?", {"guidance": "States price accurately; explains relevant value/features; clarifies offers, warranty or terms without ambiguity."}]]},
+  {name:"Questions and objections", items:[["scale03o", "OBJ-01 · Did the employee listen fully and clarify the customer's question or concern?", {"guidance": "Does not interrupt; checks understanding; asks a clarifying question where needed; acknowledges concern."}], ["scale03o", "OBJ-02 · Did the employee respond accurately and constructively to questions or hesitation?", {"guidance": "Gives relevant answer; admits when unsure and seeks help; avoids pressure, argument or unsupported promises."}]]},
+  {name:"Additional selling", items:[["scale03o", "ADD-01 · Did the employee identify a relevant complementary product or upgrade opportunity?", {"guidance": "Suggestion is connected to need and appropriate; explains benefit; respects refusal; does not push irrelevant add-ons."}]]},
+  {name:"Closing", items:[["scale03o", "CLOSE-01 · Did the employee recognise the customer's buying signals or readiness for a next step?", {"guidance": "Checks readiness; offers a clear next step; does not rush or assume purchase."}], ["scale03o", "CLOSE-02 · Did the employee explain the next steps clearly when the customer proceeded or deferred?", {"guidance": "Explains order, payment, collection, follow-up or further consultation steps as relevant; confirms customer understanding."}]]},
+  {name:"Customer experience", items:[["scale03o", "EXP-01 · Did the employee maintain a courteous and attentive manner throughout the interaction?", {"guidance": "Maintains respectful tone; responds to customer cues; handles waiting or interruptions appropriately."}], ["scale03o", "EXP-02 · Did the employee close the interaction professionally, regardless of purchase outcome?", {"guidance": "Thanks customer; offers appropriate further help; leaves a positive, non-pressured final impression."}]]},
+  {name:"Post-observation summary", items:[["text", "Strong behaviours evidenced"], ["text", "Most important development opportunities"], ["text", "Possible knowledge gap (what product / service knowledge?)"], ["text", "Possible skill gap (what should the employee practise?)"], ["text", "Store / process factors that affected this interaction"], ["text", "Suggested training topic for validation"]]}
+ ]}
+]};
+
+const LIBS = [LIB_PRISM, LIB_OPACE];
 
 
 /* =====================================================================
@@ -426,10 +449,23 @@ function seedDemo(){
   const s1 = put("stores",{name:"Koramangala store",clientId:c1,locationId:blr,address:"",observerIds:[o1]});
   const s2 = put("stores",{name:"Indiranagar store",clientId:c1,locationId:blr,address:"",observerIds:[o1,o2]});
   const s3 = put("stores",{name:"T. Nagar store",clientId:c2,locationId:che,address:"",observerIds:[o2]});
-  const L = libraryRecords(LIB_PRISM);
-  L.mods.forEach(({_id,...m}) => put("modules", m, _id));
-  L.qs.forEach(({_id,...q}) => put("questions", q, _id));
-  L.qns.forEach(({_id,...q}) => put("questionnaires", q, _id));
+  for (const lib of LIBS) { const L = libraryRecords(lib);
+    L.mods.forEach(({_id,...m}) => put("modules", m, _id));
+    L.qs.forEach(({_id,...q}) => put("questions", q, _id));
+    L.qns.forEach(({_id,...q}) => put("questionnaires", q, _id)); }
+  // sample O-PACE interaction observations so the Scorecards have something to show
+  { let seed = 11; const rnd = () => (seed = (seed*9301+49297)%233280)/233280; const qn = cols.questionnaires.qn_OPACE;
+    const people = [["Ravi",s1],["Meena",s1],["Kiran",s2],["Divya",s2],["Suresh",s3],["Lakshmi",s3]];
+    for (let k=0;k<18;k++){ const [nm, st] = people[k%people.length], store = cols.stores[st], bias = 0.35 + rnd()*0.55;
+      const items = qn.questionIds.map(id => { const q = cols.questions[id]; let v = null;
+        if (q.qtype==="scale03o") v = rnd() < 0.08 ? "nobs" : Math.max(0, Math.min(3, Math.round(bias*3 + (rnd()-.5)*1.4)));
+        else if (q.qtype==="choice") v = lines(q.options)[0];
+        return {qid:id, text:q.text, moduleId:q.moduleId, moduleName:cols.modules[q.moduleId].name, qtype:q.qtype, guidance:q.guidance, options:q.options, cols:q.cols, rows:q.rows, value:v,
+          comment: (v===0||v===1) ? "Sample evidence noted." : "", context: v==="nobs" ? "Not seen in this interaction." : ""}; });
+      const sc = scoreItems(items), t = now - (k*6+1)*day, ob = store.observerIds[k % store.observerIds.length], obUser = Object.values(cols.users).find(u=>u.obsId===ob);
+      put("reports",{observerId:ob, observerName:obUser.name, storeId:st, storeName:store.name, clientId:store.clientId, clientName:cols.clients[store.clientId].name,
+        locationName:cols.locations[store.locationId].name, questionnaireId:"qn_OPACE", questionnaireName:qn.name, staffName:nm, staffRole:"Sales consultant",
+        status:"submitted", startedAt:t-36e5, updatedAt:t, submittedAt:t, items, remarks:"", score:sc.score, max:sc.max, pct:sc.pct, emailStatus:"demo"}); } }
   // sample submitted role conversations so Reports has something to show
   const staff = [["Ravi",s1,"qn_D06A"],["Meena",s1,"qn_D06B"],["Kiran",s2,"qn_D06C"],["Divya",s2,"qn_D06D"],["Suresh",s3,"qn_D06A"],["Lakshmi",s3,"qn_D06D"]];
   staff.forEach(([nm, st, qid], k) => { const store = cols.stores[st], qn = cols.questionnaires[qid];
@@ -604,6 +640,7 @@ function render(){
   if (S.view === "form") { if (!S.formReady) renderForm(v); return; }
   if (S.view === "share" && S.shareReady && $("#shMsg")) return; // keep the message being written
   if (S.view === "profile" && $("#pfName")) return; // keep what is being typed
+  if (S.view === "settings" && libBusy && $("[data-lib]")) return; // keep the progress shown while loading
   document.body.querySelector(".sticky")?.remove();
   const demo = B.mode === "demo" ? `<div class="banner"><b>Demo mode</b> — data is kept only in this browser. Follow the setup guide to put the app online so every observer, on any device, shares one live database.</div>` : "";
   const fn = { dashboard:renderDashboard, reports:renderReports, myreports:renderReports, observers:renderObservers, stores:()=>renderEntity("stores"),
@@ -1237,7 +1274,7 @@ function renderForm(v){
   v.querySelectorAll(".rate button").forEach(b => b.onclick = () => { const i=+b.dataset.i; const it=draft.items[i]; const val = b.dataset.v;
     if (it.qtype === "multi") { const a = Array.isArray(it.value) ? [...it.value] : []; const k = a.indexOf(val); k>=0 ? a.splice(k,1) : a.push(val); it.value = a.length ? a : null;
       b.classList.toggle("on", a.includes(val)); }
-    else { it.value = (String(it.value) === val) ? null : ((it.qtype==="rating"||it.qtype==="scale03") && val!=="na" ? +val : val);
+    else { it.value = (String(it.value) === val) ? null : ((it.qtype==="rating"||it.qtype==="scale03"||it.qtype==="scale03o") && val!=="na" && val!=="nobs" ? +val : val);
       b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", it.value !== null && x.dataset.v === String(it.value))); }
     b.closest(".q").classList.remove("missing"); changed(groups); });
   v.querySelectorAll("input[data-tick]").forEach(c => c.onchange = () => { draft.items[+c.dataset.tick].value = c.checked; changed(groups); });
@@ -1246,7 +1283,8 @@ function renderForm(v){
   v.querySelectorAll("[data-addrow]").forEach(b => b.onclick = () => { const it = draft.items[+b.dataset.addrow]; const nc = lines(it.cols).length;
     const t = tableValue(it); t.push(Array(nc).fill("")); it.value = t.map(x=>({c:x})); const tb = b.previousElementSibling.querySelector("tbody");
     const r = t.length-1; tb.insertAdjacentHTML("beforeend", rowHTML(it, +b.dataset.addrow, r)); tb.lastElementChild.querySelectorAll("[data-cell]").forEach(bindCell(groups)); changed(groups); });
-  v.querySelectorAll("textarea[data-c]").forEach(t => t.oninput = () => { draft.items[+t.dataset.c].comment = t.value; changed(groups); });
+  v.querySelectorAll("textarea[data-c]").forEach(t => t.oninput = () => { draft.items[+t.dataset.c].comment = t.value; t.closest(".q").classList.remove("missing"); changed(groups); });
+  v.querySelectorAll("textarea[data-ctx]").forEach(t => t.oninput = () => { draft.items[+t.dataset.ctx].context = t.value; t.closest(".q").classList.remove("missing"); changed(groups); });
   $("#rem").oninput = () => { draft.remarks = $("#rem").value; changed(groups); };
   const setOpen = (gi, open) => { const sec = $("#mod"+gi); if (!sec) return; sec.classList.toggle("closed", !open); sec.querySelector(".mhead").setAttribute("aria-expanded", String(open)); };
   v.querySelectorAll("[data-tog]").forEach(b => b.onclick = () => setOpen(+b.dataset.tog, b.closest(".module").classList.contains("closed")));
@@ -1261,6 +1299,7 @@ const S03_TIPS = {0:"Not done",1:"Attempted, with clear gaps",2:"Done, with smal
 function legendHTML(items){
   const has = t => items.some(it=>it.qtype===t); const out = [];
   if (has("scale03")) out.push(`<b>Scoring 0–3:</b> 3 = Done well and consistently; a model for others · 2 = Done, with small gaps · 1 = Attempted, with clear gaps · 0 = Not done · N/A = Did not apply in this interaction`);
+  if (has("scale03o")) out.push(`<b>Rating 0–3</b> (3 = highest) · <b>N/O</b> = not observed · <b>N/A</b> = not applicable — N/O and N/A don’t count towards the score. Evidence is required for every 0 or 1; a context / reason for every N/O or N/A.`);
   if (has("ynp")) out.push(`<b>Yes / Partly / No</b> count as 2 / 1 / 0 points towards the score.`);
   if (has("rating")) out.push(`<b>Rating 1–5:</b> 1 = weak · 5 = strong.`);
   return out.length ? `<div class="banner" style="background:var(--tint);border-color:var(--line);color:var(--ink)">${out.join("<br>")}</div>` : "";
@@ -1286,6 +1325,9 @@ function qHTML(it, i){
   switch (it.qtype) {
     case "tick": return `<div class="q" id="q${i}" style="padding:10px 18px"><label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-tick="${i}" ${it.value===true?"checked":""} style="width:22px;height:22px;flex:none;margin-top:1px"><span>${esc(it.text)} <span class="muted small">· Seen</span></span></label></div>`;
     case "scale03": return `<div class="q" id="q${i}" style="background:#f8fbff">${head}<div class="rate" role="group">${[0,1,2,3].map(n=>btn(n,n,"",S03_TIPS[n])).join("")}${btn("na","N/A","na",S03_TIPS.na)}</div>${comment("Comment / evidence (optional)")}</div>`;
+    case "scale03o": return `<div class="q" id="q${i}" style="background:#f8fbff">${head}<div class="rate" role="group">${[0,1,2,3].map(n=>btn(n,n)).join("")}${btn("nobs","N/O","na","Not observed")}${btn("na","N/A","na","Not applicable")}</div>
+      <textarea data-c="${i}" placeholder="Evidence: words or actions observed (required for 0 or 1)">${esc(it.comment||"")}</textarea>
+      <textarea data-ctx="${i}" placeholder="Context / reason if N/O or N/A" style="margin-top:6px;min-height:38px">${esc(it.context||"")}</textarea></div>`;
     case "ynp": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${btn("yes","Yes","yes")}${btn("partly","Partly")}${btn("no","No","no")}</div>${comment("Comment (optional)")}</div>`;
     case "rating": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${[1,2,3,4,5].map(n=>btn(n,n)).join("")}${btn("na","N/A","na")}</div>${comment("Evidence (optional)")}</div>`;
     case "yesno": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${btn("yes","Yes","yes")}${btn("no","No","no")}${btn("na","N/A","na")}</div>${comment("Comment (optional)")}</div>`;
@@ -1316,10 +1358,12 @@ async function flushDraft(){
 }
 async function submitReport(groups){
   const sc = scoreItems(draft.items);
-  const missing = draft.items.map((it,i)=>({it,i})).filter(x=>SCORED[x.it.qtype] && (x.it.value===null||x.it.value===undefined));
+  const needEv = it => it.qtype==="scale03o" && ((it.value===0||it.value===1) && !String(it.comment||"").trim() || ((it.value==="nobs"||it.value==="na") && !String(it.context||"").trim()));
+  const missing = draft.items.map((it,i)=>({it,i})).filter(x=>SCORED[x.it.qtype] && (x.it.value===null||x.it.value===undefined || needEv(x.it)));
   document.querySelectorAll(".q.missing").forEach(e=>e.classList.remove("missing"));
   if (missing.length) { missing.forEach(x=>{ const q=$("#q"+x.i); q?.classList.add("missing"); const sec=q?.closest(".module"); if (sec && S.openSection) S.openSection(+sec.id.slice(3), true); }); $("#q"+missing[0].i)?.scrollIntoView({behavior:"smooth",block:"center"});
-    return toast(`${missing.length} scored question(s) still need an answer${missing.some(x=>x.it.qtype!=="ynp")?" (use N/A where it doesn’t apply)":""}.`, 4000); }
+    const unanswered = missing.filter(x=>x.it.value===null||x.it.value===undefined).length, noEv = missing.length - unanswered;
+    return toast([unanswered ? `${unanswered} scored question(s) still need an answer` : "", noEv ? `${noEv} need evidence (for 0 or 1) or a reason (for N/O or N/A)` : ""].filter(Boolean).join(" · ") + ".", 5000); }
   const ok = await confirmBox("Submit final scoring", `Submit this observation for <b>${esc(draft.staffName)}</b> at <b>${esc(draft.storeName)}</b> with a final score of <b>${pctTxt(sc.pct)}</b>?<br><br>Once submitted the report is locked and the admin is notified.`, "Submit", "");
   if (!ok) return;
   const now = Date.now();
@@ -1372,6 +1416,8 @@ function renderReport(){
     if (it.qtype==="tick") return v===true ? `<span class="pill good">Seen</span>` : `<span class="pill draft">Not seen</span>`;
     if (v===null || v===undefined || v==="" || (Array.isArray(v)&&!v.length)) return blank;
     if (v==="na") return `<span class="ans">N/A</span>`;
+    if (v==="nobs") return `<span class="ans">N/O</span>`;
+    if (it.qtype==="scale03o") return `<span class="pill ${rag(v/3*100)}">${esc(v)} / 3</span>`;
     if (it.qtype==="yesno") return `<span class="pill ${v==="yes"?"good":"low"}">${v==="yes"?"Yes":"No"}</span>`;
     if (it.qtype==="ynp") return `<span class="pill ${v==="yes"?"good":v==="partly"?"ok":"low"}">${v==="yes"?"Yes":v==="partly"?"Partly":"No"}</span>`;
     if (it.qtype==="scale03") return `<span class="pill ${rag(v/3*100)}">${esc(v)} / 3</span>`;
@@ -1386,7 +1432,7 @@ function renderReport(){
   ${r.staffName?`<div class="kpi"><div class="k">Team member(s)</div><div class="v" style="font-size:20px">${esc(r.staffName)}</div><div class="s">${esc(r.staffRole||"")}</div></div>`:""}
   ${S.me.role==="admin"?`<div class="kpi"><div class="k">Email alert</div><div class="v" style="font-size:20px">${({sent:"Sent",failed:"Failed",demo:"Demo"})[r.emailStatus]||"—"}</div></div>`:""}</div>
   <div class="card" style="margin-bottom:14px"><h3 style="margin-bottom:12px">Score by module</h3><div class="bars">${Object.entries(sc.mods).map(([k,m])=>{ const p=m.m?m.s/m.m*100:null; return `<div class="bar"><span>${esc(k)}</span><div class="track"><div class="fill ${rag(p)}" style="width:${p||0}%"></div></div><b>${pctTxt(p)}</b></div>`; }).join("")}</div></div>
-  ${Object.entries(groups).map(([m,its])=>`<div class="card" style="margin-bottom:14px"><h3>${esc(m)}</h3><div class="report-items">${its.map(it=>`<div class="q"><div style="display:flex;justify-content:space-between;gap:10px"><div class="qt" style="font-weight:${it.qtype==="tick"?400:700}">${esc(it.text)}</div><div style="flex:none;max-width:45%;text-align:right">${ans(it)}</div></div>${it.qtype==="table"?tbl(it):""}${it.comment?`<div class="small muted" style="white-space:pre-wrap">${esc(it.comment)}</div>`:""}</div>`).join("")}</div></div>`).join("")}
+  ${Object.entries(groups).map(([m,its])=>`<div class="card" style="margin-bottom:14px"><h3>${esc(m)}</h3><div class="report-items">${its.map(it=>`<div class="q"><div style="display:flex;justify-content:space-between;gap:10px"><div class="qt" style="font-weight:${it.qtype==="tick"?400:700}">${esc(it.text)}</div><div style="flex:none;max-width:45%;text-align:right">${ans(it)}</div></div>${it.qtype==="table"?tbl(it):""}${it.comment?`<div class="small muted" style="white-space:pre-wrap">${it.qtype==="scale03o"?"<b>Evidence:</b> ":""}${esc(it.comment)}</div>`:""}${it.context?`<div class="small muted" style="white-space:pre-wrap"><b>Context:</b> ${esc(it.context)}</div>`:""}</div>`).join("")}</div></div>`).join("")}
   ${r.remarks?`<div class="card"><h3>Overall remarks</h3><p style="white-space:pre-wrap">${esc(r.remarks)}</p></div>`:""}`;
 }
 AFTER.report = () => { $("#back")?.addEventListener("click", () => go(S.me.role==="admin"?"reports":"myreports")); };
@@ -1485,11 +1531,12 @@ function drawCharts(d){
   if (d.c1) mk("c1", {type:"bar", data:{labels:d.c1.map(x=>x[0]), datasets:[{data:d.c1.map(x=>Math.round(x[1])), backgroundColor:d.c1.map(x=>col(x[1])), borderRadius:6, maxBarThickness:46}]},
     options:{maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:tip}, scales:{y:pctAxis, x:{grid:{display:false}}}}});
   if (d.c2) {
-    d.c2 = d.c2.map(([k,v]) => { k = String(k).replace(/^D\d+ · /,""); return [k.length>30 ? k.slice(0,29)+"…" : k, v]; });
+    d.c2 = d.c2.map(([k,v]) => { k = String(k).replace(/^[A-Z0-9-]+ · /,""); return [k.length>30 ? k.slice(0,29)+"…" : k, v]; });
+    const box = document.getElementById("c2")?.parentElement; if (box && !(d.radar && d.c2.length <= 6)) box.style.height = Math.max(280, d.c2.length * 26 + 40) + "px";
     if (d.radar && d.c2.length >= 3 && d.c2.length <= 6) mk("c2", {type:"radar", data:{labels:d.c2.map(x=>x[0]), datasets:[{data:d.c2.map(x=>Math.round(x[1])), backgroundColor:"rgba(37,99,235,.18)", borderColor:"#2563eb", pointBackgroundColor:"#2563eb"}]},
       options:{maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:tip}, scales:{r:{min:0,max:100,ticks:{stepSize:20,callback:v=>v+"%",backdropColor:"transparent"},grid:{color:"#d6e2f5"},angleLines:{color:"#d6e2f5"}}}}});
     else mk("c2", {type:"bar", data:{labels:d.c2.map(x=>x[0]), datasets:[{data:d.c2.map(x=>Math.round(x[1])), backgroundColor:d.c2.map(x=>col(x[1])), borderRadius:6, maxBarThickness:30}]},
-      options:{indexAxis:"y", maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:tip}, scales:{x:pctAxis, y:{grid:{display:false}}}}});
+      options:{indexAxis:"y", maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:tip}, scales:{x:pctAxis, y:{grid:{display:false}, ticks:{autoSkip:false}}}}});
   }
   if (d.c3) mk("c3", {type:"line", data:{labels:d.c3.map(x=>x[0]), datasets:[{data:d.c3.map(x=>Math.round(x[1])), borderColor:"#2563eb", backgroundColor:"rgba(96,165,250,.2)", fill:true, tension:.3, pointRadius:4, pointBackgroundColor:"#2563eb"}]},
     options:{maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:tip}, scales:{y:pctAxis, x:{grid:{display:false}}}}});
@@ -1504,18 +1551,18 @@ function renderSettings(){
     <p class="small muted">Alerts are sent by Web3Forms (free). Get an access key at <a href="https://web3forms.com" target="_blank" rel="noopener">web3forms.com</a> using ${esc(ALERT_EMAIL)}; the key arrives in that inbox. Paste it here, save, then send a test.</p>
     <label class="f" for="w3k">Web3Forms access key</label><input type="text" id="w3k" value="${esc(alertCfg().web3formsKey||"")}" placeholder="e.g. 1a2b3c4d-…" autocomplete="off" spellcheck="false">
     <div class="btnrow" style="margin-top:10px"><button class="btn sm ghost" id="w3save">Save key</button><button class="btn sm" id="talert">Send test alert</button></div></div>
-  <div class="card"><h3>Questionnaire library</h3><p style="margin-top:8px"><b>${esc(LIB_PRISM.pack)}</b> — question sets, Rev 00 · Dec 2026: ${LIB_PRISM.forms.length} forms (EF-OBS-D06A to D06D).</p>
-    <p class="small muted">${libStatus()}</p><button class="btn sm" id="loadlib" style="margin-top:6px" ${libBusy?"disabled":""}>${libBusy ? "Working… please wait" : oldPrism().length ? "Replace old Prism forms with these" : "Load into this app"}</button></div></div>`;
+  ${LIBS.map((lib,li)=>`<div class="card"><h3>Questionnaire library</h3><p style="margin-top:8px"><b>${esc(lib.pack)}</b> — ${esc(lib.label)}</p>
+    <p class="small muted">${libStatus(lib)}</p><button class="btn sm" data-lib="${li}" style="margin-top:6px" ${libBusy?"disabled":""}>${libBusy ? "Working… please wait" : lib===LIB_PRISM && oldPrism().length ? "Replace old Prism forms with these" : "Load into this app"}</button></div>`).join("")}</div>`;
 }
 const oldPrism = () => DB.questionnaires.filter(q => OLD_PRISM_FORMS.includes(q.name));
-function libStatus(){ const have = LIB_PRISM.forms.filter(f=>DB.questionnaires.some(q=>q.name===f.name)).length, old = oldPrism().length;
+function libStatus(lib){ const have = lib.forms.filter(f=>DB.questionnaires.some(q=>q.name===f.name)).length, old = lib===LIB_PRISM ? oldPrism().length : 0;
   if (old) return `The old Prism forms (${old} of D01–D07) are still in the app. This removes them and their questions, then adds D06A–D06D. Submitted reports keep their saved copy.`;
-  return have===LIB_PRISM.forms.length ? "All forms are already loaded. You can edit them under Questionnaires, Modules and Questions." : have ? `${have} of ${LIB_PRISM.forms.length} forms loaded; loading adds the missing ones.` : "Adds the modules, questions and questionnaires exactly as in the pack. Forms already loaded are skipped."; }
+  return have===lib.forms.length ? "Already loaded. You can edit it under Questionnaires, Modules and Questions." : have ? `${have} of ${lib.forms.length} forms loaded; loading adds the missing ones.` : "Adds the modules, questions and questionnaires exactly as in the pack. Forms already loaded are skipped."; }
 async function removeOldPrism(btn){
   const old = oldPrism(); if (!old.length) return 0;
   const oldIds = new Set(old.map(q => q.id)), keepUse = new Set(DB.questionnaires.filter(q => !oldIds.has(q.id)).flatMap(q => q.questionIds||[]));
   const qs = [...new Set(old.flatMap(q => q.questionIds||[]))].filter(id => byId("questions", id) && !keepUse.has(id));
-  let n = 0; const total = old.length + qs.length; const tick = () => { n++; const b = $("#loadlib") || btn; if (b) b.textContent = `Removing old forms… ${Math.round(n/total*100)}%`; };
+  let n = 0; const total = old.length + qs.length; const tick = () => { n++; const b = btn; if (b) b.textContent = `Removing old forms… ${Math.round(n/total*100)}%`; };
   for (const q of old) { await B.remove("questionnaires", q.id); tick(); }
   for (const id of qs) { await B.remove("questions", id); tick(); }
   const gone = new Set(qs);
@@ -1523,19 +1570,19 @@ async function removeOldPrism(btn){
   return old.length;
 }
 let libBusy = false;
-async function loadLibrary(btn){
+async function loadLibrary(btn, lib){
   if (libBusy) return; libBusy = true;
-  try { await loadLibraryInner(btn); } finally { libBusy = false; }
+  try { await loadLibraryInner(btn, lib); } finally { libBusy = false; }
 }
-async function loadLibraryInner(btn){
-  const old = oldPrism().length;
+async function loadLibraryInner(btn, lib){
+  const old = lib === LIB_PRISM ? oldPrism().length : 0;
   if (old && !await confirmBox("Replace old Prism forms", `Remove the old Prism forms (${old} questionnaire(s), EF-OBS-D01 to D07) and their questions, then add the new role conversation forms D06A–D06D?<br><br>Submitted reports are not affected.`, "Replace", "")) return;
-  const removed = await removeOldPrism(btn);
-  const L = libraryRecords(LIB_PRISM), todo = L.qns.filter(q => !DB.questionnaires.some(x => x.name === q.name));
+  const removed = old ? await removeOldPrism(btn) : 0;
+  const L = libraryRecords(lib), todo = L.qns.filter(q => !DB.questionnaires.some(x => x.name === q.name));
   if (!todo.length) return toast(removed ? "Old forms removed." : "All forms are already loaded.");
   const needQ = new Set(todo.flatMap(q => q.questionIds)), qs = L.qs.filter(q => needQ.has(q._id)), needM = new Set(qs.map(q => q.moduleId));
   const map = {}; let n = 0, total = needM.size + qs.length + todo.length;
-  const tick = () => { n++; const b = $("#loadlib") || btn; if (b) b.textContent = `Loading… ${Math.round(n/total*100)}%`; };
+  const tick = () => { n++; const b = btn; if (b) b.textContent = `Loading… ${Math.round(n/total*100)}%`; };
   for (const {_id, ...m} of L.mods.filter(m => needM.has(m._id))) { const ex = DB.modules.find(x => x.name === m.name); map[_id] = ex ? ex.id : await B.add("modules", m); tick(); }
   for (const {_id, ...q} of qs) { map[_id] = await B.add("questions", {...q, moduleId: map[q.moduleId]}); tick(); }
   for (const {_id, ...q} of todo) { await B.add("questionnaires", {...q, questionIds: q.questionIds.map(id => map[id])}); tick(); }
@@ -1543,7 +1590,8 @@ async function loadLibraryInner(btn){
 }
 AFTER.settings = () => {
   $("#rdemo") && ($("#rdemo").onclick = async () => { if (await confirmBox("Reset demo data","Erase everything in demo mode and restore the sample data?","Reset")) B.resetDemo(); });
-  $("#loadlib").onclick = async e => { if (libBusy) return; const b = e.currentTarget; b.disabled = true; try { await loadLibrary(b); } catch(x){ toast("Stopped: " + x.message, 5000); } finally { render(); } };
+  document.querySelectorAll("[data-lib]").forEach(el => el.onclick = async e => { if (libBusy) return; const b = e.currentTarget; document.querySelectorAll("[data-lib]").forEach(x => x.disabled = true);
+    try { await loadLibrary(b, LIBS[+b.dataset.lib]); } catch(x){ toast("Stopped: " + x.message, 5000); } finally { render(); } });
   $("#w3save").onclick = async () => { const k = $("#w3k").value.trim();
     if (k && !/^[0-9a-f-]{20,}$/i.test(k)) return toast("That doesn’t look like a Web3Forms access key.");
     await B.set("settings","alerts",{web3formsKey:k, email:ALERT_EMAIL, updatedAt:Date.now()}); toast(k ? "Key saved" : "Key removed"); };
