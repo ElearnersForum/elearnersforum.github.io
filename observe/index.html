@@ -285,68 +285,50 @@ function scoreItems(items){
   }
   return { score:s, max:m, pct: m ? s/m*100 : null, answered:ans, needed:need, mods };
 }
-/* ---------- questionnaire library: Prism 20/20 GROWTH · Month 1 Diagnose (Rev 00 · Dec 2026) ---------- */
-const PRISM_RULES = "Ground rules for the Diagnose visits\n1. Observe and record only. Coaching starts after the baseline is agreed.\n2. Record what you see and hear, not what you are told usually happens.\n3. Stay out of the way of clients; never interrupt a sale.\n4. Frames and lenses are recorded by brand and design. No cost or margin figures are collected.\n5. Use the same forms at both stores so the two baselines can be compared.\n6. Enter results in the tracker within 24 hours of the visit.";
-const VISIT = [["choice","Visit no.","1\n2\n3"],["time","Time in"],["time","Time out"]];
-const SIGN = {name:"Sign-off", items:[["text","Store manager acknowledgement (name and date)"]]};
-const YNP = (arr) => arr.map(t => ["ynp", t]);
-const S03 = (arr) => arr.map(t => ["scale03", t]);
-const SEEN = (arr) => arr.map(t => ["tick", t]);
-const LIB_PRISM = { pack:"Prism 20/20 GROWTH · Month 1 Diagnose", forms:[
- {code:"D01", name:"EF-OBS-D01 · Store walk-through and first impressions", desc:"Records the store walk-through and first impressions. Use once per visit, on arrival.", modules:[
-  {name:"Visit details", items:VISIT},
-  {name:"1. Outside and entrance", items:YNP(["Signage clean, lit and visible from the road","Shop front glass and windows clean","Window display current, well lit and tells a story","Entrance clear, welcoming, doors open on time","Store timings and offers shown neatly (no handwritten notes)"])},
-  {name:"2. Inside the store", items:YNP(["Floor, counters and mirrors clean and free of clutter","Lighting, music, temperature and fragrance comfortable","Frame displays full, grouped by brand or style, no gaps","Every frame price-tagged; brand displays as per brand guidelines","Seating available and comfortable for waiting clients","Water or refreshment available for clients","Mirrors, trays, cleaning cloths and tools ready at each counter","Testing room clean, equipment ready and calibrated","Dispensing / fitting area tidy, tools in place","Client-facing materials (lens demo kit, brochures) available","Google review QR code or reminder visible"])},
-  {name:"3. People on the floor", items:YNP(["Staff in uniform and name badges on","Grooming and personal presentation to standard","Staff on the floor, not behind the counter or on phones","Roles clear: who greets, who tests, who dispenses","Daily huddle held (ask or observe)","Targets for the day known to the team"])},
-  {name:"Notes", items:[["text","Staff present (number and roles)"],["text","Clients in store on arrival"],["text","First impression in one line"]]},
-  SIGN]},
- {code:"D02", name:"EF-OBS-D02 · Customer journey observation", desc:"One form per client interaction observed. Tick what you see at each step, then give the step one score (0 to 3, or N/A). The programme in brackets is the training that will build this step. Journey score % = total of step scores ÷ (3 × steps scored).", modules:[
-  {name:"Visit details", items:[...VISIT,["choice","Client type","Walk-in\nAppointment\nRepeat"],["multi","Visit purpose","Eye test\nFrames\nCollection\nRepair\nCL"]]},
-  {name:"1 · Welcome (SPARK: Smile)", items:[...SEEN(["Greeted within 10 seconds, with eye contact and a smile","Warm, open greeting rather than \"Can I help you?\"","Client's name asked and used","Waiting clients acknowledged; seat or water offered"]),["scale03","Step score: Welcome"]]},
-  {name:"2 · Needs discovery (SPARK: Probe)", items:[...SEEN(["Asks about work, screens, driving, sport and hobbies","Asks what the client likes or dislikes about current eyewear","Asks about the last eye test and current prescription","Reads style and budget signals without assuming"]),["scale03","Step score: Needs discovery"]]},
-  {name:"3 · Eye test (CLEAR: Check, Listen)", items:[...SEEN(["History taken: symptoms, lifestyle, health, last test","Explains what the test involves before starting","Findings explained in simple words","Lens recommendation made by the optometrist"]),["scale03","Step score: Eye test"]]},
-  {name:"4 · Handover (CLEAR: Explain, Refer)", items:[...SEEN(["Optometrist introduces the optician by name","Recommendation and prescription passed on clearly","Client is not left waiting alone"]),["scale03","Step score: Handover"]]},
-  {name:"5 · Frame selection (SPARK: Advise)", items:[...SEEN(["3 to 5 frames shown, suited to face, lifestyle and style","Brand story or design detail shared","Mirror used; honest, specific feedback given","Frames handled with care: tray, both hands, cloth"]),["scale03","Step score: Frame selection"]]},
-  {name:"6 · Lens recommendation (SPARK: Advise)", items:[...SEEN(["Lens options linked to needs the client mentioned","Better and best options shown, not only the cheapest","Demo tools used: demo lenses, display kit or app","Coatings explained by benefit; no jargon"]),["scale03","Step score: Lens recommendation"]]},
-  {name:"7 · Price and close (SPARK: Reassure)", items:[...SEEN(["Full solution presented before the price","Price stated with confidence; warranty and aftercare explained","Objections handled with reasons, not discount first","Second pair or sunglasses offered where it fits"]),["scale03","Step score: Price and close"]]},
-  {name:"8 · Order entry (FRAME SOP)", items:[...SEEN(["Measurements taken and recorded (PD, fitting height)","Order details complete in the system or order form","Delivery date promised and written on the receipt","Advance taken and receipt given"]),["scale03","Step score: Order entry"]]},
-  {name:"9 · Delivery / collection (FRAME SOP)", items:[...SEEN(["Pair checked and cleaned before handing over","Fit adjusted on the face; vision comfort checked","Care, adaptation period and warranty explained"]),["scale03","Step score: Delivery / collection"]]},
-  {name:"10 · After the sale (LOYAL: Keep them coming back)", items:[...SEEN(["Contact details captured or updated, with consent","Next eye-test date explained or booked","Google review requested at the right moment","Thanked and invited back"]),["scale03","Step score: After the sale"]]},
-  {name:"Timings and outcome", items:[["shorttext","Wait before greeting"],["shorttext","Wait before eye test"],["shorttext","Eye test duration"],["shorttext","Total time in store"],["number","Frames tried (number)"],["number","Lens options shown (number)"],["number","Discount given (%)"],["number","Bill value (₹, if shared)"],
-    ["choice","Outcome","Bought\nOrdered\nWill return\nDid not buy\nNot a sale"],["multi","Products bought","Frame\nPremium lens\nStandard lens\nSecond pair\nCL\nSunglasses"],["text","Frame brand and design"],["text","What worked best"],["text","Biggest gap seen"]]},
-  SIGN]},
- {code:"D03", name:"EF-OBS-D03 · Mystery shopping (in store and phone)", desc:"Once per store, by the mystery shopper. Mystery-shop score % = total ÷ (3 × checkpoints scored).", modules:[
-  {name:"Visit details", items:[...VISIT,["shorttext","Shopper"],["choice","Scenario","Progressive\nFrames only\nCL\nSun"]]},
-  {name:"1. In-store visit", items:[...S03(["Greeted within 10 seconds, with a smile","Asked about needs before showing products","Offered an eye test or asked about the last one","Shown frames suited to face and lifestyle","Lens options explained by benefit, simply","Brand or design story shared","Price explained with value, warranty and aftercare","No pressure; discount not offered first","Contact details asked for follow-up","Invited back or follow-up promised","Store clean and welcoming throughout","Staff knowledge and confidence"]),
-    ["shorttext","Time to greeting"],["shorttext","Time in store"],["shorttext","Staff member (name or description)"],["choice","Overall experience (1 to 5)","1\n2\n3\n4\n5"]]},
-  {name:"2. Phone call", items:[...S03(["Answered within 3 rings","Greeting with the store name and own name","Query answered clearly and correctly","Appointment or visit offered","Call closed warmly"]),["text","What a client would remember"],["text","Would the shopper buy here? Why?"]]},
-  SIGN]},
- {code:"D04", name:"EF-OBS-D04 · Stock health check: frames by brand and design, lenses", desc:"Once per store, second half of the visit. No cost or margin figures are collected.", modules:[
-  {name:"Visit details", items:[...VISIT,["shorttext","Done with"],["choice","Stock data source","System\nRegister\nExcel"]]},
-  {name:"1. Frames by brand and design", items:[["table","Frames by brand and design",{cols:"Brand\nDesign / style\nPrice band (₹)\nOn display\nIn back stock\nOldest piece (months)\nGaps or stock-outs", rows:"", guidance:"Design / style: full rim, half rim, rimless, kids, sunglasses, sports, titanium, acetate."}]]},
-  {name:"2. Lenses and other stock", items:[["table","Lenses and other stock",{cols:"What is held (brands, ranges)\nGaps or issues", rows:"Stock single-vision lenses\nContact lenses\nSolutions and accessories\nCases, cloths and packaging"}]]},
-  {name:"3. Stock routines", items:[...YNP(["Stock register or system up to date","Physical count matches the system on a sample of 10 frames","Aged stock (over 6 months) identified and acted on","Best-selling frames available in all sizes and colours","Reorder done on a set day, by a named person","Display refreshed on a set routine","Frames stored securely; display locked where needed","Damaged or returned frames kept separately and logged"]),["number","Sample count: matched out of 10"],["text","Top 3 stock issues"]]},
-  SIGN]},
- {code:"D05", name:"EF-OBS-D05 · Process mapping: how the store runs today", desc:"Once per store, with the store manager. For each process, write how it is actually done today, who does it, where it is recorded and any gap or risk you see.", modules:[
-  {name:"Visit details", items:[...VISIT,["shorttext","Done with"],["shorttext","Role"]]},
-  {name:"Process map", items:[["table","How the store runs today",{cols:"How it is done today\nWho\nRegister / system\nGap or risk", rows:"Store opening\nAppointment and eye-test booking\nOrder intake and measurements\nLens order to the lab\nOrder status follow-up\nDelivery and collection call\nFrame servicing and repair\nComplaints and remakes\nDaily huddle and targets\nDaily sales report and cash closing\nStore closing"}]]},
-  {name:"SOPs and reports", items:[["text","Written SOPs in use (name them)"],["text","Reports the owner receives, and how often"]]},
-  SIGN]},
- {code:"D06", name:"EF-OBS-D06 · Role conversations", desc:"Store manager, optometrist, dispensing optician. Fifteen to twenty minutes, one person at a time, away from the floor. Ask the common questions, then the questions for the role. Note answers in their words.", modules:[
-  {name:"Visit details", items:[...VISIT,["choice","Role","Store manager\nOptometrist\nDispensing optician"],["shorttext","Time in role"],["shorttext","Time in industry"]]},
-  {name:"Common to every role", items:[["text","Walk me through a typical day."],["text","What do clients like most about this store?"],["text","What gets in the way of serving clients well?"],["text","What one change would help you most?"]]},
-  {name:"Store manager", items:[["text","How do you set and track daily targets?"],["text","How do you know how each team member is doing?"],["text","How are stock and reorders decided?"],["text","Which reports do you share with the owner?"]]},
-  {name:"Optometrist", items:[["text","How do you hand over the client to the optician?"],["text","How do you decide which lens to recommend?"],["text","How many eye tests on a typical day, and how many buy?"]]},
-  {name:"Dispensing optician", items:[["text","How do you choose which frames to show?"],["text","How do you explain lens options and price?"],["text","What do you say when a client asks for a discount?"],["text","How do you follow up after delivery?"]]},
-  {name:"Close", items:[["text","Training received so far"],["choice","Energy and engagement seen","High\nMedium\nLow"]]},
-  SIGN]},
- {code:"D07", name:"EF-OBS-D07 · Visit summary and GROWTH baseline", desc:"At the end of each visit. Rate each lever from 1 (weak) to 5 (strong), based on everything seen on this visit.", modules:[
-  {name:"Visit details", items:VISIT},
-  {name:"1. GROWTH baseline", items:[["rating","G · Great customer journey"],["rating","R · Reviews and reputation"],["rating","O · Optimised stock"],["rating","W · Winning sales"],["rating","T · Trained teams"],["rating","H · High-performance management"]]},
-  {name:"2. Scores from this visit", items:[["shorttext","Walk-through"],["shorttext","Journey (average %)"],["shorttext","Mystery shop %"],["shorttext","Stock sample matched"]]},
-  {name:"3. Findings", items:[["text","Top 3 strengths"],["text","Top 3 gaps"],["text","Quick wins to discuss with the owner"],["text","Data to request"],["text","Focus for the next visit"]]},
-  SIGN]}
+/* ---------- questionnaire library: Prism 20/20 GROWTH · Month 1 Diagnose · Role conversation question sets (Rev 00 · Dec 2026) ---------- */
+const PRISM_RULES = "How to run the conversation\n1. One person at a time, away from the floor, for 20 to 30 minutes.\n2. Start with the common set, then move to the individual set for that role.\n3. Explain that this is to understand how the store works today, not to assess the person.\n4. Ask open questions, listen, and note answers in their words.\n5. Ask for an example whenever an answer is general: \"Tell me about the last time that happened.\"\n6. Use the same question sets at both stores so the answers can be compared.\n\nInterviewer signature and date are recorded automatically when you submit.";
+const NOTE = "Notes (in their words)";
+const HEAD = (role) => ({name:"Details", items:[
+  ...(role ? [] : [["choice","Role","SM\nOptometrist\nDO\nOther"]]),
+  ["shorttext","Time in role"],["shorttext","Time in industry"],["shorttext","Duration"]]});
+const SUMMARY = {name:"Interviewer summary", items:[["choice","Energy and engagement seen","High\nMedium\nLow"],["text","Key points to take into the diagnostic report"]]};
+const SEC = (name, start, qs) => ({name, items: qs.map((q,i) => ["text", `${start+i}. ${q}`])});
+const LIB_PRISM = { pack:"Prism 20/20 GROWTH · Month 1 Diagnose · Role conversations", forms:[
+ {code:"D06A", name:"EF-OBS-D06A · Common questions across the store", desc:"Asked to every team member, in every role. Ask every team member these questions, whatever their role.", modules:[
+  HEAD(null),
+  SEC("Your role and your day", 1, ["Walk me through a typical day, from opening to closing.","Which part of your role do you enjoy most?","Which part of your role do you find hardest?"]),
+  SEC("Our clients", 4, ["Who are the store's typical clients?","What do clients like most about this store?","What do clients complain about most?"]),
+  SEC("Team and communication", 7, ["How does the team share information during the day?","Is there a daily huddle? What is discussed?","Who do you go to when you are stuck?"]),
+  SEC("Ways of working", 10, ["Do you know today's targets for the store? How?","Which tasks take more time than they should?","What gets in the way of serving clients well?"]),
+  SEC("Learning and growth", 13, ["What training have you had in the last year?","How is good work recognised here?","What one change would help you most, and help the store grow?"]),
+  SUMMARY]},
+ {code:"D06B", name:"EF-OBS-D06B · Individual questions: store manager", desc:"Asked to the store manager, after the common set. These questions cover targets, team, stock, clients and the running of the store.", modules:[
+  HEAD("Store manager"),
+  SEC("Targets and numbers", 1, ["How are the store's targets set, and who sets them?","How do you track sales against target during the day and the month?","Which numbers do you look at every day? Every week?","Which reports do you share with the owner, and how often?"]),
+  SEC("Leading the team", 5, ["How do you decide who does what on the floor each day?","How do you know how each team member is performing?","How and how often do you give feedback to your team?","How are leave, attendance and shifts planned?"]),
+  SEC("Stock", 9, ["How do you decide what to reorder and when?","Which frame brands and designs sell fastest? Which move slowly?","How is aged stock identified and handled?"]),
+  SEC("Clients and follow-up", 12, ["How are complaints and remakes handled, and by whom?","How are orders followed up until delivery?","How do you get Google reviews and bring clients back for recall?"]),
+  SEC("Support", 15, ["What is your biggest challenge in running the store?","What support do you need from the owner or from us?"]),
+  SUMMARY]},
+ {code:"D06C", name:"EF-OBS-D06C · Individual questions: optometrist", desc:"Asked to each optometrist, after the common set. These questions cover the eye test, the recommendation and the handover.", modules:[
+  HEAD("Optometrist"),
+  SEC("The eye test", 1, ["How many eye tests do you do on a typical day?","How long does a full eye test take?","What do you ask about the client's lifestyle and needs before the test?"]),
+  SEC("Recommendation", 4, ["How do you explain the findings to the client?","How do you decide which lens to recommend?","How comfortable are you recommending premium lenses? Why?"]),
+  SEC("Handover", 7, ["How do you hand the client over to the dispensing optician?","How often is your recommendation followed through to the sale?","Out of every 10 clients you test, how many buy here?"]),
+  SEC("Quality and follow-up", 10, ["How often do you see remakes or non-tolerance cases? What usually causes them?","How are recall reminders for the next eye test handled?","Is any equipment, tool or information missing that would help you?"]),
+  SUMMARY]},
+ {code:"D06D", name:"EF-OBS-D06D · Individual questions: dispensing optician", desc:"Asked to each dispensing optician, after the common set. These questions cover frame selection, lens advice, pricing, orders and after-sale care.", modules:[
+  HEAD("Dispensing optician"),
+  SEC("Frame selection", 1, ["How do you decide which frames to show a client?","Which brands and designs do clients ask for most?","How do you share the brand story or design detail of a frame?"]),
+  SEC("Lens advice and price", 4, ["How do you explain lens options to a client?","How do you present the price?","What do you say when a client asks for a discount?","When do you offer a second pair or sunglasses?"]),
+  SEC("Orders and delivery", 8, ["Who takes the measurements, and how are they recorded?","How do you check an order before it goes to the lab?","How do you fit and hand over the pair at delivery?"]),
+  SEC("After the sale", 11, ["How do you follow up with clients after delivery?","When and how do you ask for a Google review?","What stops clients from buying a better solution here?"]),
+  SUMMARY]}
 ]};
+/* The earlier Prism pack (D01–D07) that this replaces — used to remove it from the app. */
+const OLD_PRISM_FORMS = ["EF-OBS-D01 · Store walk-through and first impressions","EF-OBS-D02 · Customer journey observation","EF-OBS-D03 · Mystery shopping (in store and phone)",
+  "EF-OBS-D04 · Stock health check: frames by brand and design, lenses","EF-OBS-D05 · Process mapping: how the store runs today","EF-OBS-D06 · Role conversations","EF-OBS-D07 · Visit summary and GROWTH baseline"];
+const OLD_PRISM_MODULE = /^D0[1-7] · /;
 /* Flattens the library into module, question and questionnaire records (used by the loader and the demo). */
 function libraryRecords(lib){
   const mods = [], qs = [], qns = [];
@@ -360,7 +342,6 @@ function libraryRecords(lib){
         const q = {_id:qid, moduleId:mid, text, qtype, guidance:"", options:"", cols:"", rows:""};
         if (typeof extra === "string") q.options = extra;
         else if (extra) Object.assign(q, {cols:extra.cols||"", rows:extra.rows||"", guidance:extra.guidance||""});
-        if (qtype === "text" && /acknowledgement/.test(text)) q.guidance = "Observer sign-off is recorded automatically when you submit.";
         qs.push(q);
       });
     });
@@ -437,25 +418,17 @@ function seedDemo(){
   L.mods.forEach(({_id,...m}) => put("modules", m, _id));
   L.qs.forEach(({_id,...q}) => put("questions", q, _id));
   L.qns.forEach(({_id,...q}) => put("questionnaires", q, _id));
-  // sample submitted reports (customer journey D02 and walk-through D01) so the scorecards have something to show
-  const staff = [["Ravi",s1],["Meena",s1],["Kiran",s2],["Divya",s2],["Suresh",s3],["Lakshmi",s3]];
-  let seed = 7; const rnd = () => (seed = (seed*9301+49297)%233280)/233280;
-  const fake = (qid, bias) => { const q = cols.questions[qid]; let v = null;
-    if (q.qtype==="scale03") v = Math.max(0,Math.min(3,Math.round(bias*3+(rnd()-.5)*1.4)));
-    else if (q.qtype==="ynp") { const r = rnd()+bias-0.5; v = r>0.55?"yes":r>0.2?"partly":"no"; }
-    else if (q.qtype==="tick") v = rnd() < bias;
-    else if (q.qtype==="choice") v = lines(q.options)[0] || null;
-    return {qid, text:q.text, moduleId:q.moduleId, moduleName:cols.modules[q.moduleId].name, qtype:q.qtype, guidance:q.guidance, options:q.options, cols:q.cols, rows:q.rows, value:v, comment:""}; };
-  for (let k=0;k<22;k++){
-    const journey = k % 4 !== 3, qn = cols.questionnaires[journey ? "qn_D02" : "qn_D01"];
-    const [nm, st] = staff[k%staff.length]; const store = cols.stores[st];
-    const bias = 0.35 + rnd()*0.55, items = qn.questionIds.map(id => fake(id, bias));
-    const sc = scoreItems(items); const t = now - (k*7+2)*day;
-    const ob = store.observerIds[k % store.observerIds.length]; const obUser = Object.values(cols.users).find(u=>u.obsId===ob);
+  // sample submitted role conversations so Reports has something to show
+  const staff = [["Ravi",s1,"qn_D06A"],["Meena",s1,"qn_D06B"],["Kiran",s2,"qn_D06C"],["Divya",s2,"qn_D06D"],["Suresh",s3,"qn_D06A"],["Lakshmi",s3,"qn_D06D"]];
+  staff.forEach(([nm, st, qid], k) => { const store = cols.stores[st], qn = cols.questionnaires[qid];
+    const items = qn.questionIds.map(id => { const q = cols.questions[id];
+      return {qid:id, text:q.text, moduleId:q.moduleId, moduleName:cols.modules[q.moduleId].name, qtype:q.qtype, guidance:q.guidance, options:q.options, cols:q.cols, rows:q.rows,
+        value: q.qtype==="choice" ? lines(q.options)[k % lines(q.options).length] : q.qtype==="shorttext" ? (q.text==="Duration" ? "25 min" : (2+k)+" years") : null,
+        comment: q.qtype==="text" ? "Sample answer noted in their words." : ""}; });
+    const t = now - (k*5+2)*day, ob = store.observerIds[k % store.observerIds.length], obUser = Object.values(cols.users).find(u=>u.obsId===ob);
     put("reports",{observerId:ob, observerName:obUser.name, storeId:st, storeName:store.name, clientId:store.clientId, clientName:cols.clients[store.clientId].name,
-      locationName:cols.locations[store.locationId].name, questionnaireId:journey?"qn_D02":"qn_D01", questionnaireName:qn.name, staffName:journey?nm:"", staffRole:journey?"Dispensing optician":"",
-      status:"submitted", startedAt:t-36e5, updatedAt:t, submittedAt:t, items, remarks:"", score:sc.score, max:sc.max, pct:sc.pct, emailStatus:"demo"});
-  }
+      locationName:cols.locations[store.locationId].name, questionnaireId:qid, questionnaireName:qn.name, staffName:nm, staffRole:"",
+      status:"submitted", startedAt:t-36e5, updatedAt:t, submittedAt:t, items, remarks:"", score:0, max:0, pct:null, emailStatus:"demo"}); });
   return { cols, logins: { admin:{uid:admin,pw:"admin123"}, priya:{uid:obs1,pw:"observer123"}, arjun:{uid:obs2,pw:"observer123"} } };
 }
 
@@ -1205,14 +1178,15 @@ function qHTML(it, i){
     case "shorttext": return `<div class="q" id="q${i}">${head}<input type="text" data-val="${i}" value="${esc(it.value??"")}"></div>`;
     case "table": { const rl = lines(it.rows), cols = lines(it.cols), n = tableValue(it).length;
       return `<div class="q" id="q${i}">${head}<div style="overflow-x:auto"><table class="t grid-in"><thead><tr>${rl.length?"<th></th>":""}${cols.map(c=>`<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${Array.from({length:n},(_,r)=>rowHTML(it,i,r)).join("")}</tbody></table></div>${rl.length?"":`<button type="button" class="btn ghost sm" data-addrow="${i}" style="margin-top:8px">+ Add row</button>`}</div>`; }
-    default: return `<div class="q" id="q${i}">${head}${comment("Your notes")}</div>`;
+    default: return `<div class="q" id="q${i}">${head}${comment("Notes (in their words)")}</div>`;
   }
 }
 function changed(groups){ dirty = true; $("#lsv").textContent = "Saving…"; updateLive(groups); clearTimeout(saveTimer); saveTimer = setTimeout(flushDraft, 1200); }
 function updateLive(groups){
   const sc = scoreItems(draft.items);
-  $("#lsc").textContent = pctTxt(sc.pct); $("#lans").textContent = `${sc.answered}/${sc.needed} answered`;
-  $("#lpb").style.width = (sc.needed ? sc.answered/sc.needed*100 : 0) + "%";
+  if (sc.needed) { $("#lsc").textContent = pctTxt(sc.pct); $("#lans").textContent = `${sc.answered}/${sc.needed} answered`; $("#lpb").style.width = sc.answered/sc.needed*100 + "%"; }
+  else { const all = draft.items.filter(it => it.qtype !== "tick"), done = all.filter(it => (it.value !== null && it.value !== undefined && it.value !== "" && !(Array.isArray(it.value) && !it.value.length)) || String(it.comment||"").trim()).length;
+    $("#lsc").textContent = "Notes"; $("#lans").textContent = `${done}/${all.length} answered · not scored`; $("#lpb").style.width = (all.length ? done/all.length*100 : 0) + "%"; }
   groups.forEach((g,gi) => { const m = sc.mods[g.name]; const el = $("#mp"+gi); if (!el) return; const p = m && m.m ? m.s/m.m*100 : null; el.textContent = pctTxt(p); el.className = "pill " + rag(p); });
 }
 async function flushDraft(){
@@ -1411,25 +1385,41 @@ function renderSettings(){
     <p class="small muted">Alerts are sent by Web3Forms (free). Get an access key at <a href="https://web3forms.com" target="_blank" rel="noopener">web3forms.com</a> using ${esc(ALERT_EMAIL)}; the key arrives in that inbox. Paste it here, save, then send a test.</p>
     <label class="f" for="w3k">Web3Forms access key</label><input type="text" id="w3k" value="${esc(alertCfg().web3formsKey||"")}" placeholder="e.g. 1a2b3c4d-…" autocomplete="off" spellcheck="false">
     <div class="btnrow" style="margin-top:10px"><button class="btn sm ghost" id="w3save">Save key</button><button class="btn sm" id="talert">Send test alert</button></div></div>
-  <div class="card"><h3>Questionnaire library</h3><p style="margin-top:8px"><b>${esc(LIB_PRISM.pack)}</b> — baseline observation pack, Rev 00 · Dec 2026: ${LIB_PRISM.forms.length} forms (EF-OBS-D01 to D07).</p>
-    <p class="small muted">${libStatus()}</p><button class="btn sm" id="loadlib" style="margin-top:6px">Load into this app</button></div></div>`;
+  <div class="card"><h3>Questionnaire library</h3><p style="margin-top:8px"><b>${esc(LIB_PRISM.pack)}</b> — question sets, Rev 00 · Dec 2026: ${LIB_PRISM.forms.length} forms (EF-OBS-D06A to D06D).</p>
+    <p class="small muted">${libStatus()}</p><button class="btn sm" id="loadlib" style="margin-top:6px">${oldPrism().length ? "Replace old Prism forms with these" : "Load into this app"}</button></div></div>`;
 }
-function libStatus(){ const have = LIB_PRISM.forms.filter(f=>DB.questionnaires.some(q=>q.name===f.name)).length;
+const oldPrism = () => DB.questionnaires.filter(q => OLD_PRISM_FORMS.includes(q.name));
+function libStatus(){ const have = LIB_PRISM.forms.filter(f=>DB.questionnaires.some(q=>q.name===f.name)).length, old = oldPrism().length;
+  if (old) return `The old Prism forms (${old} of D01–D07) are still in the app. This removes them and their questions, then adds D06A–D06D. Submitted reports keep their saved copy.`;
   return have===LIB_PRISM.forms.length ? "All forms are already loaded. You can edit them under Questionnaires, Modules and Questions." : have ? `${have} of ${LIB_PRISM.forms.length} forms loaded; loading adds the missing ones.` : "Adds the modules, questions and questionnaires exactly as in the pack. Forms already loaded are skipped."; }
+async function removeOldPrism(btn){
+  const old = oldPrism(); if (!old.length) return 0;
+  const oldIds = new Set(old.map(q => q.id)), keepUse = new Set(DB.questionnaires.filter(q => !oldIds.has(q.id)).flatMap(q => q.questionIds||[]));
+  const qs = [...new Set(old.flatMap(q => q.questionIds||[]))].filter(id => byId("questions", id) && !keepUse.has(id));
+  let n = 0; const total = old.length + qs.length; const tick = () => { btn.textContent = `Removing old forms… ${Math.round(++n/total*100)}%`; };
+  for (const q of old) { await B.remove("questionnaires", q.id); tick(); }
+  for (const id of qs) { await B.remove("questions", id); tick(); }
+  const gone = new Set(qs);
+  for (const m of DB.modules.filter(m => OLD_PRISM_MODULE.test(m.name))) if (!DB.questions.some(q => q.moduleId === m.id && !gone.has(q.id))) await B.remove("modules", m.id);
+  return old.length;
+}
 async function loadLibrary(btn){
+  const old = oldPrism().length;
+  if (old && !await confirmBox("Replace old Prism forms", `Remove the old Prism forms (${old} questionnaire(s), EF-OBS-D01 to D07) and their questions, then add the new role conversation forms D06A–D06D?<br><br>Submitted reports are not affected.`, "Replace", "")) return;
+  const removed = await removeOldPrism(btn);
   const L = libraryRecords(LIB_PRISM), todo = L.qns.filter(q => !DB.questionnaires.some(x => x.name === q.name));
-  if (!todo.length) return toast("All forms are already loaded.");
+  if (!todo.length) return toast(removed ? "Old forms removed." : "All forms are already loaded.");
   const needQ = new Set(todo.flatMap(q => q.questionIds)), qs = L.qs.filter(q => needQ.has(q._id)), needM = new Set(qs.map(q => q.moduleId));
   const map = {}; let n = 0, total = needM.size + qs.length + todo.length;
   const tick = () => { btn.textContent = `Loading… ${Math.round(++n/total*100)}%`; };
   for (const {_id, ...m} of L.mods.filter(m => needM.has(m._id))) { const ex = DB.modules.find(x => x.name === m.name); map[_id] = ex ? ex.id : await B.add("modules", m); tick(); }
   for (const {_id, ...q} of qs) { map[_id] = await B.add("questions", {...q, moduleId: map[q.moduleId]}); tick(); }
   for (const {_id, ...q} of todo) { await B.add("questionnaires", {...q, questionIds: q.questionIds.map(id => map[id])}); tick(); }
-  toast(`${todo.length} questionnaire(s) loaded.`, 3500);
+  toast((removed ? `${removed} old form(s) removed, ` : "") + `${todo.length} questionnaire(s) added.`, 4000);
 }
 AFTER.settings = () => {
   $("#rdemo") && ($("#rdemo").onclick = async () => { if (await confirmBox("Reset demo data","Erase everything in demo mode and restore the sample data?","Reset")) B.resetDemo(); });
-  $("#loadlib").onclick = async e => { const b = e.currentTarget; b.disabled = true; try { await loadLibrary(b); } catch(x){ toast("Loading stopped: " + x.message, 5000); } finally { b.disabled = false; b.textContent = "Load into this app"; render(); } };
+  $("#loadlib").onclick = async e => { const b = e.currentTarget; b.disabled = true; try { await loadLibrary(b); } catch(x){ toast("Stopped: " + x.message, 5000); } finally { b.disabled = false; render(); } };
   $("#w3save").onclick = async () => { const k = $("#w3k").value.trim();
     if (k && !/^[0-9a-f-]{20,}$/i.test(k)) return toast("That doesn’t look like a Web3Forms access key.");
     await B.set("settings","alerts",{web3formsKey:k, email:ALERT_EMAIL, updatedAt:Date.now()}); toast(k ? "Key saved" : "Key removed"); };
