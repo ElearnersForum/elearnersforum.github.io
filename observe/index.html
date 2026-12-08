@@ -131,6 +131,11 @@ table.t{width:100%;border-collapse:collapse;background:var(--surface);border:1px
 .module{margin-bottom:14px;padding:0;overflow:hidden}
 .module>header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 18px;background:var(--tint);border-bottom:1px solid var(--line)}
 .module>header .pill{flex:none}
+.mhead{width:100%;display:flex;align-items:center;gap:10px;padding:14px 18px;background:var(--tint);border:0;border-bottom:1px solid var(--line);text-align:left;cursor:pointer;font:inherit;color:inherit;min-height:54px;-webkit-tap-highlight-color:transparent}
+.mhead h3{flex:1;min-width:0}.mhead .mc{font-size:12px;color:var(--muted);white-space:nowrap}.mhead .pill{flex:none}
+.mhead .chev{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#fff;border:1px solid var(--line);font-size:14px;transition:transform .2s}
+.module.closed .chev{transform:rotate(-90deg)}.module.closed .mbody{display:none}.module.closed .mhead{border-bottom:0}
+.mtools{display:flex;gap:8px;justify-content:flex-end;margin:0 0 10px}
 .q{padding:14px 18px;border-bottom:1px solid var(--line)}
 .q:last-child{border-bottom:0}
 .q .qt{font-weight:700;margin-bottom:4px}
@@ -1115,8 +1120,9 @@ function renderForm(v){
   <div class="obs-head"><div><span>Client</span>${esc(draft.clientName)}</div><div><span>Date</span>${fmtDate(draft.startedAt)}</div>${draft.staffName?`<div><span>Team member(s)</span>${esc(draft.staffName)}${draft.staffRole?` · ${esc(draft.staffRole)}`:""}</div>`:""}<div><span>Observer</span>${esc(draft.observerName)}</div></div>
   ${draft.instructions?`<details class="card" style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:700">Instructions & ground rules</summary><p class="small" style="white-space:pre-wrap;margin-top:8px">${esc(draft.instructions)}</p></details>`:""}
   ${legendHTML(draft.items)}
-  ${groups.map((g,gi)=>`<section class="card module"><header><h3>${esc(g.name)}</h3><span class="pill" id="mp${gi}">—</span></header>
-    ${g.idx.map(i=>qHTML(draft.items[i], i)).join("")}</section>`).join("")}
+  ${groups.length > 1 ? `<div class="mtools"><button type="button" class="btn ghost sm" id="collapseAll">Collapse all</button><button type="button" class="btn ghost sm" id="expandAll">Expand all</button></div>` : ""}
+  ${groups.map((g,gi)=>`<section class="card module" id="mod${gi}"><button type="button" class="mhead" data-tog="${gi}" aria-expanded="true" aria-controls="mb${gi}"><h3>${esc(g.name)}</h3><span class="mc" id="mc${gi}"></span>${g.idx.some(i=>SCORED[draft.items[i].qtype])?`<span class="pill" id="mp${gi}">—</span>`:""}<span class="chev" aria-hidden="true">▾</span></button>
+    <div class="mbody" id="mb${gi}">${g.idx.map(i=>qHTML(draft.items[i], i)).join("")}</div></section>`).join("")}
   <section class="card"><label class="f" for="rem" style="margin-top:0">Overall remarks</label><textarea id="rem" placeholder="Key strengths, development areas, actions agreed">${esc(draft.remarks||"")}</textarea></section>`;
   let st = document.body.querySelector(".sticky"); if (!st) { st = document.createElement("div"); st.className = "sticky"; document.body.appendChild(st); }
   st.innerHTML = `<div class="in"><div><div class="small" style="color:var(--night-muted)">Live score</div><div class="score" id="lsc">—</div></div>
@@ -1136,6 +1142,11 @@ function renderForm(v){
     const r = t.length-1; tb.insertAdjacentHTML("beforeend", rowHTML(it, +b.dataset.addrow, r)); tb.lastElementChild.querySelectorAll("[data-cell]").forEach(bindCell(groups)); changed(groups); });
   v.querySelectorAll("textarea[data-c]").forEach(t => t.oninput = () => { draft.items[+t.dataset.c].comment = t.value; changed(groups); });
   $("#rem").oninput = () => { draft.remarks = $("#rem").value; changed(groups); };
+  const setOpen = (gi, open) => { const sec = $("#mod"+gi); if (!sec) return; sec.classList.toggle("closed", !open); sec.querySelector(".mhead").setAttribute("aria-expanded", String(open)); };
+  v.querySelectorAll("[data-tog]").forEach(b => b.onclick = () => setOpen(+b.dataset.tog, b.closest(".module").classList.contains("closed")));
+  $("#collapseAll") && ($("#collapseAll").onclick = () => groups.forEach((g,gi) => setOpen(gi, false)));
+  $("#expandAll") && ($("#expandAll").onclick = () => groups.forEach((g,gi) => setOpen(gi, true)));
+  S.openSection = setOpen;
   $("#back").onclick = async () => { await flushDraft(); go("observe"); };
   $("#submitR").onclick = () => submitReport(groups);
   updateLive(groups);
@@ -1187,7 +1198,9 @@ function updateLive(groups){
   if (sc.needed) { $("#lsc").textContent = pctTxt(sc.pct); $("#lans").textContent = `${sc.answered}/${sc.needed} answered`; $("#lpb").style.width = sc.answered/sc.needed*100 + "%"; }
   else { const all = draft.items.filter(it => it.qtype !== "tick"), done = all.filter(it => (it.value !== null && it.value !== undefined && it.value !== "" && !(Array.isArray(it.value) && !it.value.length)) || String(it.comment||"").trim()).length;
     $("#lsc").textContent = "Notes"; $("#lans").textContent = `${done}/${all.length} answered · not scored`; $("#lpb").style.width = (all.length ? done/all.length*100 : 0) + "%"; }
-  groups.forEach((g,gi) => { const m = sc.mods[g.name]; const el = $("#mp"+gi); if (!el) return; const p = m && m.m ? m.s/m.m*100 : null; el.textContent = pctTxt(p); el.className = "pill " + rag(p); });
+  const filled = it => it.qtype === "tick" ? it.value === true : (it.value !== null && it.value !== undefined && it.value !== "" && !(Array.isArray(it.value) && !it.value.length)) || !!String(it.comment||"").trim();
+  groups.forEach((g,gi) => { const c = $("#mc"+gi); if (c) { const its = g.idx.map(i=>draft.items[i]).filter(it => it.qtype !== "tick"); c.textContent = its.length ? `${its.filter(filled).length}/${its.length}` : ""; }
+    const m = sc.mods[g.name]; const el = $("#mp"+gi); if (!el) return; const p = m && m.m ? m.s/m.m*100 : null; el.textContent = pctTxt(p); el.className = "pill " + rag(p); });
 }
 async function flushDraft(){
   clearTimeout(saveTimer); if (!draft || !dirty) return; dirty = false;
@@ -1199,7 +1212,7 @@ async function submitReport(groups){
   const sc = scoreItems(draft.items);
   const missing = draft.items.map((it,i)=>({it,i})).filter(x=>SCORED[x.it.qtype] && (x.it.value===null||x.it.value===undefined));
   document.querySelectorAll(".q.missing").forEach(e=>e.classList.remove("missing"));
-  if (missing.length) { missing.forEach(x=>$("#q"+x.i)?.classList.add("missing")); $("#q"+missing[0].i)?.scrollIntoView({behavior:"smooth",block:"center"});
+  if (missing.length) { missing.forEach(x=>{ const q=$("#q"+x.i); q?.classList.add("missing"); const sec=q?.closest(".module"); if (sec && S.openSection) S.openSection(+sec.id.slice(3), true); }); $("#q"+missing[0].i)?.scrollIntoView({behavior:"smooth",block:"center"});
     return toast(`${missing.length} scored question(s) still need an answer${missing.some(x=>x.it.qtype!=="ynp")?" (use N/A where it doesn’t apply)":""}.`, 4000); }
   const ok = await confirmBox("Submit final scoring", `Submit this observation for <b>${esc(draft.staffName)}</b> at <b>${esc(draft.storeName)}</b> with a final score of <b>${pctTxt(sc.pct)}</b>?<br><br>Once submitted the report is locked and the admin is notified.`, "Submit", "");
   if (!ok) return;
