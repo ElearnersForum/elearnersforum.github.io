@@ -479,7 +479,7 @@ function seedDemo(){
           comment: (v===0||v===1) ? "Sample evidence noted." : "", context: v==="nobs" ? "Not seen in this interaction." : ""}; });
       const sc = scoreItems(items), t = now - (k*6+1)*day, ob = store.observerIds[k % store.observerIds.length], obUser = Object.values(cols.users).find(u=>u.obsId===ob);
       put("reports",{observerId:ob, observerName:obUser.name, storeId:st, storeName:store.name, clientId:store.clientId, clientName:cols.clients[store.clientId].name,
-        locationName:cols.locations[store.locationId].name, questionnaireId:"qn_OPACE", questionnaireName:qn.name, staffName:nm, staffRole:"Sales consultant",
+        locationName:cols.locations[store.locationId].name, questionnaireId:"qn_OPACE", questionnaireName:qn.name, staffName:nm, staffRole:"Dispensing optician",
         status:"submitted", startedAt:t-36e5, updatedAt:t, submittedAt:t, items, remarks:"", score:sc.score, max:sc.max, pct:sc.pct, emailStatus:"demo"}); } }
   // sample submitted role conversations so Reports has something to show
   const staff = [["Ravi",s1,"qn_D06A"],["Meena",s1,"qn_D06B"],["Kiran",s2,"qn_D06C"],["Divya",s2,"qn_D06D"],["Suresh",s3,"qn_D06A"],["Lakshmi",s3,"qn_D06D"]];
@@ -739,9 +739,10 @@ async function tagLibraryRoles(){
   for (const q of DB.questionnaires) if (q.forRoles === undefined && LIB_ROLES[q.name]) await B.update("questionnaires", q.id, {forRoles: LIB_ROLES[q.name]}).catch(()=>{});
 }
 /* Designations (job roles) */
-const DEFAULT_DESIGS = ["Store manager","Optometrist","Dispensing optician","Sales consultant"];
-const normRole = r => String(r||"").trim().toLowerCase();
-function desigList(){ const l = (byId("settings","designations")?.list || []).filter(Boolean); const base = l.length ? l : DEFAULT_DESIGS;
+const DEFAULT_DESIGS = ["Store manager","Optometrist","Dispensing optician"];
+const ROLE_ALIASES = {"sales consultant":"dispensing optician"}; // the same job, one title
+const normRole = r => { const k = String(r||"").trim().toLowerCase(); return ROLE_ALIASES[k] || k; };
+function desigList(){ const l = (byId("settings","designations")?.list || []).filter(x => x && !ROLE_ALIASES[String(x).trim().toLowerCase()]); const base = l.length ? l : DEFAULT_DESIGS;
   const seen = new Set(base.map(normRole)), extra = [];
   DB.questionnaires.forEach(q => qRoles(q).forEach(r => { if (!seen.has(normRole(r))) { seen.add(normRole(r)); extra.push(r); } }));
   return [...base, ...extra]; }
