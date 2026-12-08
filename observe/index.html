@@ -212,9 +212,9 @@ const FIREBASE_CONFIG = {
 const ALERT_EMAIL = "info@elearnersforum.com";
 /* ===================================================================== */
 
-const COLS = ["clientTypes","locations","clients","stores","modules","questions","questionnaires","users","reports"];
+const COLS = ["clientTypes","locations","clients","stores","modules","questions","questionnaires","users","reports","settings"];
 const DB = {}; COLS.forEach(c => DB[c] = []);
-const S = { me:null, view:null, reportId:null, scMode:"client", scClient:"", scForm:"", scRange:"all", scPerson:"", rf:{client:"",store:"",observer:"",status:""} };
+const S = { me:null, view:null, reportId:null, scMode:"client", scClient:"", scForm:"", scRange:"all", qMod:"", qFind:"", qQn:"", qSel:new Set(), scPerson:"", rf:{client:"",store:"",observer:"",status:""} };
 let B = null; // backend
 let charts = [];
 
@@ -397,6 +397,7 @@ function LocalBackend(){
     subscribe(me, fn){ cb = fn; push(); return () => {}; },
     async add(col, d){ const id = rid(); data.cols[col] = data.cols[col]||{}; data.cols[col][id] = {...d, createdAt:Date.now()}; save(); return id; },
     async update(col, id, patch){ if (!data.cols[col]?.[id]) return; Object.assign(data.cols[col][id], patch); save(); },
+    async set(col, id, d){ data.cols[col] = data.cols[col]||{}; data.cols[col][id] = {...(data.cols[col][id]||{}), ...d}; save(); },
     async remove(col, id){ delete data.cols[col][id]; save(); },
     async createUser(prof, pw){
       const u = normUser(prof.username);
@@ -521,6 +522,7 @@ async function FirebaseBackend(cfg){
     },
     async add(col, d){ try { return (await F.addDoc(F.collection(fs,col), {...d, createdAt:Date.now()})).id; } catch(e){ throw friendly(e); } },
     async update(col, id, patch){ try { await F.updateDoc(F.doc(fs,col,id), patch); } catch(e){ throw friendly(e); } },
+    async set(col, id, d){ try { await F.setDoc(F.doc(fs,col,id), d, {merge:true}); } catch(e){ throw friendly(e); } },
     async remove(col, id){ try { await F.deleteDoc(F.doc(fs,col,id)); } catch(e){ throw friendly(e); } },
     async createUser(prof, pw){
       const u = normUser(prof.username);
@@ -557,22 +559,27 @@ async function FirebaseBackend(cfg){
   };
 }
 
-/* ---------- email alert ---------- */
+/* ---------- email alert (Web3Forms) ---------- */
+const alertCfg = () => byId("settings","alerts") || {};
 async function sendAlert(r, test=false){
+  const key = alertCfg().web3formsKey;
+  if (!key) throw new Error("Email alerts aren’t switched on yet. Ask the admin to add the access key in Settings.");
   const sc = scoreItems(r.items);
   const modLine = Object.entries(sc.mods).map(([k,v]) => `${k}: ${v.m ? Math.round(v.s/v.m*100)+"%" : "n/a"}`).join(" | ");
   const body = {
-    _subject: (test ? "[TEST] " : "") + `Observation report submitted – ${r.storeName} (${r.clientName})`,
-    _template: "table", _captcha: "false",
+    access_key: key, from_name: "Store Observation Tracker",
+    subject: (test ? "[TEST] " : "") + `Observation report submitted – ${r.storeName} (${r.clientName})`,
     "Observer": r.observerName, "Client": r.clientName, "Store": r.storeName, "Location": r.locationName || "",
-    "Staff member observed": r.staffName + (r.staffRole ? ` (${r.staffRole})` : ""), "Questionnaire": r.questionnaireName,
-    "Overall score": `${pctTxt(sc.pct)} (${sc.score}/${sc.max})`, "Module scores": modLine,
-    "Submitted at": fmtDT(r.submittedAt || Date.now()), "Remarks": r.remarks || "—"
+    "Team member(s) observed": (r.staffName || "—") + (r.staffRole ? ` (${r.staffRole})` : ""), "Questionnaire": r.questionnaireName,
+    "Overall score": sc.max ? `${pctTxt(sc.pct)} (${sc.score}/${sc.max})` : "Not scored", "Module scores": modLine || "—",
+    "Submitted at": fmtDT(r.submittedAt || Date.now()), "Remarks": r.remarks || "—",
+    "Open the app": location.origin + location.pathname
   };
-  const res = await fetch("https://formsubmit.co/ajax/" + encodeURIComponent(ALERT_EMAIL), {
-    method:"POST", headers:{"Content-Type":"application/json","Accept":"application/json"}, body:JSON.stringify(body) });
+  let res;
+  try { res = await fetch("https://api.web3forms.com/submit", { method:"POST", headers:{"Content-Type":"application/json","Accept":"application/json"}, body:JSON.stringify(body) }); }
+  catch(e){ throw new Error("Couldn’t reach the email service (check the internet connection)."); }
   const j = await res.json().catch(()=>({}));
-  if (!res.ok || String(j.success) === "false") throw new Error(j.message || ("Email service returned " + res.status));
+  if (!res.ok || j.success === false) throw new Error(j.message || ("Email service returned " + res.status));
   return j;
 }
 
@@ -607,7 +614,7 @@ function render(){
   const demo = B.mode === "demo" ? `<div class="banner"><b>Demo mode</b> — data is kept only in this browser. Follow the setup guide to put the app online so every observer, on any device, shares one live database.</div>` : "";
   const fn = { dashboard:renderDashboard, reports:renderReports, myreports:renderReports, observers:renderObservers, stores:()=>renderEntity("stores"),
     clients:()=>renderEntity("clients"), clientTypes:()=>renderEntity("clientTypes"), locations:()=>renderEntity("locations"), modules:()=>renderEntity("modules"),
-    questions:()=>renderEntity("questions"), questionnaires:()=>renderEntity("questionnaires"), settings:renderSettings, observe:renderObserve, report:renderReport }[S.view];
+    questions:renderQuestions, questionnaires:()=>renderEntity("questionnaires"), settings:renderSettings, observe:renderObserve, report:renderReport }[S.view];
   v.innerHTML = demo + (fn ? fn() : "");
   const after = AFTER[S.view] || AFTER[ENT[S.view] ? "entity" : ""]; after && after();
 }
@@ -645,8 +652,13 @@ const ENT = {
   locations:{title:"Locations", one:"location", sub:"Cities or areas where your client stores are.",
     fields:[{k:"name",l:"Location / city",req:1},{k:"region",l:"State / region"}], cols:[["Location",r=>esc(r.name)],["State / region",r=>esc(r.region||"—")],["Stores",r=>DB.stores.filter(s=>s.locationId===r.id).length]]},
   clients:{title:"Clients", one:"client", sub:"The optical businesses you observe.",
-    fields:[{k:"name",l:"Client name",req:1},{k:"clientTypeId",l:"Client type",t:"ref",ref:"clientTypes"},{k:"locationId",l:"Location",t:"ref",ref:"locations"},{k:"contact",l:"Contact person"},{k:"phone",l:"Contact phone"}],
-    cols:[["Client",r=>esc(r.name)],["Type",r=>esc(nameOf("clientTypes",r.clientTypeId))],["Location",r=>esc(nameOf("locations",r.locationId))],["Stores",r=>DB.stores.filter(s=>s.clientId===r.id).length]]},
+    fields:[{k:"name",l:"Client name",req:1},{k:"clientTypeId",l:"Client type",t:"ref",ref:"clientTypes"},{k:"locationId",l:"Location",t:"ref",ref:"locations"},{k:"contact",l:"Contact person"},{k:"phone",l:"Contact phone"},{k:"_qns",l:"Questionnaires for this client",t:"qnpick"}],
+    afterSave: async (id, v) => { const want = new Set(v._qns || []);
+      for (const q of DB.questionnaires) { const ids = q.clientIds || [], has = ids.includes(id);
+        if (want.has(q.id) && !has) await B.update("questionnaires", q.id, {clientIds:[...ids, id]});
+        if (!want.has(q.id) && has) await B.update("questionnaires", q.id, {clientIds:ids.filter(x=>x!==id)}); } },
+    load: c => ({...c, _qns: DB.questionnaires.filter(q => (q.clientIds||[]).includes(c.id)).map(q=>q.id)}),
+    cols:[["Client",r=>esc(r.name)],["Questionnaires",r=>{ const n = DB.questionnaires.filter(q=>(q.clientIds||[]).includes(r.id)); return n.length ? n.map(q=>esc(q.name)).join("<br>") : `<span class="muted small">All unassigned questionnaires</span>`; }],["Type",r=>esc(nameOf("clientTypes",r.clientTypeId))],["Location",r=>esc(nameOf("locations",r.locationId))],["Stores",r=>DB.stores.filter(s=>s.clientId===r.id).length]]},
   stores:{title:"Stores & observer assignment", one:"store", sub:"Add each client store and assign one or more observers to it.",
     fields:[{k:"name",l:"Store name",req:1},{k:"clientId",l:"Client",t:"ref",ref:"clients",req:1},{k:"locationId",l:"Location",t:"ref",ref:"locations"},{k:"address",l:"Address",t:"textarea"},{k:"observerIds",l:"Assigned observers",t:"observers"}],
     cols:[["Store",r=>esc(r.name)],["Client",r=>esc(nameOf("clients",r.clientId))],["Location",r=>esc(nameOf("locations",r.locationId))],
@@ -654,24 +666,27 @@ const ENT = {
   modules:{title:"Modules", one:"module", sub:"Sections of a questionnaire, e.g. Greeting, Eye test, Closing.",
     fields:[{k:"name",l:"Module name",req:1},{k:"description",l:"Description",t:"textarea"},{k:"order",l:"Display order (1 shows first)",t:"number"}],
     cols:[["#",r=>esc(r.order||"—")],["Module",r=>esc(r.name)],["Questions",r=>DB.questions.filter(q=>q.moduleId===r.id).length]], sort:()=>modulesSorted()},
-  questions:{title:"Questions", one:"question", sub:"Each question belongs to a module. Rating and Yes/No questions count towards the score.",
+  questions:{title:"Questions", one:"question", sub:"Each question belongs to a module. Scored answer types count towards the score.",
     fields:[{k:"text",l:"Question",req:1,t:"textarea"},{k:"moduleId",l:"Module",t:"ref",ref:"modules",req:1},{k:"qtype",l:"Answer type",t:"select",opts:QTYPES},
       {k:"options",l:"Choices — one per line (Single choice / Multi-select only)",t:"textarea"},
       {k:"cols",l:"Table columns — one per line (Table only)",t:"textarea"},{k:"rows",l:"Table row labels — one per line (Table only; leave empty to let observers add rows)",t:"textarea"},
       {k:"guidance",l:"Guidance for the observer (optional)",t:"textarea"}],
+    afterSave: async (id, v, isNew) => { const q = isNew && S.view==="questions" && S.qQn && byId("questionnaires", S.qQn); if (q) await B.update("questionnaires", q.id, {questionIds:[...(q.questionIds||[]), id]}); },
     cols:[["Question",r=>esc(r.text)],["Module",r=>esc(nameOf("modules",r.moduleId))],["Type",r=>esc(QLABEL[r.qtype||"rating"]||r.qtype)]],
     sort:()=>{ const order = modulesSorted().map(m=>m.id); return [...DB.questions].sort((a,b)=>(order.indexOf(a.moduleId)-order.indexOf(b.moduleId))||String(a.text).localeCompare(b.text)); }},
   questionnaires:{title:"Questionnaires", one:"questionnaire", sub:"Pick the questions that make up each observation checklist.",
-    fields:[{k:"name",l:"Questionnaire name",req:1},{k:"description",l:"Description / when to use",t:"textarea"},{k:"instructions",l:"Instructions shown to observers (e.g. ground rules)",t:"textarea"},{k:"questionIds",l:"Questions in this questionnaire",t:"questions"}],
-    cols:[["Questionnaire",r=>esc(r.name)],["Questions",r=>(r.questionIds||[]).filter(id=>byId("questions",id)).length],["Modules",r=>[...new Set((r.questionIds||[]).map(id=>byId("questions",id)?.moduleId).filter(Boolean))].map(m=>esc(nameOf("modules",m))).join(", ")||"—"]]}
+    fields:[{k:"name",l:"Questionnaire name",req:1},{k:"description",l:"Description / when to use",t:"textarea"},{k:"instructions",l:"Instructions shown to observers (e.g. ground rules)",t:"textarea"},{k:"clientIds",l:"Assigned clients",t:"clients"},{k:"questionIds",l:"Questions in this questionnaire",t:"questions"}],
+    cols:[["Questionnaire",r=>esc(r.name)],["Clients",r=>qnClientsTxt(r)],["Questions",r=>(r.questionIds||[]).filter(id=>byId("questions",id)).length],["Modules",r=>[...new Set((r.questionIds||[]).map(id=>byId("questions",id)?.moduleId).filter(Boolean))].map(m=>esc(nameOf("modules",m))).join(", ")||"—"]]}
 };
+function qnClientsTxt(q){ const n = (q.clientIds||[]).map(id=>byId("clients",id)?.name).filter(Boolean); return n.length ? n.map(esc).join(", ") : `<span class="muted small">All clients</span>`; }
+const qnForClient = (q, clientId) => !(q.clientIds||[]).filter(id=>byId("clients",id)).length || (q.clientIds||[]).includes(clientId);
 const REFS = { clientTypes:[["clients","clientTypeId"]], locations:[["clients","locationId"],["stores","locationId"]], clients:[["stores","clientId"]], modules:[["questions","moduleId"]], questions:[["questionnaires","questionIds"]] };
 
 function renderEntity(key){
   const E = ENT[key], rows = E.sort ? E.sort() : [...DB[key]].sort(sortName);
   return `<div class="pagehead"><div><h1>${esc(E.title)}</h1><p>${esc(E.sub)}</p></div><button class="btn" id="addE">+ Add ${esc(E.one)}</button></div>
   ${rows.length ? `<table class="t"><thead><tr>${E.cols.map(c=>`<th>${esc(c[0])}</th>`).join("")}<th></th></tr></thead><tbody>
-    ${rows.map(r=>`<tr>${E.cols.map(c=>`<td data-l="${esc(c[0])}">${c[1](r)}</td>`).join("")}<td class="act"><button class="btn ghost sm" data-ed="${esc(r.id)}">Edit</button> <button class="btn danger sm" data-del="${esc(r.id)}">Delete</button></td></tr>`).join("")}
+    ${rows.map(r=>`<tr>${E.cols.map(c=>`<td data-l="${esc(c[0])}">${c[1](r)}</td>`).join("")}<td class="act">${key==="questionnaires"?`<button class="btn ghost sm" data-qq="${esc(r.id)}">Edit questions</button> `:""}<button class="btn ghost sm" data-ed="${esc(r.id)}">Edit</button> <button class="btn danger sm" data-del="${esc(r.id)}">Delete</button></td></tr>`).join("")}
   </tbody></table>` : `<div class="card empty">No ${esc(E.one)}s yet. Click “Add ${esc(E.one)}” to create the first one.</div>`}`;
 }
 AFTER.entity = () => {
@@ -679,6 +694,7 @@ AFTER.entity = () => {
   $("#addE").onclick = () => entityForm(key, null);
   document.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => entityForm(key, byId(key, b.dataset.ed)));
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => entityDelete(key, byId(key, b.dataset.del)));
+  document.querySelectorAll("[data-qq]").forEach(b => b.onclick = () => go("questions", {qQn:b.dataset.qq, qMod:"", qFind:""}));
 };
 
 function fieldHTML(f, val){
@@ -695,6 +711,12 @@ function fieldHTML(f, val){
     return us.length ? `<div class="checks" id="${id}">${us.map(u=>`<label><input type="checkbox" value="${esc(u.obsId)}" ${sel.has(u.obsId)?"checked":""}> ${esc(u.name)} <span class="muted small">(${esc(u.username)}${u.role==="admin"?", admin":""})</span></label>`).join("")}</div><div class="hint">Tick every observer who should see this store.</div>`
       : `<div class="hint">No observers yet — create them under Observers.</div>`;
   }
+  if (f.t === "clients") { const sel = new Set(val||[]); const cs = [...DB.clients].sort(sortName);
+    return cs.length ? `<div class="checks" id="${id}">${cs.map(c=>`<label><input type="checkbox" value="${esc(c.id)}" ${sel.has(c.id)?"checked":""}> ${esc(c.name)}</label>`).join("")}</div><div class="hint">Observers see this questionnaire only at stores of the ticked clients. Leave all unticked to make it available to every client.</div>`
+      : `<div class="hint">No clients yet — add them under Clients. Until then it’s available everywhere.</div>`; }
+  if (f.t === "qnpick") { const sel = new Set(val||[]); const qs = [...DB.questionnaires].sort(sortName);
+    return qs.length ? `<div class="checks" id="${id}">${qs.map(q=>`<label><input type="checkbox" value="${esc(q.id)}" ${sel.has(q.id)?"checked":""}> ${esc(q.name)}</label>`).join("")}</div><div class="hint">Tick the questionnaires observers should use at this client’s stores.</div>`
+      : `<div class="hint">No questionnaires yet.</div>`; }
   if (f.t === "questions") {
     const sel = new Set(val||[]); const mods = modulesSorted();
     const groups = mods.map(m => [m, DB.questions.filter(q=>q.moduleId===m.id)]).filter(g=>g[1].length);
@@ -705,17 +727,22 @@ function fieldHTML(f, val){
   return `<input type="text" id="${id}" value="${esc(val||"")}">`;
 }
 function readField(f){
-  const el = $("#f_" + f.k); if (!el) return f.t==="observers"||f.t==="questions" ? [] : "";
-  if (f.t === "observers" || f.t === "questions") return [...el.querySelectorAll("input:checked")].map(i=>i.value);
+  const multi = ["observers","questions","clients","qnpick"].includes(f.t);
+  const el = $("#f_" + f.k); if (!el) return multi ? [] : "";
+  if (multi) return [...el.querySelectorAll("input:checked")].map(i=>i.value);
   if (f.t === "number") return el.value === "" ? "" : +el.value;
   return el.value.trim();
 }
-function entityForm(key, item){
-  const E = ENT[key];
-  openModal((item?"Edit ":"Add ") + E.one, E.fields.map(f=>`<label class="f" for="f_${f.k}">${esc(f.l)}${f.req?" *":""}</label>${fieldHTML(f, item?.[f.k])}`).join("") + `<div class="err"></div>`,
+function entityForm(key, item, prefill, title){
+  const E = ENT[key], src = item ? (E.load ? E.load(item) : item) : prefill;
+  openModal(title || ((item?"Edit ":"Add ") + E.one), E.fields.map(f=>`<label class="f" for="f_${f.k}">${esc(f.l)}${f.req?" *":""}</label>${fieldHTML(f, src?.[f.k])}`).join("") + `<div class="err"></div>`,
     [{label:"Cancel",cls:"ghost"},{label:"Save",fn:async()=>{
       const d = {}; for (const f of E.fields) { d[f.k] = readField(f); if (f.req && !d[f.k]) { $(".modal .err").textContent = f.l + " is required."; return false; } }
-      if (item) { await B.update(key, item.id, d); toast("Saved"); } else { await B.add(key, d); toast(E.one[0].toUpperCase()+E.one.slice(1) + " added"); }
+      const save = Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith("_")));
+      let id = item?.id;
+      if (item) await B.update(key, item.id, save); else id = await B.add(key, save);
+      if (E.afterSave) await E.afterSave(id, d, !item);
+      toast(item ? "Saved" : prefill ? "Copy created" : E.one[0].toUpperCase()+E.one.slice(1) + " added");
     }}]);
   document.querySelectorAll("[data-all]").forEach(b => b.onclick = () => { const boxes=[...document.querySelectorAll(`input[data-m="${b.dataset.all}"]`)]; const all=boxes.every(x=>x.checked); boxes.forEach(x=>x.checked=!all); });
 }
@@ -726,6 +753,190 @@ async function entityDelete(key, item){
     if (n) return openModal("Can’t delete yet", `<p>${n} ${esc(ENT[col].title.toLowerCase())} still use this ${esc(E.one)}. Change or delete them first.</p>`, [{label:"OK"}]);
   }
   if (await confirmBox("Delete " + E.one, `Delete <b>${esc(item.name || item.text)}</b>? Submitted reports keep their saved copy.`, "Delete")) { await B.remove(key, item.id); toast("Deleted"); }
+}
+
+/* ---------- questions page: filter, duplicate, bulk actions, upload ---------- */
+const QFIELDS = ["text","moduleId","qtype","options","cols","rows","guidance"];
+const qCopy = q => Object.fromEntries(QFIELDS.map(k => [k, q[k] ?? (k==="qtype" ? "rating" : "")]));
+function qFiltered(){
+  const f = S.qFind.trim().toLowerCase();
+  const qn = S.qQn && byId("questionnaires", S.qQn); if (S.qQn && !qn) S.qQn = "";
+  const order = modulesSorted().map(m=>m.id);
+  const base = qn ? (qn.questionIds||[]).map(id=>byId("questions",id)).filter(Boolean).map((q,i)=>({q,i})).sort((a,b)=>(order.indexOf(a.q.moduleId)-order.indexOf(b.q.moduleId))||(a.i-b.i)).map(x=>x.q) : ENT.questions.sort();
+  return base.filter(q => (!S.qMod || q.moduleId === S.qMod) && (!f || String(q.text).toLowerCase().includes(f)));
+}
+function renderQuestions(){
+  const rows = qFiltered(); S.qSel = new Set([...S.qSel].filter(id => byId("questions", id)));
+  const used = id => DB.questionnaires.filter(q => (q.questionIds||[]).includes(id)).length;
+  const qn = S.qQn && byId("questionnaires", S.qQn);
+  return `<div class="pagehead"><div><h1>${qn ? "Questions in " + esc(qn.name) : "Questions"}</h1><p>${qn ? `Assigned to: ${qnClientsTxt(qn)} · ${(qn.questionIds||[]).length} question(s) in the order observers see them (grouped by module). Edits here change the question everywhere it is used.` : esc(ENT.questions.sub) + " " + DB.questions.length + " question(s) in total."}</p></div>
+    <div class="btnrow"><button class="btn ghost" id="upQ">⇪ Upload questions</button><button class="btn" id="addE">+ Add question</button></div></div>
+  <div class="filters"><select id="qq"><option value="">All questionnaires</option>${[...DB.questionnaires].sort(sortName).map(q=>`<option value="${esc(q.id)}" ${q.id===S.qQn?"selected":""}>${esc(q.name)}</option>`).join("")}</select><select id="qm"><option value="">All modules</option>${modulesSorted().map(m=>`<option value="${esc(m.id)}" ${m.id===S.qMod?"selected":""}>${esc(m.name)}</option>`).join("")}</select>
+    <input type="text" id="qf" placeholder="Search question text" value="${esc(S.qFind)}" style="max-width:340px"></div>
+  <div class="card" id="qbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;margin-bottom:12px">
+    <label style="display:flex;gap:8px;align-items:center;font-weight:700"><input type="checkbox" id="qall" ${rows.length && rows.every(q=>S.qSel.has(q.id))?"checked":""} style="width:18px;height:18px"> Select all shown</label>
+    <span class="muted small" id="qcount">${S.qSel.size} selected</span><span style="flex:1"></span>
+    <button class="btn ghost sm" id="qdup" ${S.qSel.size?"":"disabled"}>Duplicate selected</button>
+    <button class="btn ghost sm" id="qmove" ${S.qSel.size?"":"disabled"}>Move to module</button>
+    <button class="btn ghost sm" id="qadd" ${S.qSel.size?"":"disabled"}>Add to questionnaire</button>
+    ${qn?`<button class="btn ghost sm" id="qrem" ${S.qSel.size?"":"disabled"}>Remove from this questionnaire</button>`:""}
+    <button class="btn danger sm" id="qdel" ${S.qSel.size?"":"disabled"}>Delete selected</button></div>
+  ${rows.length ? `<table class="t"><thead><tr><th style="width:36px"></th><th>Question</th><th>Module</th><th>Type</th><th>Used in</th><th></th></tr></thead><tbody>
+    ${rows.map(q=>`<tr><td><input type="checkbox" data-qs="${esc(q.id)}" ${S.qSel.has(q.id)?"checked":""} style="width:18px;height:18px" aria-label="Select question"></td>
+      <td data-l="Question">${esc(q.text)}</td><td data-l="Module">${esc(nameOf("modules",q.moduleId))}</td><td data-l="Type">${esc(QLABEL[q.qtype||"rating"]||q.qtype)}</td>
+      <td data-l="Used in">${used(q.id)} questionnaire(s)</td>
+      <td class="act"><button class="btn ghost sm" data-ed="${esc(q.id)}">Edit</button> <button class="btn ghost sm" data-dup="${esc(q.id)}">Duplicate</button> <button class="btn danger sm" data-del="${esc(q.id)}">Delete</button></td></tr>`).join("")}
+  </tbody></table>` : `<div class="card empty">${DB.questions.length ? "No questions match this filter." : "No questions yet. Add one, or upload a list or a Word document."}</div>`}`;
+}
+AFTER.questions = () => {
+  $("#addE").onclick = () => entityForm("questions", null, S.qMod ? {moduleId:S.qMod} : null);
+  $("#upQ").onclick = () => uploadQuestions();
+  $("#qm").onchange = e => { S.qMod = e.target.value; render(); };
+  $("#qf").oninput = e => { S.qFind = e.target.value; clearTimeout(AFTER.qt); AFTER.qt = setTimeout(() => { render(); const f=$("#qf"); f.focus(); f.setSelectionRange(f.value.length,f.value.length); }, 250); };
+  const sync = () => { $("#qcount").textContent = S.qSel.size + " selected"; ["#qdup","#qmove","#qdel","#qadd","#qrem"].forEach(id => $(id) && ($(id).disabled = !S.qSel.size)); };
+  $("#qq").onchange = e => { S.qQn = e.target.value; render(); };
+  $("#qadd").onclick = () => { const qs = [...DB.questionnaires].sort(sortName);
+    openModal("Add " + S.qSel.size + " question(s) to a questionnaire", `<label class="f" for="qnsel">Questionnaire</label><select id="qnsel"><option value="__new">+ New questionnaire…</option>${qs.map(q=>`<option value="${esc(q.id)}" ${q.id===S.qQn?"selected":""}>${esc(q.name)}</option>`).join("")}</select><input type="text" id="qnnew" placeholder="New questionnaire name" style="margin-top:8px" ${qs.length?"hidden":""}><div class="err"></div>`,
+      [{label:"Cancel",cls:"ghost"},{label:"Add",fn:async()=>{ const v=$("#qnsel").value, ids=[...S.qSel];
+        if (v==="__new") { const n=$("#qnnew").value.trim(); if(!n){ $(".modal .err").textContent="Enter a name."; return false; } await B.add("questionnaires",{name:n,description:"",instructions:"",clientIds:[],questionIds:ids}); }
+        else { const q=byId("questionnaires",v); await B.update("questionnaires", v, {questionIds:[...(q.questionIds||[]), ...ids.filter(id=>!(q.questionIds||[]).includes(id))]}); }
+        toast("Added to questionnaire"); S.qSel.clear(); }}]);
+    const sel=$("#qnsel"); const tg=()=>$("#qnnew").hidden = sel.value!=="__new"; sel.onchange=tg; tg(); };
+  $("#qrem") && ($("#qrem").onclick = async () => { const q = byId("questionnaires", S.qQn);
+    if (!await confirmBox("Remove from questionnaire", `Remove ${S.qSel.size} question(s) from <b>${esc(q.name)}</b>? The questions themselves stay in the question bank.`, "Remove")) return;
+    await B.update("questionnaires", q.id, {questionIds:(q.questionIds||[]).filter(id=>!S.qSel.has(id))}); toast("Removed"); S.qSel.clear(); });
+  document.querySelectorAll("[data-qs]").forEach(c => c.onchange = () => { c.checked ? S.qSel.add(c.dataset.qs) : S.qSel.delete(c.dataset.qs); sync(); });
+  $("#qall").onchange = e => { qFiltered().forEach(q => e.target.checked ? S.qSel.add(q.id) : S.qSel.delete(q.id)); document.querySelectorAll("[data-qs]").forEach(c => c.checked = e.target.checked); sync(); };
+  document.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => entityForm("questions", byId("questions", b.dataset.ed)));
+  document.querySelectorAll("[data-dup]").forEach(b => b.onclick = () => entityForm("questions", null, qCopy(byId("questions", b.dataset.dup)), "Duplicate question"));
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => deleteQuestions([b.dataset.del]));
+  $("#qdel").onclick = () => deleteQuestions([...S.qSel]);
+  $("#qdup").onclick = () => moduleDialog("Duplicate " + S.qSel.size + " question(s)", "Put the copies in", "Duplicate", async mid => {
+    for (const id of S.qSel) { const q = byId("questions", id); if (q) await B.add("questions", {...qCopy(q), moduleId: mid || q.moduleId}); }
+    toast(S.qSel.size + " copies created"); S.qSel.clear(); }, true);
+  $("#qmove").onclick = () => moduleDialog("Move " + S.qSel.size + " question(s)", "Move to module", "Move", async mid => {
+    for (const id of S.qSel) await B.update("questions", id, {moduleId: mid}); toast("Moved"); S.qSel.clear(); });
+};
+function moduleDialog(title, label, action, fn, allowSame){
+  openModal(title, `<label class="f" for="mdsel">${esc(label)}</label><select id="mdsel">${allowSame?`<option value="">Same module as the original</option>`:""}${modulesSorted().map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select><div class="err"></div>`,
+    [{label:"Cancel",cls:"ghost"},{label:action,fn:async()=>{ const v=$("#mdsel").value; if(!v && !allowSame){ $(".modal .err").textContent="Choose a module."; return false; } await fn(v); }}]);
+}
+async function deleteQuestions(ids){
+  ids = ids.filter(id => byId("questions", id)); if (!ids.length) return;
+  const qns = DB.questionnaires.filter(q => (q.questionIds||[]).some(id => ids.includes(id)));
+  const what = ids.length === 1 ? `<b>${esc(byId("questions", ids[0]).text)}</b>` : `<b>${ids.length} questions</b>`;
+  const msg = `Delete ${what}?` + (qns.length ? `<br><br>This also removes ${ids.length===1?"it":"them"} from ${qns.length} questionnaire(s): ${qns.map(q=>esc(q.name)).join(", ")}.` : "") + `<br><br>Submitted reports keep their saved copy.`;
+  if (!await confirmBox("Delete question" + (ids.length>1?"s":""), msg, "Delete")) return;
+  for (const q of qns) await B.update("questionnaires", q.id, {questionIds: q.questionIds.filter(id => !ids.includes(id))});
+  for (const id of ids) { await B.remove("questions", id); S.qSel.delete(id); }
+  toast(ids.length + " question(s) deleted");
+}
+
+/* Upload: type/paste a list, or read a Word (.docx) document */
+const TAGS = [[/^(0\s*[-–]\s*3|score\s*0\s*[-–]\s*3|0\s*to\s*3)$/i,"scale03"],[/^(yes\s*\/\s*partly\s*\/\s*no|ypn|ynp)$/i,"ynp"],[/^(1\s*[-–]\s*5|rating|1\s*to\s*5)$/i,"rating"],
+  [/^(yes\s*\/\s*no|y\/n)$/i,"yesno"],[/^(tick|seen|checkbox)$/i,"tick"],[/^(notes?|comment|text)$/i,"text"],[/^(short|short answer)$/i,"shorttext"],[/^(number|count|no\.?)$/i,"number"],[/^time$/i,"time"]];
+function parseLine(raw){
+  let t = String(raw).replace(/[☐□■▪•●◦✓✔]/g," ").replace(/\s+/g," ").trim().replace(/^(\d+[.)]|[a-z][.)]|[-–*])\s+/i,"");
+  let qtype = null, options = "";
+  const m = t.match(/\[([^\]]+)\]\s*$/);
+  if (m) { const tag = m[1].trim(); const ch = tag.match(/^(choice|multi)\s*:\s*(.+)$/i);
+    if (ch) { qtype = ch[1].toLowerCase()==="multi" ? "multi" : "choice"; options = ch[2].split(/[|,;]/).map(x=>x.trim()).filter(Boolean).join("\n"); }
+    else { const hit = TAGS.find(([re]) => re.test(tag)); if (hit) qtype = hit[1]; }
+    if (qtype) t = t.slice(0, m.index).trim(); }
+  return {text:t, qtype, options};
+}
+function parseItemsFromLines(lines){ // "# Heading" or "Module: X" lines start a module
+  const out = []; let mod = "";
+  for (const l of lines) { const s = l.trim(); if (!s) continue;
+    const h = s.match(/^(#+\s*|module\s*:\s*)(.+)$/i); if (h) { mod = h[2].trim(); continue; }
+    const p = parseLine(s); if (p.text.length > 1) out.push({...p, module:mod}); }
+  return out;
+}
+async function parseDocx(file){
+  if (!window.mammoth) await new Promise((ok, bad) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"; sc.onload = ok; sc.onerror = () => bad(new Error("Couldn’t load the Word reader. Check the internet connection.")); document.head.appendChild(sc); });
+  const {value} = await mammoth.convertToHtml({arrayBuffer: await file.arrayBuffer()});
+  const doc = new DOMParser().parseFromString(value, "text/html"); const out = []; let mod = "";
+  const walk = node => { for (const el of node.children) {
+    const tag = el.tagName.toLowerCase();
+    if (/^h[1-6]$/.test(tag)) { mod = el.textContent.replace(/\s+/g," ").trim(); continue; }
+    if (tag === "table") { [...el.querySelectorAll("tr")].forEach((tr, i) => { const cells = [...tr.children].map(c => c.textContent.replace(/\s+/g," ").trim()).filter(Boolean); if (!cells.length) return;
+        const p = parseLine(cells[0]); if (p.text.length > 1) out.push({...p, module:mod, fromTable:true, header: i===0}); }); continue; }
+    if (tag === "ul" || tag === "ol") { walk(el); continue; }
+    if (tag === "p" || tag === "li") { const txt = el.textContent.replace(/\s+/g," ").trim(); if (!txt) continue;
+      const strongOnly = el.children.length === 1 && el.firstElementChild.tagName === "STRONG" && el.firstElementChild.textContent.trim() === txt && tag === "p";
+      if (strongOnly && txt.length < 80 && !/\?$/.test(txt)) { mod = txt; continue; } // a bold line on its own acts as a module heading
+      const p = parseLine(txt); if (p.text.length > 1) out.push({...p, module:mod}); }
+  } };
+  walk(doc.body); return out;
+}
+function uploadQuestions(){
+  openModal("Upload questions", `
+    <div class="seg" style="margin:10px 0 4px"><button type="button" class="on" data-up="paste">Type or paste</button><button type="button" data-up="word">Word document</button></div>
+    <div id="upPaste"><label class="f" for="upTxt">Questions — one per line</label><textarea id="upTxt" style="min-height:160px" placeholder="Greeted within 10 seconds [0-3]&#10;Store timings shown neatly [Yes/Partly/No]&#10;Outcome [Choice: Bought | Ordered | Did not buy]"></textarea>
+      <div class="hint">Optional: a line starting with <b>#</b> starts a new module (e.g. <b># 1. Welcome</b>). Optional answer type in square brackets at the end of a line.</div></div>
+    <div id="upWord" hidden><label class="f" for="upFile">Word document (.docx)</label><input type="file" id="upFile" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+      <div class="hint">Headings (or a bold line on its own) become modules. Each paragraph, bullet or first table cell becomes a question. You can review everything before it’s added. <a href="question-upload-template.docx" download>Download a sample Word template</a>.</div></div>
+    <details style="margin-top:12px"><summary class="small" style="cursor:pointer;font-weight:700">Answer-type tags you can add</summary><p class="small muted" style="margin:6px 0 0">[0-3] · [Yes/Partly/No] · [1-5] · [Yes/No] · [Tick] · [Notes] · [Short] · [Number] · [Time] · [Choice: A | B | C] · [Multi: A | B | C]. Lines without a tag use the default type you pick on the next screen.</p></details>
+    <div class="err"></div>`,
+  [{label:"Cancel",cls:"ghost"},{label:"Review",fn:async()=>{
+    const er = $(".modal .err"); let items;
+    if (!$("#upWord").hidden) { const f = $("#upFile").files[0]; if (!f) { er.textContent = "Choose a .docx file."; return false; }
+      if (!/\.docx$/i.test(f.name)) { er.textContent = "Please save the file as .docx (Word 2007 or later) and try again."; return false; }
+      er.textContent = "Reading the document…"; items = await parseDocx(f); }
+    else items = parseItemsFromLines($("#upTxt").value.split("\n"));
+    if (!items.length) { er.textContent = "No questions found."; return false; }
+    setTimeout(() => reviewUpload(items), 0);
+  }}]);
+  document.querySelectorAll("[data-up]").forEach(b => b.onclick = () => { document.querySelectorAll("[data-up]").forEach(x=>x.classList.toggle("on", x===b)); $("#upPaste").hidden = b.dataset.up!=="paste"; $("#upWord").hidden = b.dataset.up!=="word"; });
+}
+function reviewUpload(items){
+  const mods = modulesSorted(), headings = [...new Set(items.map(i=>i.module).filter(Boolean))];
+  const modOpts = sel => `<option value="">Default module</option>${headings.filter(h=>!mods.some(m=>m.name===h)).map(h=>`<option value="new:${esc(h)}" ${sel==="new:"+h?"selected":""}>New: ${esc(h)}</option>`).join("")}${mods.map(m=>`<option value="${esc(m.id)}" ${sel===m.id?"selected":""}>${esc(m.name)}</option>`).join("")}`;
+  const pick = it => { if (!it.module) return ""; const ex = mods.find(m=>m.name===it.module); return ex ? ex.id : "new:" + it.module; };
+  const typeOpts = (sel, withDef) => (withDef?`<option value="">Default type</option>`:"") + QTYPES.map(([k,l])=>`<option value="${k}" ${k===sel?"selected":""}>${esc(QLABEL[k])}</option>`).join("");
+  const m = $("#modal");
+  m.innerHTML = `<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true" style="max-width:980px"><header><h2>Review ${items.length} question(s)</h2><button type="button" data-x aria-label="Close">×</button></header>
+    <div class="body"><div class="grid g2" style="margin:10px 0">
+      <div><label class="f" for="rvDefM">Default module (for rows set to “Default module”)</label><select id="rvDefM"><option value="">— Choose —</option><option value="__new">+ New module…</option>${mods.map(x=>`<option value="${esc(x.id)}" ${x.id===S.qMod?"selected":""}>${esc(x.name)}</option>`).join("")}</select>
+        <input type="text" id="rvNewM" placeholder="New module name" hidden style="margin-top:6px"></div>
+      <div><label class="f" for="rvDefT">Default answer type (for rows without a tag)</label><select id="rvDefT">${typeOpts("scale03")}</select></div></div>
+      ${S.qQn && byId("questionnaires",S.qQn) ? `<label style="display:flex;gap:8px;align-items:center;margin:4px 0 4px"><input type="checkbox" id="rvInto" checked style="width:18px;height:18px"> Add them to <b>${esc(byId("questionnaires",S.qQn).name)}</b></label>` : ""}
+      <label style="display:flex;gap:8px;align-items:center;margin:4px 0 8px"><input type="checkbox" id="rvQn" style="width:18px;height:18px"> Also create a new questionnaire from these questions</label>
+      <div id="rvQnBox" hidden><input type="text" id="rvQnName" placeholder="Questionnaire name" style="margin-bottom:8px">${DB.clients.length?`<div class="small" style="font-weight:700;margin:4px 0">Assign to clients (leave unticked for all clients)</div><div class="checks" id="rvCl" style="max-height:120px;margin-bottom:10px">${[...DB.clients].sort(sortName).map(c=>`<label><input type="checkbox" value="${esc(c.id)}"> ${esc(c.name)}</label>`).join("")}</div>`:""}</div>
+      <div style="max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:10px"><table class="t" style="border:0"><thead><tr><th><input type="checkbox" id="rvAll" checked aria-label="Include all"></th><th>Question</th><th>Module</th><th>Type</th></tr></thead><tbody>
+      ${items.map((it,i)=>`<tr><td><input type="checkbox" data-inc="${i}" ${it.header?"":"checked"} aria-label="Include"></td>
+        <td data-l="Question"><input type="text" data-tx="${i}" value="${esc(it.text)}">${it.options?`<div class="hint">Choices: ${esc(it.options.split("\n").join(" · "))}</div>`:""}${it.header?`<div class="hint">Looks like a table heading — not included unless you tick it.</div>`:""}</td>
+        <td data-l="Module"><select data-md="${i}">${modOpts(pick(it))}</select></td><td data-l="Type"><select data-ty="${i}">${typeOpts(it.qtype||"", true)}</select></td></tr>`).join("")}
+      </tbody></table></div><div class="err"></div></div>
+    <footer><button type="button" class="btn ghost" data-x>Cancel</button><button type="button" class="btn" id="rvGo">Add questions</button></footer></div></div>`;
+  m.querySelectorAll("[data-x]").forEach(b => b.onclick = closeModal);
+  $("#rvDefM").onchange = e => $("#rvNewM").hidden = e.target.value !== "__new";
+  $("#rvQn").onchange = e => $("#rvQnBox").hidden = !e.target.checked;
+  $("#rvAll").onchange = e => m.querySelectorAll("[data-inc]").forEach(c => c.checked = e.target.checked);
+  $("#rvGo").onclick = async ev => {
+    const er = m.querySelector(".err"), rows = items.map((it,i)=>({it,i})).filter(({i}) => m.querySelector(`[data-inc="${i}"]`).checked);
+    if (!rows.length) { er.textContent = "Tick at least one question."; return; }
+    let defM = $("#rvDefM").value; const defT = $("#rvDefT").value;
+    const needDef = rows.some(({i}) => !m.querySelector(`[data-md="${i}"]`).value);
+    if (needDef && (!defM || (defM==="__new" && !$("#rvNewM").value.trim()))) { er.textContent = "Choose a default module (or set a module on every row)."; return; }
+    if ($("#rvQn").checked && !$("#rvQnName").value.trim()) { er.textContent = "Enter the questionnaire name."; return; }
+    const btn = ev.currentTarget; btn.disabled = true;
+    try {
+      const made = {}; const ensure = async name => made[name] || (made[name] = DB.modules.find(x=>x.name===name)?.id || await B.add("modules", {name, description:"", order:""}));
+      if (defM === "__new") defM = await ensure($("#rvNewM").value.trim());
+      const ids = []; let n = 0;
+      for (const {it,i} of rows) {
+        let mid = m.querySelector(`[data-md="${i}"]`).value || defM; if (mid.startsWith("new:")) mid = await ensure(mid.slice(4));
+        const text = m.querySelector(`[data-tx="${i}"]`).value.trim(); if (!text) continue;
+        ids.push(await B.add("questions", {text, moduleId:mid, qtype: m.querySelector(`[data-ty="${i}"]`).value || defT, options:it.options||"", cols:"", rows:"", guidance:""}));
+        btn.textContent = `Adding… ${++n}/${rows.length}`;
+      }
+      const mkQn = $("#rvQn").checked, into = $("#rvInto")?.checked && byId("questionnaires", S.qQn);
+      if (into) await B.update("questionnaires", into.id, {questionIds:[...(into.questionIds||[]), ...ids]});
+      if (mkQn) await B.add("questionnaires", {name:$("#rvQnName").value.trim(), description:"", instructions:"", clientIds:[...m.querySelectorAll("#rvCl input:checked")].map(x=>x.value), questionIds:ids});
+      closeModal(); toast(`${ids.length} question(s) added` + (mkQn ? " and questionnaire created" : ""), 3500);
+    } catch(e){ er.textContent = e.message; btn.disabled = false; btn.textContent = "Add questions"; }
+  };
 }
 
 /* ---------- observers (users) ---------- */
@@ -795,8 +1006,8 @@ AFTER.observe = () => {
   document.querySelectorAll("[data-discard]").forEach(b => b.onclick = async () => { if (await confirmBox("Discard draft","Discard this unfinished observation?","Discard")) { await B.remove("reports", b.dataset.discard); toast("Draft discarded"); } });
 };
 function startObs(store){
-  const qns = [...DB.questionnaires].filter(q => (q.questionIds||[]).some(id=>byId("questions",id))).sort(sortName);
-  if (!qns.length) return openModal("No questionnaire", `<p>No questionnaires are ready yet. Please ask your admin to create one.</p>`, [{label:"OK"}]);
+  const qns = [...DB.questionnaires].filter(q => (q.questionIds||[]).some(id=>byId("questions",id)) && qnForClient(q, store.clientId)).sort(sortName);
+  if (!qns.length) return openModal("No questionnaire", `<p>No questionnaire is assigned to this client yet. Please ask your admin to assign one.</p>`, [{label:"OK"}]);
   openModal("Start observation — " + store.name, `
     <label class="f" for="sq">Questionnaire</label><select id="sq">${qns.map(q=>`<option value="${esc(q.id)}">${esc(q.name)}</option>`).join("")}</select>
     <div class="hint" id="sqd"></div>
@@ -1100,9 +1311,10 @@ function renderSettings(){
   return `<div class="pagehead"><div><h1>Settings</h1><p>Connection and alert email.</p></div></div>
   <div class="grid g2"><div class="card"><h3>Connection</h3><p style="margin-top:8px">${B.mode==="live"?`<span class="pill good">Live</span> Connected to the online database. Every observer on any device sees the same data in real time.`:`<span class="pill ok">Demo</span> Data is stored only in this browser. Follow the setup guide to go live.`}</p>
     ${B.mode==="demo"?`<button class="btn danger sm" id="rdemo" style="margin-top:12px">Reset demo data</button>`:""}</div>
-  <div class="card"><h3>Submission alert email</h3><p style="margin-top:8px">Every submitted report emails <b>${esc(ALERT_EMAIL)}</b>.</p>
-    <p class="small muted">The first time, the email service sends a one-time “Activate form” email to this address. Click Send test alert now, then open that email and click Activate. After that, alerts arrive automatically.</p>
-    <button class="btn sm" id="talert" style="margin-top:6px">Send test alert</button></div>
+  <div class="card"><h3>Submission alert email</h3><p style="margin-top:8px">${alertCfg().web3formsKey?`<span class="pill good">On</span>`:`<span class="pill ok">Not set up</span>`} Every submitted report emails <b>${esc(alertCfg().email || ALERT_EMAIL)}</b>.</p>
+    <p class="small muted">Alerts are sent by Web3Forms (free). Get an access key at <a href="https://web3forms.com" target="_blank" rel="noopener">web3forms.com</a> using ${esc(ALERT_EMAIL)}; the key arrives in that inbox. Paste it here, save, then send a test.</p>
+    <label class="f" for="w3k">Web3Forms access key</label><input type="text" id="w3k" value="${esc(alertCfg().web3formsKey||"")}" placeholder="e.g. 1a2b3c4d-…" autocomplete="off" spellcheck="false">
+    <div class="btnrow" style="margin-top:10px"><button class="btn sm ghost" id="w3save">Save key</button><button class="btn sm" id="talert">Send test alert</button></div></div>
   <div class="card"><h3>Questionnaire library</h3><p style="margin-top:8px"><b>${esc(LIB_PRISM.pack)}</b> — baseline observation pack, Rev 00 · Dec 2026: ${LIB_PRISM.forms.length} forms (EF-OBS-D01 to D07).</p>
     <p class="small muted">${libStatus()}</p><button class="btn sm" id="loadlib" style="margin-top:6px">Load into this app</button></div></div>`;
 }
@@ -1122,9 +1334,12 @@ async function loadLibrary(btn){
 AFTER.settings = () => {
   $("#rdemo") && ($("#rdemo").onclick = async () => { if (await confirmBox("Reset demo data","Erase everything in demo mode and restore the sample data?","Reset")) B.resetDemo(); });
   $("#loadlib").onclick = async e => { const b = e.currentTarget; b.disabled = true; try { await loadLibrary(b); } catch(x){ toast("Loading stopped: " + x.message, 5000); } finally { b.disabled = false; b.textContent = "Load into this app"; render(); } };
+  $("#w3save").onclick = async () => { const k = $("#w3k").value.trim();
+    if (k && !/^[0-9a-f-]{20,}$/i.test(k)) return toast("That doesn’t look like a Web3Forms access key.");
+    await B.set("settings","alerts",{web3formsKey:k, email:ALERT_EMAIL, updatedAt:Date.now()}); toast(k ? "Key saved" : "Key removed"); };
   $("#talert").onclick = async e => { e.target.disabled = true;
     try { await sendAlert({observerName:S.me.name, clientName:"Test client", storeName:"Test store", locationName:"—", staffName:"Test", questionnaireName:"Test", items:[], remarks:"This is a test alert from the Store Observation Tracker.", submittedAt:Date.now()}, true);
-      toast("Test sent to " + ALERT_EMAIL + " — check the inbox (and spam) for the activation email.", 5000); }
+      toast("Test alert sent to " + ALERT_EMAIL + " — check the inbox (and spam folder).", 5000); }
     catch(x){ toast("Could not send: " + x.message, 5000); } finally { e.target.disabled = false; } };
 };
 
