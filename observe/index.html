@@ -544,7 +544,8 @@ async function FirebaseBackend(cfg){
     subscribe(me, fn){
       unsubs.forEach(f=>f()); unsubs = [];
       for (const c of COLS) {
-        if (c === "users" && me.role !== "admin") { DB.users = [me]; continue; }
+        if (c === "users" && me.role !== "admin") { DB.users = [me];
+          unsubs.push(F.onSnapshot(F.doc(fs,"users",me.id), d => { if (d.exists()) { const p = {...d.data(), id:d.id}; Object.assign(S.me, p); DB.users = [p]; fn(); } }, () => {})); continue; }
         const q = c === "reports" && me.role !== "admin"
           ? F.query(F.collection(fs,"reports"), F.where("observerId","==",me.obsId))
           : F.collection(fs, c);
@@ -726,6 +727,12 @@ const ENT = {
     cols:[["Questionnaire",r=>esc(r.name)],["Clients",r=>qnClientsTxt(r)],["Questions",r=>(r.questionIds||[]).filter(id=>byId("questions",id)).length],["Modules",r=>[...new Set((r.questionIds||[]).map(id=>byId("questions",id)?.moduleId).filter(Boolean))].map(m=>esc(nameOf("modules",m))).join(", ")||"—"]]}
 };
 function qnClientsTxt(q){ const n = (q.clientIds||[]).map(id=>byId("clients",id)?.name).filter(Boolean); return n.length ? n.map(esc).join(", ") : `<span class="muted small">All clients</span>`; }
+/* Questionnaires an observer can use at a store: if the admin ticked questionnaires on the observer, exactly those; otherwise those assigned to the store's client. */
+function qnsForObserver(u, clientId){
+  const ready = q => (q.questionIds||[]).some(id => byId("questions", id));
+  const mine = (u?.questionnaireIds||[]).filter(id => byId("questionnaires", id));
+  return DB.questionnaires.filter(q => ready(q) && (mine.length ? mine.includes(q.id) : qnForClient(q, clientId))).sort(sortName);
+}
 const qnForClient = (q, clientId) => !(q.clientIds||[]).filter(id=>byId("clients",id)).length || (q.clientIds||[]).includes(clientId);
 const REFS = { clientTypes:[["clients","clientTypeId"]], locations:[["clients","locationId"],["stores","locationId"]], clients:[["stores","clientId"]], modules:[["questions","moduleId"]], questions:[["questionnaires","questionIds"]] };
 
@@ -1041,7 +1048,7 @@ function shareMessage(u, pwMode, pw){
   const pwLine = pwMode === "none" ? "Password: the one I shared with you separately" : `Password: ${pw}`;
   const storeLines = stores.length ? stores.map(st => {
     const client = byId("clients", st.clientId), loc = nameOf("locations", st.locationId || client?.locationId);
-    const qns = DB.questionnaires.filter(q => (q.questionIds||[]).length && qnForClient(q, st.clientId)).sort(sortName).map(q => "   – " + q.name);
+    const qns = qnsForObserver(u, st.clientId).map(q => "   – " + q.name);
     return `• ${st.name} — ${client?.name || ""}${loc && loc !== "—" ? " (" + loc + ")" : ""}\n${qns.length ? "   Forms to use:\n" + qns.join("\n") : "   Forms to use: none assigned yet"}`;
   }).join("\n") : "• No stores assigned yet — I’ll confirm them shortly.";
   return `Hello ${u.name},
@@ -1171,13 +1178,14 @@ function renderObservers(){
   const us = listedUsers();
   return `<div class="pagehead"><div><h1>Observers</h1><p>Create sign-ins for trainers and observers, assign their stores, reset passwords, and disable or delete access.</p></div><button class="btn" id="addU">+ Add observer</button></div>
   <div class="banner" style="background:var(--tint);border-color:var(--line);color:var(--ink)"><b>Reports are always kept.</b> Disabling or deleting an observer only stops them signing in. Every report they submitted stays in Reports and the Scorecards, under their name.</div>
-  <table class="t"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Password last changed</th><th>Assigned stores</th><th>Reports</th><th></th></tr></thead><tbody>
+  <table class="t"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Password last changed</th><th>Assigned stores</th><th>Questionnaires</th><th>Reports</th><th></th></tr></thead><tbody>
   ${us.map(u=>{ const st = DB.stores.filter(s=>(s.observerIds||[]).includes(u.obsId)); const me = u.id===S.me.id;
     return `<tr><td data-l="Name"><b>${esc(u.name)}</b>${u.email?`<div class="small muted">${esc(u.email)}</div>`:""}${u.phone?`<div class="small muted">${esc(u.phone)}</div>`:""}</td><td data-l="Username">${esc(u.username)}</td>
     <td data-l="Role"><span class="pill">${u.role==="admin"?"Admin":"Observer"}</span></td>
     <td data-l="Status">${u.disabled?`<span class="pill low">Disabled</span>`:`<span class="pill good">Active</span>`}</td>
     <td data-l="Password last changed">${u.pwChangedAt?`${fmtDT(u.pwChangedAt)}<div class="small muted">${u.pwChangedBy==="self"?"by the user":"set by admin"}</div>`:`<span class="muted small">Not recorded yet</span>`}</td>
     <td data-l="Assigned stores">${st.length?st.map(s=>esc(s.name)).join(", "):`<span class="muted">—</span>`}</td>
+    <td data-l="Questionnaires">${(()=>{ const q=(u.questionnaireIds||[]).map(id=>byId("questionnaires",id)?.name).filter(Boolean); return q.length ? q.map(esc).join("<br>") : `<span class="muted small">Per client</span>`; })()}</td>
     <td data-l="Reports">${DB.reports.filter(r=>r.observerId===u.obsId&&r.status==="submitted").length}</td>
     <td class="act"><button class="btn ghost sm" data-ue="${esc(u.id)}">Edit</button> <button class="btn ghost sm" data-up="${esc(u.id)}">Reset password</button>
       ${me?"":`<button class="btn ghost sm" data-uo="${esc(u.id)}">${u.disabled?"Enable":"Disable"}</button> <button class="btn danger sm" data-ud="${esc(u.id)}">Delete</button>`}</td></tr>`; }).join("")}
@@ -1203,6 +1211,7 @@ function userForm(u){
     ${u?"":`<label class="f" for="upw">Password *</label><input type="text" id="upw" autocomplete="off"><div class="hint">At least 6 characters. Share it with the observer; they sign in with this username and password.</div>`}
     <label class="f" for="ue">Email (optional)</label><input type="email" id="ue" value="${esc(u?.email||"")}">
     <label class="f" for="ur">Role</label><select id="ur" ${u&&u.id===S.me.id?"disabled":""}><option value="observer">Observer / trainer</option><option value="admin" ${u?.role==="admin"?"selected":""}>Admin</option></select>
+    <label class="f">Questionnaires this observer can use</label>${DB.questionnaires.length?`<div class="checks" id="uqn">${[...DB.questionnaires].sort(sortName).map(q=>`<label><input type="checkbox" value="${esc(q.id)}" ${(u?.questionnaireIds||[]).includes(q.id)?"checked":""}> ${esc(q.name)}</label>`).join("")}</div><div class="hint">They see exactly the ticked questionnaires at every store they visit. Leave all unticked to give them whatever is assigned to each store’s client.</div>`:`<div class="hint">No questionnaires yet.</div>`}
     <label class="f">Assigned stores</label>${stores.length?`<div class="checks" id="ust">${stores.map(s=>`<label><input type="checkbox" value="${esc(s.id)}" ${mine.has(s.id)?"checked":""}> ${esc(s.name)} <span class="muted small">· ${esc(nameOf("clients",s.clientId))}</span></label>`).join("")}</div>`:`<div class="hint">No stores yet — add them under Stores & assignment.</div>`}
     <div class="err"></div>`,
   [{label:"Cancel",cls:"ghost"},{label:u?"Save":"Create observer",fn:async()=>{
@@ -1212,8 +1221,9 @@ function userForm(u){
     if (!u) {
       const un = $("#uu").value, pw = $("#upw").value; const ue = checkUsername(un); if (ue) { er.textContent = ue; return false; }
       if (pw.length < 6) { er.textContent = "Password must be at least 6 characters."; return false; }
-      user = await B.createUser({name, email, role, username:un}, pw);
-    } else await B.update("users", u.id, {name, email, role: u.id===S.me.id ? u.role : role});
+      const questionnaireIds = [...document.querySelectorAll("#uqn input:checked")].map(i=>i.value);
+      user = await B.createUser({name, email, role, username:un, questionnaireIds}, pw);
+    } else await B.update("users", u.id, {name, email, role: u.id===S.me.id ? u.role : role, questionnaireIds:[...document.querySelectorAll("#uqn input:checked")].map(i=>i.value)});
     const want = new Set([...document.querySelectorAll("#ust input:checked")].map(i=>i.value));
     for (const s of DB.stores) { const has = (s.observerIds||[]).includes(user.obsId);
       if (want.has(s.id) && !has) await B.update("stores", s.id, {observerIds:[...(s.observerIds||[]), user.obsId]});
@@ -1243,8 +1253,8 @@ AFTER.observe = () => {
   document.querySelectorAll("[data-discard]").forEach(b => b.onclick = async () => { if (await confirmBox("Discard draft","Discard this unfinished observation?","Discard")) { await B.remove("reports", b.dataset.discard); toast("Draft discarded"); } });
 };
 function startObs(store){
-  const qns = [...DB.questionnaires].filter(q => (q.questionIds||[]).some(id=>byId("questions",id)) && qnForClient(q, store.clientId)).sort(sortName);
-  if (!qns.length) return openModal("No questionnaire", `<p>No questionnaire is assigned to this client yet. Please ask your admin to assign one.</p>`, [{label:"OK"}]);
+  const qns = qnsForObserver(byId("users", S.me.id) || S.me, store.clientId);
+  if (!qns.length) return openModal("No questionnaire", `<p>No questionnaire has been assigned to you for this store yet. Please ask your admin to assign one.</p>`, [{label:"OK"}]);
   openModal("Start observation — " + store.name, `
     <label class="f" for="sq">Questionnaire</label><select id="sq">${qns.map(q=>`<option value="${esc(q.id)}">${esc(q.name)}</option>`).join("")}</select>
     <div class="hint" id="sqd"></div>
