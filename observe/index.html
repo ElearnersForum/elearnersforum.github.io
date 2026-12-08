@@ -323,7 +323,7 @@ const LIB_PRISM = { label:"Role conversation question sets, Rev 00 · Dec 2026 �
   SEC("Ways of working", 10, ["Do you know today's targets for the store? How?","Which tasks take more time than they should?","What gets in the way of serving clients well?"]),
   SEC("Learning and growth", 13, ["What training have you had in the last year?","How is good work recognised here?","What one change would help you most, and help the store grow?"]),
   SUMMARY]},
- {code:"D06B", name:"EF-OBS-D06B · Individual questions: store manager", desc:"Asked to the store manager, after the common set. These questions cover targets, team, stock, clients and the running of the store.", modules:[
+ {code:"D06B", roles:["Store manager"], name:"EF-OBS-D06B · Individual questions: store manager", desc:"Asked to the store manager, after the common set. These questions cover targets, team, stock, clients and the running of the store.", modules:[
   HEAD("Store manager"),
   SEC("Targets and numbers", 1, ["How are the store's targets set, and who sets them?","How do you track sales against target during the day and the month?","Which numbers do you look at every day? Every week?","Which reports do you share with the owner, and how often?"]),
   SEC("Leading the team", 5, ["How do you decide who does what on the floor each day?","How do you know how each team member is performing?","How and how often do you give feedback to your team?","How are leave, attendance and shifts planned?"]),
@@ -331,14 +331,14 @@ const LIB_PRISM = { label:"Role conversation question sets, Rev 00 · Dec 2026 �
   SEC("Clients and follow-up", 12, ["How are complaints and remakes handled, and by whom?","How are orders followed up until delivery?","How do you get Google reviews and bring clients back for recall?"]),
   SEC("Support", 15, ["What is your biggest challenge in running the store?","What support do you need from the owner or from us?"]),
   SUMMARY]},
- {code:"D06C", name:"EF-OBS-D06C · Individual questions: optometrist", desc:"Asked to each optometrist, after the common set. These questions cover the eye test, the recommendation and the handover.", modules:[
+ {code:"D06C", roles:["Optometrist"], name:"EF-OBS-D06C · Individual questions: optometrist", desc:"Asked to each optometrist, after the common set. These questions cover the eye test, the recommendation and the handover.", modules:[
   HEAD("Optometrist"),
   SEC("The eye test", 1, ["How many eye tests do you do on a typical day?","How long does a full eye test take?","What do you ask about the client's lifestyle and needs before the test?"]),
   SEC("Recommendation", 4, ["How do you explain the findings to the client?","How do you decide which lens to recommend?","How comfortable are you recommending premium lenses? Why?"]),
   SEC("Handover", 7, ["How do you hand the client over to the dispensing optician?","How often is your recommendation followed through to the sale?","Out of every 10 clients you test, how many buy here?"]),
   SEC("Quality and follow-up", 10, ["How often do you see remakes or non-tolerance cases? What usually causes them?","How are recall reminders for the next eye test handled?","Is any equipment, tool or information missing that would help you?"]),
   SUMMARY]},
- {code:"D06D", name:"EF-OBS-D06D · Individual questions: dispensing optician", desc:"Asked to each dispensing optician, after the common set. These questions cover frame selection, lens advice, pricing, orders and after-sale care.", modules:[
+ {code:"D06D", roles:["Dispensing optician"], name:"EF-OBS-D06D · Individual questions: dispensing optician", desc:"Asked to each dispensing optician, after the common set. These questions cover frame selection, lens advice, pricing, orders and after-sale care.", modules:[
   HEAD("Dispensing optician"),
   SEC("Frame selection", 1, ["How do you decide which frames to show a client?","Which brands and designs do clients ask for most?","How do you share the brand story or design detail of a frame?"]),
   SEC("Lens advice and price", 4, ["How do you explain lens options to a client?","How do you present the price?","What do you say when a client asks for a discount?","When do you offer a second pair or sunglasses?"]),
@@ -366,7 +366,7 @@ function libraryRecords(lib){
         qs.push(q);
       });
     });
-    qns.push({_id:"qn_" + f.code, name:f.name, description:f.desc, instructions:f.rules || PRISM_RULES, questionIds:qids, pack:lib.pack});
+    qns.push({_id:"qn_" + f.code, name:f.name, description:f.desc, instructions:f.rules || PRISM_RULES, forRoles:f.roles || [], questionIds:qids, pack:lib.pack});
   });
   return {mods, qs, qns};
 }
@@ -393,6 +393,7 @@ const LIB_OPACE = { orderBase:1000, label:"Interaction observation · 26 coded i
 ]};
 
 const LIBS = [LIB_PRISM, LIB_OPACE];
+const LIB_ROLES = {}; LIBS.forEach(lib => lib.forms.forEach(f => { if (f.roles) LIB_ROLES[f.name] = f.roles; }));
 
 
 /* =====================================================================
@@ -655,7 +656,7 @@ function render(){
   if (S.view === "form") { if (!S.formReady) renderForm(v); return; }
   if (S.view === "share" && S.shareReady && $("#shMsg")) return; // keep the message being written
   if (S.view === "profile" && $("#pfName")) return; // keep what is being typed
-  if (S.view === "visit" && ["vStaff","vRole"].includes(document.activeElement?.id)) return; // don't interrupt typing
+  if (S.view === "visit" && ["vStaff"].includes(document.activeElement?.id)) return; // don't interrupt typing
   if (S.view === "settings" && libBusy && $("[data-lib]")) return; // keep the progress shown while loading
   document.body.querySelector(".sticky")?.remove();
   const demo = B.mode === "demo" ? `<div class="banner"><b>Demo mode</b> — data is kept only in this browser. Follow the setup guide to put the app online so every observer, on any device, shares one live database.</div>` : "";
@@ -727,10 +728,26 @@ const ENT = {
     cols:[["Question",r=>esc(r.text)],["Module",r=>esc(nameOf("modules",r.moduleId))],["Type",r=>esc(QLABEL[r.qtype||"rating"]||r.qtype)]],
     sort:()=>{ const order = modulesSorted().map(m=>m.id); return [...DB.questions].sort((a,b)=>(order.indexOf(a.moduleId)-order.indexOf(b.moduleId))||String(a.text).localeCompare(b.text)); }},
   questionnaires:{title:"Questionnaires", one:"questionnaire", sub:"Pick the questions that make up each observation checklist.",
-    fields:[{k:"name",l:"Questionnaire name",req:1},{k:"description",l:"Description / when to use",t:"textarea"},{k:"instructions",l:"Instructions shown to observers (e.g. ground rules)",t:"textarea"},{k:"clientIds",l:"Assigned clients",t:"clients"},{k:"questionIds",l:"Questions in this questionnaire",t:"questions"}],
-    cols:[["Questionnaire",r=>esc(r.name)],["Clients",r=>qnClientsTxt(r)],["Questions",r=>(r.questionIds||[]).filter(id=>byId("questions",id)).length],["Modules",r=>[...new Set((r.questionIds||[]).map(id=>byId("questions",id)?.moduleId).filter(Boolean))].map(m=>esc(nameOf("modules",m))).join(", ")||"—"]]}
+    fields:[{k:"name",l:"Questionnaire name",req:1},{k:"description",l:"Description / when to use",t:"textarea"},{k:"instructions",l:"Instructions shown to observers (e.g. ground rules)",t:"textarea"},{k:"clientIds",l:"Assigned clients",t:"clients"},{k:"forRoles",l:"Designations this questionnaire is for",t:"roles"},{k:"questionIds",l:"Questions in this questionnaire",t:"questions"}],
+    cols:[["Questionnaire",r=>esc(r.name)],["Clients",r=>qnClientsTxt(r)],["For",r=>isForEveryone(r)?`<span class="muted small">Everyone / store level</span>`:(r.forRoles||[]).map(esc).join(", ")],["Questions",r=>(r.questionIds||[]).filter(id=>byId("questions",id)).length],["Modules",r=>[...new Set((r.questionIds||[]).map(id=>byId("questions",id)?.moduleId).filter(Boolean))].map(m=>esc(nameOf("modules",m))).join(", ")||"—"]]}
 };
 function qnClientsTxt(q){ const n = (q.clientIds||[]).map(id=>byId("clients",id)?.name).filter(Boolean); return n.length ? n.map(esc).join(", ") : `<span class="muted small">All clients</span>`; }
+let rolesTagged = false;
+async function tagLibraryRoles(){
+  if (rolesTagged || !DB.questionnaires.length) return; rolesTagged = true;
+  for (const q of DB.questionnaires) if (q.forRoles === undefined && LIB_ROLES[q.name]) await B.update("questionnaires", q.id, {forRoles: LIB_ROLES[q.name]}).catch(()=>{});
+}
+/* Designations (job roles) */
+const DEFAULT_DESIGS = ["Store manager","Optometrist","Dispensing optician","Sales consultant"];
+const normRole = r => String(r||"").trim().toLowerCase();
+function desigList(){ const l = (byId("settings","designations")?.list || []).filter(Boolean); const base = l.length ? l : DEFAULT_DESIGS;
+  const seen = new Set(base.map(normRole)), extra = [];
+  DB.questionnaires.forEach(q => (q.forRoles||[]).forEach(r => { if (!seen.has(normRole(r))) { seen.add(normRole(r)); extra.push(r); } }));
+  return [...base, ...extra]; }
+const isForEveryone = q => !(q.forRoles||[]).length;
+const qnFitsRole = (q, role) => isForEveryone(q) || (!!role && (q.forRoles||[]).some(r => normRole(r) === normRole(role)));
+const roleSelect = (id, val, emptyLabel) => { const opts = desigList(); const has = !val || opts.some(o => normRole(o) === normRole(val));
+  return `<select id="${id}"><option value="">${esc(emptyLabel)}</option>${opts.map(o=>`<option ${normRole(o)===normRole(val)?"selected":""}>${esc(o)}</option>`).join("")}${has?"":`<option selected>${esc(val)}</option>`}</select>`; };
 /* Questionnaires an observer can use at a store: if the admin ticked questionnaires on the observer, exactly those; otherwise those assigned to the store's client. */
 function qnsForObserver(u, clientId){
   const ready = q => (q.questionIds||[]).some(id => byId("questions", id));
@@ -772,6 +789,8 @@ function fieldHTML(f, val){
   if (f.t === "clients") { const sel = new Set(val||[]); const cs = [...DB.clients].sort(sortName);
     return cs.length ? `<div class="checks" id="${id}">${cs.map(c=>`<label><input type="checkbox" value="${esc(c.id)}" ${sel.has(c.id)?"checked":""}> ${esc(c.name)}</label>`).join("")}</div><div class="hint">Observers see this questionnaire only at stores of the ticked clients. Leave all unticked to make it available to every client.</div>`
       : `<div class="hint">No clients yet — add them under Clients. Until then it’s available everywhere.</div>`; }
+  if (f.t === "roles") { const sel = (val||[]).map(normRole); const opts = desigList();
+    return `<div class="checks" id="${id}">${opts.map(o=>`<label><input type="checkbox" value="${esc(o)}" ${sel.includes(normRole(o))?"checked":""}> ${esc(o)}</label>`).join("")}</div><div class="hint">Observers see this questionnaire only for team members with a ticked designation. Leave all unticked for questionnaires used for everyone or at store level. Edit the designation list in Settings.</div>`; }
   if (f.t === "qnpick") { const sel = new Set(val||[]); const qs = [...DB.questionnaires].sort(sortName);
     return qs.length ? `<div class="checks" id="${id}">${qs.map(q=>`<label><input type="checkbox" value="${esc(q.id)}" ${sel.has(q.id)?"checked":""}> ${esc(q.name)}</label>`).join("")}</div><div class="hint">Tick the questionnaires observers should use at this client’s stores.</div>`
       : `<div class="hint">No questionnaires yet.</div>`; }
@@ -785,7 +804,7 @@ function fieldHTML(f, val){
   return `<input type="text" id="${id}" value="${esc(val||"")}">`;
 }
 function readField(f){
-  const multi = ["observers","questions","clients","qnpick"].includes(f.t);
+  const multi = ["observers","questions","clients","qnpick","roles"].includes(f.t);
   const el = $("#f_" + f.k); if (!el) return multi ? [] : "";
   if (multi) return [...el.querySelectorAll("input:checked")].map(i=>i.value);
   if (f.t === "number") return el.value === "" ? "" : +el.value;
@@ -1283,7 +1302,7 @@ async function openVisitForm(qnId, fresh){
   const now = Date.now(), client = byId("clients", store.clientId) || {};
   const id = await B.add("reports", { visitId:v.id, observerId:S.me.obsId, observerName:S.me.name, storeId:store.id, storeName:store.name, clientId:store.clientId||"", clientName:client.name||"",
     locationName:nameOf("locations", store.locationId||client.locationId), questionnaireId:qn.id, questionnaireName:qn.name, instructions:[qn.description, qn.instructions].filter(Boolean).join("\n\n"),
-    staffName: fresh ? "" : (v.staff||""), staffRole: fresh ? "" : (v.role||""), status:"draft", startedAt:now, updatedAt:now, items:snapshotItems(qn), remarks:"", score:0, max:0, pct:null });
+    staffName: fresh ? "" : (v.staff||""), staffRole: isForEveryone(qn) ? (fresh ? "" : (v.role||"")) : ((qn.forRoles||[]).find(r => normRole(r)===normRole(v.role)) || qn.forRoles[0]), status:"draft", startedAt:now, updatedAt:now, items:snapshotItems(qn), remarks:"", score:0, max:0, pct:null });
   setTimeout(()=>go("form", {reportId:id}), 0);
 }
 function missingItems(items){
@@ -1298,9 +1317,13 @@ function visitReports(){ return DB.reports.filter(r => r.visitId === S.visit?.id
 function renderVisit(){
   const v = S.visit, store = v && byId("stores", v.storeId);
   if (!store) return `<div class="empty">This visit can’t be found. <a href="#" id="vHome">Back to My stores</a></div>`;
-  const qns = qnsForObserver(byId("users", S.me.id) || S.me, store.clientId), rs = visitReports();
+  const all = qnsForObserver(byId("users", S.me.id) || S.me, store.clientId), rs = visitReports();
   const drafts = rs.filter(r=>r.status==="draft"), ready = drafts.filter(r => !missingItems(r.items||[]).length && formProgress(r)[0] > 0);
-  const extra = rs.filter(r => !qns.some(q=>q.id===r.questionnaireId)).map(r=>r.questionnaireId).filter((x,i,a)=>a.indexOf(x)===i).map(id=>byId("questionnaires",id)).filter(Boolean);
+  const used = new Set(rs.map(r=>r.questionnaireId));
+  const general = all.filter(isForEveryone), forRole = all.filter(q => !isForEveryone(q) && qnFitsRole(q, v.role));
+  const started = [...new Set(rs.map(r=>r.questionnaireId))].map(id=>byId("questionnaires",id)).filter(q => q && !general.includes(q) && !forRole.includes(q));
+  const hiddenRoleForms = all.filter(q => !isForEveryone(q) && !qnFitsRole(q, v.role) && !used.has(q.id)).length;
+  const qns = all;
   const card = q => { const mine = rs.filter(r=>r.questionnaireId===q.id).sort((a,b)=>a.startedAt-b.startedAt);
     return `<div class="card store"><h3>${esc(q.name)}</h3>${q.description?`<div class="meta" style="margin-bottom:8px">${esc(q.description.length>140?q.description.slice(0,139)+"…":q.description)}</div>`:""}
       ${mine.map(r=>{ const [d,t] = formProgress(r), miss = r.status==="draft" ? missingItems(r.items||[]).length : 0;
@@ -1308,19 +1331,22 @@ function renderVisit(){
           <span style="flex:1;min-width:140px">${r.staffName?`<b>${esc(r.staffName)}</b>`:`<span class="muted">Store level</span>`}<br><span class="small muted">${d}/${t} answered${r.status==="submitted"?` · ${pctTxt(r.pct)}`:""}</span></span>
           ${r.status==="submitted"?`<span class="pill good">Submitted</span><button class="btn ghost sm" data-vview="${esc(r.id)}">View</button>`:`<span class="pill ${miss?"draft":"ok"}">${miss?"In progress":"Ready to submit"}</span><button class="btn sm" data-vopen="${esc(r.id)}">Continue</button>`}</div>`; }).join("")}
       <div class="btnrow" style="margin-top:10px">${mine.length ? `<button class="btn ghost sm" data-vnew="${esc(q.id)}">+ Another (different team member)</button>` : `<button class="btn sm" data-vstart="${esc(q.id)}">Start</button>`}</div></div>`; };
-  return `<div class="pagehead"><div><h1>${esc(store.name)}</h1><p>Visit started ${fmtDT(v.startedAt)} · ${esc(nameOf("clients",store.clientId))} · ${qns.length} questionnaire(s) available</p></div>
+  return `<div class="pagehead"><div><h1>${esc(store.name)}</h1><p>Visit started ${fmtDT(v.startedAt)} · ${esc(nameOf("clients",store.clientId))}</p></div>
     <button class="btn ghost" id="vHome">← My stores</button></div>
-  <div class="card" style="margin-bottom:14px"><div class="grid g2" style="gap:10px"><div><label class="f" for="vStaff" style="margin-top:0">Team member being observed (optional)</label><input type="text" id="vStaff" value="${esc(v.staff||"")}" placeholder="Used for the next individual form you start"></div>
-    <div><label class="f" for="vRole" style="margin-top:0">Their role (optional)</label><input type="text" id="vRole" value="${esc(v.role||"")}" placeholder="e.g. Optometrist"></div></div>
-    <div class="hint">You can also change the name inside each form. Leave blank for store-level forms.</div></div>
-  <div class="grid g2">${[...qns, ...extra].map(card).join("")}</div>
+  <div class="card" style="margin-bottom:14px"><div class="grid g2" style="gap:10px"><div><label class="f" for="vStaff" style="margin-top:0">Team member being observed</label><input type="text" id="vStaff" value="${esc(v.staff||"")}" placeholder="Name — leave blank for store-level forms"></div>
+    <div><label class="f" for="vRole" style="margin-top:0">Their designation</label>${roleSelect("vRole", v.role, "— Choose designation —")}</div></div>
+    <div class="hint">The designation decides which individual questionnaires appear below. Forms for everyone and store-level forms are always shown.</div></div>
+  ${general.length?`<h3 style="margin:6px 0 10px">For everyone / store level</h3><div class="grid g2" style="margin-bottom:16px">${general.map(card).join("")}</div>`:""}
+  <h3 style="margin:6px 0 10px">${v.role ? `For ${esc(v.role)}` : "Individual questionnaires"}</h3>
+  ${forRole.length ? `<div class="grid g2" style="margin-bottom:16px">${forRole.map(card).join("")}</div>` : `<div class="card empty" style="margin-bottom:16px">${v.role ? `No individual questionnaires are set up for ${esc(v.role)}.` : hiddenRoleForms ? `Choose the team member’s designation above to see the questionnaires for their role.` : `No individual questionnaires are assigned.`}</div>`}
+  ${started.length?`<h3 style="margin:6px 0 10px">Already started in this visit</h3><div class="grid g2">${started.map(card).join("")}</div>`:""}
   <div class="card" style="margin-top:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>${rs.filter(r=>r.status==="submitted").length}</b> submitted · <b>${drafts.length}</b> in progress · <b>${ready.length}</b> ready to submit</div>
     <button class="btn" id="vSubmitAll" ${ready.length?"":"disabled"}>Submit all ready forms</button></div>`;
 }
 AFTER.visit = () => {
   $("#vHome") && ($("#vHome").onclick = e => { e.preventDefault(); go("observe"); });
   if (!$("#vStaff")) return;
-  $("#vStaff").oninput = e => { S.visit.staff = e.target.value; }; $("#vRole").oninput = e => { S.visit.role = e.target.value; };
+  $("#vStaff").oninput = e => { S.visit.staff = e.target.value; }; $("#vRole").onchange = e => { S.visit.role = e.target.value; render(); };
   document.querySelectorAll("[data-vstart]").forEach(b => b.onclick = () => { b.disabled = true; openVisitForm(b.dataset.vstart, false); });
   document.querySelectorAll("[data-vnew]").forEach(b => b.onclick = () => { b.disabled = true; openVisitForm(b.dataset.vnew, true); });
   document.querySelectorAll("[data-vopen]").forEach(b => b.onclick = () => go("form", {reportId:b.dataset.vopen}));
@@ -1349,7 +1375,7 @@ function renderForm(v){
   ${visitTabs()}
   <div class="pagehead"><div><h1>${esc(draft.storeName)}</h1><p>${esc(draft.questionnaireName)} · started ${fmtDT(draft.startedAt)}</p></div><button class="btn ghost" id="back">${draft.visitId ? "← All forms in this visit" : "← Save & exit"}</button></div>
   <div class="obs-head"><div><span>Client</span>${esc(draft.clientName)}</div><div><span>Date</span>${fmtDate(draft.startedAt)}</div><div><span>Observer</span>${esc(draft.observerName)}</div></div>
-  <div class="card" style="margin-bottom:14px;padding:12px 16px"><div class="grid g2" style="gap:10px"><div><label class="f" for="fStaff" style="margin-top:0">Team member(s) observed</label><input type="text" id="fStaff" value="${esc(draft.staffName||"")}" placeholder="Leave blank for store-level forms"></div><div><label class="f" for="fRole" style="margin-top:0">Role(s)</label><input type="text" id="fRole" value="${esc(draft.staffRole||"")}" placeholder="Optional"></div></div></div>
+  <div class="card" style="margin-bottom:14px;padding:12px 16px"><div class="grid g2" style="gap:10px"><div><label class="f" for="fStaff" style="margin-top:0">Team member(s) observed</label><input type="text" id="fStaff" value="${esc(draft.staffName||"")}" placeholder="Leave blank for store-level forms"></div><div><label class="f" for="fRole" style="margin-top:0">Designation</label>${roleSelect("fRole", draft.staffRole, "— Not set —")}</div></div></div>
   ${draft.instructions?`<details class="card" style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:700">Instructions & ground rules</summary><p class="small" style="white-space:pre-wrap;margin-top:8px">${esc(draft.instructions)}</p></details>`:""}
   ${legendHTML(draft.items)}
   ${groups.length > 1 ? `<div class="mtools"><button type="button" class="btn ghost sm" id="collapseAll">Collapse all</button><button type="button" class="btn ghost sm" id="expandAll">Expand all</button></div>` : ""}
@@ -1375,7 +1401,7 @@ function renderForm(v){
   v.querySelectorAll("textarea[data-c]").forEach(t => t.oninput = () => { draft.items[+t.dataset.c].comment = t.value; t.closest(".q").classList.remove("missing"); changed(groups); });
   v.querySelectorAll("textarea[data-ctx]").forEach(t => t.oninput = () => { draft.items[+t.dataset.ctx].context = t.value; t.closest(".q").classList.remove("missing"); changed(groups); });
   $("#rem").oninput = () => { draft.remarks = $("#rem").value; changed(groups); };
-  $("#fStaff").oninput = e => { draft.staffName = e.target.value; changed(groups); }; $("#fRole").oninput = e => { draft.staffRole = e.target.value; changed(groups); };
+  $("#fStaff").oninput = e => { draft.staffName = e.target.value; changed(groups); }; $("#fRole").onchange = e => { draft.staffRole = e.target.value; changed(groups); };
   { const t = $(".vtabs"), on = $(".vtab.on"); if (t && on) t.scrollLeft = on.offsetLeft - t.clientWidth/2 + on.clientWidth/2; }
   document.querySelectorAll("[data-vtab]").forEach(b => b.onclick = async () => { await flushDraft(); document.body.querySelector(".sticky")?.remove(); draft = null;
     const [kind, id] = b.dataset.vtab.split(":"); if (kind === "r") go("form", {reportId:id}); else openVisitForm(id, false); });
@@ -1393,8 +1419,8 @@ const S03_TIPS = {0:"Not done",1:"Attempted, with clear gaps",2:"Done, with smal
 function visitTabs(){
   if (!draft?.visitId) return "";
   if (!S.visit || S.visit.id !== draft.visitId) S.visit = {id:draft.visitId, storeId:draft.storeId, startedAt:draft.startedAt, staff:"", role:""};
-  const store = byId("stores", draft.storeId); const qns = store ? qnsForObserver(byId("users", S.me.id) || S.me, store.clientId) : [];
-  const rs = visitReports();
+  const store = byId("stores", draft.storeId); const rs = visitReports(), role = S.visit.role || draft.staffRole;
+  const qns = (store ? qnsForObserver(byId("users", S.me.id) || S.me, store.clientId) : []).filter(q => qnFitsRole(q, role) || rs.some(r => r.questionnaireId === q.id));
   const chips = qns.map(q => { const mine = rs.filter(r=>r.questionnaireId===q.id && r.status==="draft").sort((a,b)=>b.updatedAt-a.updatedAt);
     const target = mine.find(r=>r.id===draft.id) || mine[0]; const active = q.id === draft.questionnaireId;
     const done = rs.some(r=>r.questionnaireId===q.id && r.status==="submitted");
@@ -1658,6 +1684,9 @@ function renderSettings(){
   return `<div class="pagehead"><div><h1>Settings</h1><p>Connection and alert email.</p></div></div>
   <div class="grid g2"><div class="card"><h3>Connection</h3><p style="margin-top:8px">${B.mode==="live"?`<span class="pill good">Live</span> Connected to the online database. Every observer on any device sees the same data in real time.`:`<span class="pill ok">Demo</span> Data is stored only in this browser. Follow the setup guide to go live.`}</p>
     ${B.mode==="demo"?`<button class="btn danger sm" id="rdemo" style="margin-top:12px">Reset demo data</button>`:""}</div>
+  <div class="card"><h3>Designations</h3><p class="small muted" style="margin-top:8px">The job roles observers choose for a team member. Individual questionnaires are tagged with these, so each role only sees its own forms.</p>
+    <label class="f" for="dsg">One per line</label><textarea id="dsg" style="min-height:130px">${esc(desigList().join("\n"))}</textarea>
+    <button class="btn sm ghost" id="dsgSave" style="margin-top:8px">Save designations</button></div>
   <div class="card"><h3>Submission alert email</h3><p style="margin-top:8px">${alertCfg().web3formsKey?`<span class="pill good">On</span>`:`<span class="pill ok">Not set up</span>`} Every submitted report emails <b>${esc(alertCfg().email || ALERT_EMAIL)}</b>.</p>
     <p class="small muted">Alerts are sent by Web3Forms (free). Get an access key at <a href="https://web3forms.com" target="_blank" rel="noopener">web3forms.com</a> using ${esc(ALERT_EMAIL)}; the key arrives in that inbox. Paste it here, save, then send a test.</p>
     <label class="f" for="w3k">Web3Forms access key</label><input type="text" id="w3k" value="${esc(alertCfg().web3formsKey||"")}" placeholder="e.g. 1a2b3c4d-…" autocomplete="off" spellcheck="false">
@@ -1703,6 +1732,8 @@ AFTER.settings = () => {
   $("#rdemo") && ($("#rdemo").onclick = async () => { if (await confirmBox("Reset demo data","Erase everything in demo mode and restore the sample data?","Reset")) B.resetDemo(); });
   document.querySelectorAll("[data-lib]").forEach(el => el.onclick = async e => { if (libBusy) return; const b = e.currentTarget; document.querySelectorAll("[data-lib]").forEach(x => x.disabled = true);
     try { await loadLibrary(b, LIBS[+b.dataset.lib]); } catch(x){ toast("Stopped: " + x.message, 5000); } finally { render(); } });
+  $("#dsgSave").onclick = async () => { const list = [...new Set(lines($("#dsg").value))]; if (!list.length) return toast("Add at least one designation.");
+    await B.set("settings","designations",{list, updatedAt:Date.now()}); toast("Designations saved"); };
   $("#w3save").onclick = async () => { const k = $("#w3k").value.trim();
     if (k && !/^[0-9a-f-]{20,}$/i.test(k)) return toast("That doesn’t look like a Web3Forms access key.");
     await B.set("settings","alerts",{web3formsKey:k, email:ALERT_EMAIL, updatedAt:Date.now()}); toast(k ? "Key saved" : "Key removed"); };
@@ -1720,7 +1751,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   catch(e){ console.error(e); $("#view").innerHTML = `<div class="card empty">Could not connect to the online database. Check the internet connection and the Firebase settings, then reload.<br><small>${esc(e.message)}</small></div>`; return; }
   await B.start((me, msg) => {
     S.me = me; S.loginMsg = msg || "";
-    if (me) { B.subscribe(me, () => render()); S.view = me.role === "admin" ? "dashboard" : "observe"; S.formReady = false; }
+    if (me) { B.subscribe(me, () => { if (me.role === "admin") tagLibraryRoles(); render(); }); S.view = me.role === "admin" ? "dashboard" : "observe"; S.formReady = false; }
     else { S.view = null; COLS.forEach(c => DB[c] = []); }
     render();
   });
