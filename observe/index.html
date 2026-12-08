@@ -751,7 +751,7 @@ function renderQuestions(){
   const used = id => DB.questionnaires.filter(q => (q.questionIds||[]).includes(id)).length;
   const qn = S.qQn && byId("questionnaires", S.qQn);
   return `<div class="pagehead"><div><h1>${qn ? "Questions in " + esc(qn.name) : "Questions"}</h1><p>${qn ? `Assigned to: ${qnClientsTxt(qn)} · ${(qn.questionIds||[]).length} question(s) in the order observers see them (grouped by module). Edits here change the question everywhere it is used.` : esc(ENT.questions.sub) + " " + DB.questions.length + " question(s) in total."}</p></div>
-    <div class="btnrow"><button class="btn ghost" id="upQ">⇪ Upload questions</button><button class="btn" id="addE">+ Add question</button></div></div>
+    <div class="btnrow"><button class="btn ghost" id="dedupQ">Remove duplicates</button><button class="btn ghost" id="upQ">⇪ Upload questions</button><button class="btn" id="addE">+ Add question</button></div></div>
   <div class="filters"><select id="qq"><option value="">All questionnaires</option>${[...DB.questionnaires].sort(sortName).map(q=>`<option value="${esc(q.id)}" ${q.id===S.qQn?"selected":""}>${esc(q.name)}</option>`).join("")}</select><select id="qm"><option value="">All modules</option>${modulesSorted().map(m=>`<option value="${esc(m.id)}" ${m.id===S.qMod?"selected":""}>${esc(m.name)}</option>`).join("")}</select>
     <input type="text" id="qf" placeholder="Search question text" value="${esc(S.qFind)}" style="max-width:340px"></div>
   <div class="card" id="qbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;margin-bottom:12px">
@@ -772,6 +772,7 @@ function renderQuestions(){
 AFTER.questions = () => {
   $("#addE").onclick = () => entityForm("questions", null, S.qMod ? {moduleId:S.qMod} : null);
   $("#upQ").onclick = () => uploadQuestions();
+  $("#dedupQ").onclick = async e => { const b = e.currentTarget; b.disabled = true; try { await cleanDuplicates(); } catch(x){ toast("Stopped: " + x.message, 5000); } finally { b.disabled = false; } };
   $("#qm").onchange = e => { S.qMod = e.target.value; render(); };
   $("#qf").oninput = e => { S.qFind = e.target.value; clearTimeout(AFTER.qt); AFTER.qt = setTimeout(() => { render(); const f=$("#qf"); f.focus(); f.setSelectionRange(f.value.length,f.value.length); }, 250); };
   const sync = () => { $("#qcount").textContent = S.qSel.size + " selected"; ["#qdup","#qmove","#qdel","#qadd","#qrem"].forEach(id => $(id) && ($(id).disabled = !S.qSel.size)); };
@@ -811,6 +812,46 @@ async function deleteQuestions(ids){
   for (const q of qns) await B.update("questionnaires", q.id, {questionIds: q.questionIds.filter(id => !ids.includes(id))});
   for (const id of ids) { await B.remove("questions", id); S.qSel.delete(id); }
   toast(ids.length + " question(s) deleted");
+}
+
+/* Duplicate clean-up */
+const normTxt = t => String(t||"").toLowerCase().replace(/\s+/g," ").trim();
+function findDuplicates(){
+  const byName = {}; DB.questionnaires.forEach(q => (byName[normTxt(q.name)] ||= []).push(q));
+  const extraQns = [], keepQns = [];
+  Object.values(byName).forEach(list => { list.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)); keepQns.push(list[0]); extraQns.push(...list.slice(1)); });
+  const used = new Set(keepQns.flatMap(q => q.questionIds||[]));
+  const qnQuestions = new Set(extraQns.flatMap(q => q.questionIds||[]).filter(id => !used.has(id) && byId("questions", id)));
+  // same question (module + text + type + choices) entered more than once among the rest
+  const remap = {}, extraQs = new Set(qnQuestions), groups = {};
+  DB.questions.filter(q => !qnQuestions.has(q.id)).forEach(q => (groups[[q.moduleId, normTxt(q.text), q.qtype||"rating", normTxt(q.options), normTxt(q.cols), normTxt(q.rows)].join("|")] ||= []).push(q));
+  Object.values(groups).forEach(list => { if (list.length < 2) return;
+    list.sort((a,b) => (used.has(b.id)-used.has(a.id)) || ((a.createdAt||0)-(b.createdAt||0)));
+    list.slice(1).forEach(q => { remap[q.id] = list[0].id; extraQs.add(q.id); }); });
+  // questions left behind in the old Prism (D01–D07) modules that no form uses any more
+  const usedAll = new Set(keepQns.flatMap(q => q.questionIds||[]));
+  const oldMods = new Set(DB.modules.filter(m => OLD_PRISM_MODULE.test(m.name)).map(m => m.id));
+  const leftovers = DB.questions.filter(q => oldMods.has(q.moduleId) && !usedAll.has(q.id) && !extraQs.has(q.id));
+  leftovers.forEach(q => extraQs.add(q.id));
+  return {extraQns, keepQns, extraQs:[...extraQs], remap, sameQ:Object.keys(remap).length, leftovers:leftovers.length, oldMods:[...oldMods]};
+}
+async function cleanDuplicates(){
+  const d = findDuplicates();
+  if (!d.extraQns.length && !d.extraQs.length) return openModal("No duplicates", `<p>No duplicate questionnaires or questions were found.</p>`, [{label:"OK"}]);
+  const lines = [];
+  if (d.extraQns.length) lines.push(`<li><b>${d.extraQns.length}</b> duplicate questionnaire(s): ${[...new Set(d.extraQns.map(q=>esc(q.name)))].join(", ")} — the first copy of each is kept</li>`);
+  const fromQns = d.extraQs.length - d.sameQ - d.leftovers;
+  if (fromQns) lines.push(`<li><b>${fromQns}</b> question(s) that belong only to those duplicate copies</li>`);
+  if (d.sameQ) lines.push(`<li><b>${d.sameQ}</b> repeated question(s) — same text, module and answer type; forms keep using the remaining copy</li>`);
+  if (d.leftovers) lines.push(`<li><b>${d.leftovers}</b> question(s) left over from the old Prism forms (D01–D07) that no form uses</li>`);
+  if (!await confirmBox("Remove duplicates", `This permanently deletes:<ul>${lines.join("")}</ul>It can’t be undone. Submitted reports keep their saved copy.`, "Delete duplicates")) return;
+  const ids = new Set(d.extraQs);
+  for (const q of d.keepQns) { const cur = q.questionIds||[], fixed = [...new Set(cur.map(id => d.remap[id] || id))].filter(id => !ids.has(id));
+    if (fixed.join() !== cur.join()) await B.update("questionnaires", q.id, {questionIds: fixed}); }
+  for (const q of d.extraQns) await B.remove("questionnaires", q.id);
+  for (const id of ids) await B.remove("questions", id);
+  for (const mid of d.oldMods) if (!DB.questions.some(q => q.moduleId === mid && !ids.has(q.id))) await B.remove("modules", mid);
+  toast(`Removed ${d.extraQns.length} questionnaire(s) and ${ids.size} question(s).`, 4000);
 }
 
 /* Upload: type/paste a list, or read a Word (.docx) document */
@@ -1399,7 +1440,7 @@ function renderSettings(){
     <label class="f" for="w3k">Web3Forms access key</label><input type="text" id="w3k" value="${esc(alertCfg().web3formsKey||"")}" placeholder="e.g. 1a2b3c4d-…" autocomplete="off" spellcheck="false">
     <div class="btnrow" style="margin-top:10px"><button class="btn sm ghost" id="w3save">Save key</button><button class="btn sm" id="talert">Send test alert</button></div></div>
   <div class="card"><h3>Questionnaire library</h3><p style="margin-top:8px"><b>${esc(LIB_PRISM.pack)}</b> — question sets, Rev 00 · Dec 2026: ${LIB_PRISM.forms.length} forms (EF-OBS-D06A to D06D).</p>
-    <p class="small muted">${libStatus()}</p><button class="btn sm" id="loadlib" style="margin-top:6px">${oldPrism().length ? "Replace old Prism forms with these" : "Load into this app"}</button></div></div>`;
+    <p class="small muted">${libStatus()}</p><button class="btn sm" id="loadlib" style="margin-top:6px" ${libBusy?"disabled":""}>${libBusy ? "Working… please wait" : oldPrism().length ? "Replace old Prism forms with these" : "Load into this app"}</button></div></div>`;
 }
 const oldPrism = () => DB.questionnaires.filter(q => OLD_PRISM_FORMS.includes(q.name));
 function libStatus(){ const have = LIB_PRISM.forms.filter(f=>DB.questionnaires.some(q=>q.name===f.name)).length, old = oldPrism().length;
@@ -1409,14 +1450,19 @@ async function removeOldPrism(btn){
   const old = oldPrism(); if (!old.length) return 0;
   const oldIds = new Set(old.map(q => q.id)), keepUse = new Set(DB.questionnaires.filter(q => !oldIds.has(q.id)).flatMap(q => q.questionIds||[]));
   const qs = [...new Set(old.flatMap(q => q.questionIds||[]))].filter(id => byId("questions", id) && !keepUse.has(id));
-  let n = 0; const total = old.length + qs.length; const tick = () => { btn.textContent = `Removing old forms… ${Math.round(++n/total*100)}%`; };
+  let n = 0; const total = old.length + qs.length; const tick = () => { n++; const b = $("#loadlib") || btn; if (b) b.textContent = `Removing old forms… ${Math.round(n/total*100)}%`; };
   for (const q of old) { await B.remove("questionnaires", q.id); tick(); }
   for (const id of qs) { await B.remove("questions", id); tick(); }
   const gone = new Set(qs);
   for (const m of DB.modules.filter(m => OLD_PRISM_MODULE.test(m.name))) if (!DB.questions.some(q => q.moduleId === m.id && !gone.has(q.id))) await B.remove("modules", m.id);
   return old.length;
 }
+let libBusy = false;
 async function loadLibrary(btn){
+  if (libBusy) return; libBusy = true;
+  try { await loadLibraryInner(btn); } finally { libBusy = false; }
+}
+async function loadLibraryInner(btn){
   const old = oldPrism().length;
   if (old && !await confirmBox("Replace old Prism forms", `Remove the old Prism forms (${old} questionnaire(s), EF-OBS-D01 to D07) and their questions, then add the new role conversation forms D06A–D06D?<br><br>Submitted reports are not affected.`, "Replace", "")) return;
   const removed = await removeOldPrism(btn);
@@ -1424,7 +1470,7 @@ async function loadLibrary(btn){
   if (!todo.length) return toast(removed ? "Old forms removed." : "All forms are already loaded.");
   const needQ = new Set(todo.flatMap(q => q.questionIds)), qs = L.qs.filter(q => needQ.has(q._id)), needM = new Set(qs.map(q => q.moduleId));
   const map = {}; let n = 0, total = needM.size + qs.length + todo.length;
-  const tick = () => { btn.textContent = `Loading… ${Math.round(++n/total*100)}%`; };
+  const tick = () => { n++; const b = $("#loadlib") || btn; if (b) b.textContent = `Loading… ${Math.round(n/total*100)}%`; };
   for (const {_id, ...m} of L.mods.filter(m => needM.has(m._id))) { const ex = DB.modules.find(x => x.name === m.name); map[_id] = ex ? ex.id : await B.add("modules", m); tick(); }
   for (const {_id, ...q} of qs) { map[_id] = await B.add("questions", {...q, moduleId: map[q.moduleId]}); tick(); }
   for (const {_id, ...q} of todo) { await B.add("questionnaires", {...q, questionIds: q.questionIds.map(id => map[id])}); tick(); }
@@ -1432,7 +1478,7 @@ async function loadLibrary(btn){
 }
 AFTER.settings = () => {
   $("#rdemo") && ($("#rdemo").onclick = async () => { if (await confirmBox("Reset demo data","Erase everything in demo mode and restore the sample data?","Reset")) B.resetDemo(); });
-  $("#loadlib").onclick = async e => { const b = e.currentTarget; b.disabled = true; try { await loadLibrary(b); } catch(x){ toast("Stopped: " + x.message, 5000); } finally { b.disabled = false; render(); } };
+  $("#loadlib").onclick = async e => { if (libBusy) return; const b = e.currentTarget; b.disabled = true; try { await loadLibrary(b); } catch(x){ toast("Stopped: " + x.message, 5000); } finally { render(); } };
   $("#w3save").onclick = async () => { const k = $("#w3k").value.trim();
     if (k && !/^[0-9a-f-]{20,}$/i.test(k)) return toast("That doesn’t look like a Web3Forms access key.");
     await B.set("settings","alerts",{web3formsKey:k, email:ALERT_EMAIL, updatedAt:Date.now()}); toast(k ? "Key saved" : "Key removed"); };
