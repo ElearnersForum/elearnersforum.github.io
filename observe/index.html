@@ -406,7 +406,7 @@ function LocalBackend(){
       data.cols.users[uid] = {...prof, username:u, uid, obsId, active:true, createdAt:Date.now()};
       data.logins[u] = {uid, pw}; save(); return {...data.cols.users[uid], id:uid};
     },
-    async resetPassword(user, pw){ data.logins[user.username] = {uid:user.id, pw}; save(); },
+    async resetPassword(user, pw){ data.logins[user.username] = {uid:user.id, pw}; save(); return user.id; },
     async deleteUser(user){
       const p = data.cols.users[user.id]; if (p) { p.active = false; p.deleted = true; }
       delete data.logins[user.username];
@@ -544,7 +544,7 @@ async function FirebaseBackend(cfg){
         b.set(F.doc(fs,"users",uid), {...rest, uid, active:true});
         b.update(F.doc(fs,"users",user.id), {active:false, replacedBy:uid});
         b.set(F.doc(fs,"logins",user.username), {email:cred.user.email, uid});
-        await b.commit();
+        await b.commit(); return uid;
       } catch(e){ throw friendly(e); }
     },
     async deleteUser(user){
@@ -587,10 +587,10 @@ async function sendAlert(r, test=false){
    UI
    ===================================================================== */
 const NAV = {
-  admin: [["dashboard","Scorecards"],["reports","Reports"],["observers","Observers"],["stores","Stores & assignment"],["clients","Clients"],["clientTypes","Client types"],["locations","Locations"],["modules","Modules"],["questions","Questions"],["questionnaires","Questionnaires"],["settings","Settings"]],
+  admin: [["dashboard","Scorecards"],["reports","Reports"],["observers","Observers"],["share","Share access"],["stores","Stores & assignment"],["clients","Clients"],["clientTypes","Client types"],["locations","Locations"],["modules","Modules"],["questions","Questions"],["questionnaires","Questionnaires"],["settings","Settings"]],
   observer: [["observe","My stores"],["myreports","My reports"],["dashboard","Scorecards"]]
 };
-function go(v, extra={}){ Object.assign(S, extra); S.view = v; S.formReady = false; render(); window.scrollTo(0,0); }
+function go(v, extra={}){ Object.assign(S, extra); S.view = v; S.formReady = false; S.shareReady = false; render(); window.scrollTo(0,0); }
 
 function renderChrome(){
   const tabs = $("#tabs"), chip = $("#userchip");
@@ -610,12 +610,14 @@ function render(){
   const v = $("#view");
   if (!S.me) return renderLogin(v);
   if (S.view === "form") { if (!S.formReady) renderForm(v); return; }
+  if (S.view === "share" && S.shareReady && $("#shMsg")) return; // keep the message being written
   document.body.querySelector(".sticky")?.remove();
   const demo = B.mode === "demo" ? `<div class="banner"><b>Demo mode</b> — data is kept only in this browser. Follow the setup guide to put the app online so every observer, on any device, shares one live database.</div>` : "";
   const fn = { dashboard:renderDashboard, reports:renderReports, myreports:renderReports, observers:renderObservers, stores:()=>renderEntity("stores"),
     clients:()=>renderEntity("clients"), clientTypes:()=>renderEntity("clientTypes"), locations:()=>renderEntity("locations"), modules:()=>renderEntity("modules"),
-    questions:renderQuestions, questionnaires:()=>renderEntity("questionnaires"), settings:renderSettings, observe:renderObserve, report:renderReport }[S.view];
+    questions:renderQuestions, questionnaires:()=>renderEntity("questionnaires"), settings:renderSettings, share:renderShare, observe:renderObserve, report:renderReport }[S.view];
   v.innerHTML = demo + (fn ? fn() : "");
+  if (S.view === "share") S.shareReady = !!$("#shMsg");
   const after = AFTER[S.view] || AFTER[ENT[S.view] ? "entity" : ""]; after && after();
 }
 const AFTER = {};
@@ -640,6 +642,7 @@ async function renderLogin(v){
     <div class="err" id="le">${esc(S.loginMsg||"")}</div><button class="btn" style="width:100%;margin-top:6px">Sign in</button>
     ${B.mode==="demo" ? `<p class="hint" style="margin-top:14px">Demo logins — Admin: <b>admin</b> / <b>admin123</b> · Observer: <b>priya</b> / <b>observer123</b></p>` : ""}
     <p class="hint" style="margin-top:10px">Forgot your password? Ask your admin to reset it.</p></form></div>`;
+  try { const pu = new URLSearchParams(location.search).get("u"); if (pu && $("#u")) { $("#u").value = pu; $("#p").focus(); } } catch(e){}
   $("#lf").onsubmit = async e => { e.preventDefault(); $("#le").textContent = "Signing in…";
     try { await B.login($("#u").value, $("#p").value); } catch(x){ $("#le").textContent = x.message; } };
 }
@@ -938,6 +941,99 @@ function reviewUpload(items){
     } catch(e){ er.textContent = e.message; btn.disabled = false; btn.textContent = "Add questions"; }
   };
 }
+
+/* ---------- share access with an observer ---------- */
+const appLink = () => location.origin + location.pathname;
+function shareMessage(u, pwMode, pw){
+  const stores = DB.stores.filter(s => (s.observerIds||[]).includes(u.obsId)).sort(sortName);
+  const link = appLink() + "?u=" + encodeURIComponent(u.username);
+  const pwLine = pwMode === "none" ? "Password: the one I shared with you separately" : `Password: ${pw}`;
+  const storeLines = stores.length ? stores.map(st => {
+    const client = byId("clients", st.clientId), loc = nameOf("locations", st.locationId || client?.locationId);
+    const qns = DB.questionnaires.filter(q => (q.questionIds||[]).length && qnForClient(q, st.clientId)).sort(sortName).map(q => "   – " + q.name);
+    return `• ${st.name} — ${client?.name || ""}${loc && loc !== "—" ? " (" + loc + ")" : ""}\n${qns.length ? "   Forms to use:\n" + qns.join("\n") : "   Forms to use: none assigned yet"}`;
+  }).join("\n") : "• No stores assigned yet — I’ll confirm them shortly.";
+  return `Hello ${u.name},
+
+You’ve been set up as an observer on the ElearnersForum Store Observation Tracker.
+
+Open this link on your phone, tablet or laptop:
+${link}
+
+Username: ${u.username}
+${pwLine}
+
+Your stores:
+${storeLines}
+
+How to complete an observation:
+1. Open the link and sign in. Tip: on your phone, use “Add to Home Screen” so it opens like an app.
+2. Go to My stores and tap Start observation on the store you are visiting.
+3. Choose the form. If the form is about a person (e.g. customer journey, role conversation), type the team member’s name and role. Tap Begin.
+4. Answer each question as you observe; it saves automatically. Use N/A only where a question does not apply.
+5. When finished, tap Submit report. The report is then locked and sent to me.
+
+If you forget your password, message me and I’ll reset it.
+
+Regards,
+${S.me.name}
+ElearnersForum · www.elearnersforum.com`;
+}
+function renderShare(){
+  const us = activeUsers().filter(u => u.id !== S.me.id);
+  if (!S.shareUser || !us.some(u => u.id === S.shareUser)) S.shareUser = us[0]?.id || "";
+  const u = byId("users", S.shareUser);
+  return `<div class="pagehead"><div><h1>Share access</h1><p>Send an observer their link, username, stores and forms, with simple steps to complete an observation.</p></div></div>
+  ${!us.length ? `<div class="card empty">No observers yet. Create one under Observers first.</div>` : `
+  <div class="grid g2" style="align-items:start">
+    <div class="card">
+      <label class="f" for="shU" style="margin-top:0">Observer</label><select id="shU">${us.map(x=>`<option value="${esc(x.id)}" ${x.id===S.shareUser?"selected":""}>${esc(x.name)} (${esc(x.username)})</option>`).join("")}</select>
+      <label class="f">Password in the message</label>
+      <div class="checks" style="max-height:none">
+        <label><input type="radio" name="shPw" value="none" ${S.sharePw!=="type"&&S.sharePw!=="new"?"checked":""}> Don’t include it (I’ll share it separately)</label>
+        <label><input type="radio" name="shPw" value="type" ${S.sharePw==="type"?"checked":""}> Include the password I type</label>
+        <label><input type="radio" name="shPw" value="new" ${S.sharePw==="new"?"checked":""}> Set a new password now and include it</label>
+      </div>
+      <input type="text" id="shPwTxt" placeholder="Password" autocomplete="off" style="margin-top:8px" ${S.sharePw==="type"?"":"hidden"}>
+      <button class="btn ghost sm" id="shNew" style="margin-top:8px" ${S.sharePw==="new"?"":"hidden"}>Generate & set new password</button>
+      <div class="hint" id="shPwHint">${S.sharePw==="new"?"This replaces their current password straight away.":""}</div>
+      <label class="f" for="shPh">Observer’s WhatsApp number (with country code)</label><input type="text" id="shPh" inputmode="tel" placeholder="+91 98xxxxxxx" value="${esc(u?.phone||"")}">
+      <label class="f" for="shEm">Observer’s email</label><input type="email" id="shEm" value="${esc(u?.email||"")}">
+      <div class="hint">Number and email are saved on the observer for next time.</div>
+    </div>
+    <div class="card">
+      <label class="f" for="shMsg" style="margin-top:0">Message (you can edit it before sending)</label>
+      <textarea id="shMsg" style="min-height:420px;font-size:14px;line-height:1.45"></textarea>
+      <div class="btnrow" style="margin-top:10px"><button class="btn" id="shCopy">Copy message</button><button class="btn ghost" id="shWa">Open in WhatsApp</button><button class="btn ghost" id="shMail">Open in email</button></div>
+      <div class="hint" style="margin-top:8px">Direct link (opens with the username filled in): <b>${esc(appLink())}?u=${esc(u?.username||"")}</b></div>
+    </div>
+  </div>`}`;
+}
+AFTER.share = () => {
+  if (!$("#shU")) return;
+  const u = () => byId("users", S.shareUser);
+  const mode = () => document.querySelector('input[name="shPw"]:checked').value;
+  let newPw = "";
+  const refresh = () => { const m = mode(); $("#shMsg").value = shareMessage(u(), m === "new" && !newPw ? "none" : m, m === "type" ? ($("#shPwTxt").value || "________") : newPw); };
+  $("#shU").onchange = e => { S.shareUser = e.target.value; S.shareReady = false; render(); };
+  document.querySelectorAll('input[name="shPw"]').forEach(r => r.onchange = () => { S.sharePw = mode(); $("#shPwTxt").hidden = S.sharePw !== "type"; $("#shNew").hidden = S.sharePw !== "new";
+    $("#shPwHint").textContent = S.sharePw === "new" ? "This replaces their current password straight away." : ""; refresh(); });
+  $("#shPwTxt").oninput = refresh;
+  $("#shNew").onclick = async e => { const x = u();
+    if (!await confirmBox("Set a new password", `Give <b>${esc(x.name)}</b> a new password now? Their old password stops working.`, "Set new password", "")) return;
+    const pw = Array.from(crypto.getRandomValues(new Uint32Array(8)), n => "abcdefghjkmnpqrstuvwxyz23456789"[n % 31]).join("");
+    try { const nid = await B.resetPassword(x, pw); if (nid) S.shareUser = nid; newPw = pw; $("#shPwHint").textContent = "New password set and added to the message."; refresh(); toast("New password set"); }
+    catch(err){ toast("Couldn’t set the password: " + err.message, 5000); } };
+  const saveContact = async () => { const x = u(), ph = $("#shPh").value.trim(), em = $("#shEm").value.trim(); const patch = {};
+    if (ph !== (x.phone||"")) patch.phone = ph; if (em !== (x.email||"")) patch.email = em;
+    if (Object.keys(patch).length) await B.update("users", x.id, patch).catch(()=>{}); };
+  $("#shCopy").onclick = async () => { try { await navigator.clipboard.writeText($("#shMsg").value); toast("Message copied — paste it into WhatsApp, SMS or email"); } catch(e){ $("#shMsg").select(); toast("Press Ctrl+C / Cmd+C to copy"); } };
+  $("#shWa").onclick = async () => { const ph = $("#shPh").value.replace(/[^\d]/g, ""); await saveContact();
+    window.open("https://wa.me/" + ph + "?text=" + encodeURIComponent($("#shMsg").value), "_blank", "noopener"); };
+  $("#shMail").onclick = async () => { await saveContact();
+    location.href = "mailto:" + encodeURIComponent($("#shEm").value.trim()) + "?subject=" + encodeURIComponent("Your access to the ElearnersForum Store Observation Tracker") + "&body=" + encodeURIComponent($("#shMsg").value); };
+  refresh();
+};
 
 /* ---------- observers (users) ---------- */
 function renderObservers(){
