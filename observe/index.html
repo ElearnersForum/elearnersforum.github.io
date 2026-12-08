@@ -727,9 +727,10 @@ const ENT = {
     afterSave: async (id, v, isNew) => { const q = isNew && S.view==="questions" && S.qQn && byId("questionnaires", S.qQn); if (q) await B.update("questionnaires", q.id, {questionIds:[...(q.questionIds||[]), id]}); },
     cols:[["Question",r=>esc(r.text)],["Module",r=>esc(nameOf("modules",r.moduleId))],["Type",r=>esc(QLABEL[r.qtype||"rating"]||r.qtype)]],
     sort:()=>{ const order = modulesSorted().map(m=>m.id); return [...DB.questions].sort((a,b)=>(order.indexOf(a.moduleId)-order.indexOf(b.moduleId))||String(a.text).localeCompare(b.text)); }},
-  questionnaires:{title:"Questionnaires", one:"questionnaire", sub:"Pick the questions that make up each observation checklist.",
+  questionnaires:{load: q => ({...q, forRoles: qRoles(q)}), afterSave: async (id) => { await B.update("questionnaires", id, {rolesSet:true}).catch(()=>{}); },
+    title:"Questionnaires", one:"questionnaire", sub:"Pick the questions that make up each observation checklist.",
     fields:[{k:"name",l:"Questionnaire name",req:1},{k:"description",l:"Description / when to use",t:"textarea"},{k:"instructions",l:"Instructions shown to observers (e.g. ground rules)",t:"textarea"},{k:"clientIds",l:"Assigned clients",t:"clients"},{k:"forRoles",l:"Designations this questionnaire is for",t:"roles"},{k:"questionIds",l:"Questions in this questionnaire",t:"questions"}],
-    cols:[["Questionnaire",r=>esc(r.name)],["Clients",r=>qnClientsTxt(r)],["For",r=>isForEveryone(r)?`<span class="muted small">Everyone / store level</span>`:(r.forRoles||[]).map(esc).join(", ")],["Questions",r=>(r.questionIds||[]).filter(id=>byId("questions",id)).length],["Modules",r=>[...new Set((r.questionIds||[]).map(id=>byId("questions",id)?.moduleId).filter(Boolean))].map(m=>esc(nameOf("modules",m))).join(", ")||"—"]]}
+    cols:[["Questionnaire",r=>esc(r.name)],["Clients",r=>qnClientsTxt(r)],["For",r=>isForEveryone(r)?`<span class="muted small">Everyone / store level</span>`:qRoles(r).map(esc).join(", ")],["Questions",r=>(r.questionIds||[]).filter(id=>byId("questions",id)).length],["Modules",r=>[...new Set((r.questionIds||[]).map(id=>byId("questions",id)?.moduleId).filter(Boolean))].map(m=>esc(nameOf("modules",m))).join(", ")||"—"]]}
 };
 function qnClientsTxt(q){ const n = (q.clientIds||[]).map(id=>byId("clients",id)?.name).filter(Boolean); return n.length ? n.map(esc).join(", ") : `<span class="muted small">All clients</span>`; }
 let rolesTagged = false;
@@ -742,10 +743,13 @@ const DEFAULT_DESIGS = ["Store manager","Optometrist","Dispensing optician","Sal
 const normRole = r => String(r||"").trim().toLowerCase();
 function desigList(){ const l = (byId("settings","designations")?.list || []).filter(Boolean); const base = l.length ? l : DEFAULT_DESIGS;
   const seen = new Set(base.map(normRole)), extra = [];
-  DB.questionnaires.forEach(q => (q.forRoles||[]).forEach(r => { if (!seen.has(normRole(r))) { seen.add(normRole(r)); extra.push(r); } }));
+  DB.questionnaires.forEach(q => qRoles(q).forEach(r => { if (!seen.has(normRole(r))) { seen.add(normRole(r)); extra.push(r); } }));
   return [...base, ...extra]; }
-const isForEveryone = q => !(q.forRoles||[]).length;
-const qnFitsRole = (q, role) => isForEveryone(q) || (!!role && (q.forRoles||[]).some(r => normRole(r) === normRole(role)));
+/* A questionnaire's designations: what the admin ticked; for the built-in Prism forms that were loaded before
+   designations existed (or saved without any ticked), the pack's own designation applies until the admin sets one. */
+const qRoles = q => (q.forRoles||[]).length ? q.forRoles : (q.rolesSet ? [] : (LIB_ROLES[q.name] || []));
+const isForEveryone = q => !qRoles(q).length;
+const qnFitsRole = (q, role) => isForEveryone(q) || (!!role && qRoles(q).some(r => normRole(r) === normRole(role)));
 const roleSelect = (id, val, emptyLabel) => { const opts = desigList(); const has = !val || opts.some(o => normRole(o) === normRole(val));
   return `<select id="${id}"><option value="">${esc(emptyLabel)}</option>${opts.map(o=>`<option ${normRole(o)===normRole(val)?"selected":""}>${esc(o)}</option>`).join("")}${has?"":`<option selected>${esc(val)}</option>`}</select>`; };
 /* Questionnaires an observer can use at a store: if the admin ticked questionnaires on the observer, exactly those; otherwise those assigned to the store's client. */
@@ -1302,7 +1306,7 @@ async function openVisitForm(qnId, fresh){
   const now = Date.now(), client = byId("clients", store.clientId) || {};
   const id = await B.add("reports", { visitId:v.id, observerId:S.me.obsId, observerName:S.me.name, storeId:store.id, storeName:store.name, clientId:store.clientId||"", clientName:client.name||"",
     locationName:nameOf("locations", store.locationId||client.locationId), questionnaireId:qn.id, questionnaireName:qn.name, instructions:[qn.description, qn.instructions].filter(Boolean).join("\n\n"),
-    staffName: fresh ? "" : (v.staff||""), staffRole: isForEveryone(qn) ? (fresh ? "" : (v.role||"")) : ((qn.forRoles||[]).find(r => normRole(r)===normRole(v.role)) || qn.forRoles[0]), status:"draft", startedAt:now, updatedAt:now, items:snapshotItems(qn), remarks:"", score:0, max:0, pct:null });
+    staffName: fresh ? "" : (v.staff||""), staffRole: isForEveryone(qn) ? (fresh ? "" : (v.role||"")) : (qRoles(qn).find(r => normRole(r)===normRole(v.role)) || qRoles(qn)[0]), status:"draft", startedAt:now, updatedAt:now, items:snapshotItems(qn), remarks:"", score:0, max:0, pct:null });
   setTimeout(()=>go("form", {reportId:id}), 0);
 }
 function missingItems(items){
