@@ -139,6 +139,8 @@ table.t{width:100%;border-collapse:collapse;background:var(--surface);border:1px
 .vtabs{display:flex;gap:6px;align-items:center;overflow-x:auto;padding:4px 0 12px;margin-bottom:4px;scrollbar-width:thin}
 .vtab{flex:none;border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font-weight:700;font-size:13px;cursor:pointer;color:var(--ink)}
 .vtab.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.frow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}
+.card .frow:first-child{border-top:0}
 .q{padding:14px 18px;border-bottom:1px solid var(--line)}
 .q:last-child{border-bottom:0}
 .q .qt{font-weight:700;margin-bottom:4px}
@@ -1283,7 +1285,8 @@ function renderObserve(){
 }
 AFTER.observe = () => {
   document.querySelectorAll("[data-start]").forEach(b => b.onclick = () => startObs(byId("stores", b.dataset.start)));
-  document.querySelectorAll("[data-visit]").forEach(b => b.onclick = () => go("visit", {visit:{id:b.dataset.visit, storeId:b.dataset.store, startedAt:+b.dataset.started}}));
+  document.querySelectorAll("[data-visit]").forEach(b => b.onclick = () => { const last = myDrafts().filter(r => r.visitId === b.dataset.visit).sort((x,y)=>(y.updatedAt||0)-(x.updatedAt||0))[0];
+    go("visit", {visit:{id:b.dataset.visit, storeId:b.dataset.store, startedAt:+b.dataset.started, staff:last?.staffName||"", role:last?.staffRole||""}}); });
   document.querySelectorAll("[data-vdiscard]").forEach(b => b.onclick = async () => { const rs = myDrafts().filter(r=>r.visitId===b.dataset.vdiscard);
     if (await confirmBox("Discard visit", `Discard the ${rs.length} unfinished form(s) in this visit? Submitted reports are not affected.`, "Discard")) { for (const r of rs) await B.remove("reports", r.id); toast("Visit discarded"); } });
   document.querySelectorAll("[data-cont]").forEach(b => b.onclick = () => go("form", {reportId:b.dataset.cont}));
@@ -1317,57 +1320,108 @@ function missingItems(items){
 const filledItem = it => it.qtype === "tick" ? it.value === true : (it.value !== null && it.value !== undefined && it.value !== "" && !(Array.isArray(it.value) && !it.value.length)) || !!String(it.comment||"").trim();
 function formProgress(r){ const its = (r.items||[]).filter(it => it.qtype !== "tick"); return [its.filter(filledItem).length, its.length]; }
 
-/* ---------- a visit: every assigned questionnaire in one place ---------- */
+/* ---------- a visit: every assigned questionnaire in one place, one submission per person ---------- */
 function visitReports(){ return DB.reports.filter(r => r.visitId === S.visit?.id && r.observerId === S.me.obsId); }
+const pKey = n => normTxt(n);
+const formComplete = r => r.status === "submitted" || (!missingItems(r.items||[]).length && formProgress(r)[0] > 0);
+function personReports(key){ return visitReports().filter(r => pKey(r.staffName) === key); }
+function personRole(key){ const r = personReports(key).find(x => x.staffRole); return r ? r.staffRole : ""; }
+function personForms(key, role){ // applicable questionnaires for this person (plus any already started for them)
+  const store = byId("stores", S.visit.storeId); if (!store) return [];
+  const all = qnsForObserver(byId("users", S.me.id) || S.me, store.clientId);
+  const rs = personReports(key);
+  const fit = all.filter(q => key ? qnFitsRole(q, role) : isForEveryone(q));
+  const started = [...new Set(rs.map(r=>r.questionnaireId))].map(id=>byId("questionnaires",id)).filter(q => q && !fit.includes(q));
+  return [...fit, ...started];
+}
+function latestFor(key, qnId){ return personReports(key).filter(r => r.questionnaireId === qnId).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))[0]; }
+function personStatus(key, role){
+  const forms = personForms(key, role), rows = forms.map(q => ({q, r: latestFor(key, q.id)}));
+  const drafts = rows.filter(x => x.r && x.r.status === "draft"), started = rows.filter(x => x.r);
+  return {forms, rows, drafts, started, complete: started.filter(x => formComplete(x.r)).length,
+    canSubmit: drafts.length > 0 && drafts.every(x => formComplete(x.r)), allSubmitted: started.length > 0 && started.every(x => x.r.status === "submitted")};
+}
+const personLabel = key => key ? (personReports(key)[0]?.staffName || S.visit.staff || key) : "Store level";
 function renderVisit(){
   const v = S.visit, store = v && byId("stores", v.storeId);
   if (!store) return `<div class="empty">This visit can’t be found. <a href="#" id="vHome">Back to My stores</a></div>`;
-  const all = qnsForObserver(byId("users", S.me.id) || S.me, store.clientId), rs = visitReports();
-  const drafts = rs.filter(r=>r.status==="draft"), ready = drafts.filter(r => !missingItems(r.items||[]).length && formProgress(r)[0] > 0);
-  const used = new Set(rs.map(r=>r.questionnaireId));
-  const general = all.filter(isForEveryone), forRole = all.filter(q => !isForEveryone(q) && qnFitsRole(q, v.role));
-  const started = [...new Set(rs.map(r=>r.questionnaireId))].map(id=>byId("questionnaires",id)).filter(q => q && !general.includes(q) && !forRole.includes(q));
-  const hiddenRoleForms = all.filter(q => !isForEveryone(q) && !qnFitsRole(q, v.role) && !used.has(q.id)).length;
-  const qns = all;
-  const card = q => { const mine = rs.filter(r=>r.questionnaireId===q.id).sort((a,b)=>a.startedAt-b.startedAt);
-    return `<div class="card store"><h3>${esc(q.name)}</h3>${q.description?`<div class="meta" style="margin-bottom:8px">${esc(q.description.length>140?q.description.slice(0,139)+"…":q.description)}</div>`:""}
-      ${mine.map(r=>{ const [d,t] = formProgress(r), miss = r.status==="draft" ? missingItems(r.items||[]).length : 0;
-        return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)">
-          <span style="flex:1;min-width:140px">${r.staffName?`<b>${esc(r.staffName)}</b>`:`<span class="muted">Store level</span>`}<br><span class="small muted">${d}/${t} answered${r.status==="submitted"?` · ${pctTxt(r.pct)}`:""}</span></span>
-          ${r.status==="submitted"?`<span class="pill good">Submitted</span><button class="btn ghost sm" data-vview="${esc(r.id)}">View</button>`:`<span class="pill ${miss||!d?"draft":"ok"}">${!d?"Not started":miss?"In progress":"Ready to submit"}</span><button class="btn sm" data-vopen="${esc(r.id)}">Continue</button>`}</div>`; }).join("")}
-      <div class="btnrow" style="margin-top:10px">${mine.length ? `<button class="btn ghost sm" data-vnew="${esc(q.id)}">+ Another (different team member)</button>` : `<button class="btn sm" data-vstart="${esc(q.id)}">Start</button>`}</div></div>`; };
+  const key = pKey(v.staff), role = key ? (v.role || personRole(key)) : "";
+  if (key && !v.role && role) v.role = role;
+  const st = personStatus(key, role), name = key ? (v.staff || personLabel(key)) : "Store level";
+  const notStarted = st.rows.filter(x => !x.r).length, incomplete = st.drafts.filter(x => !formComplete(x.r));
+  const row = ({q, r}) => { const [d,t] = r ? formProgress(r) : [0,0]; const miss = r && r.status==="draft" ? missingItems(r.items||[]).length : 0; const sc = r ? scoreItems(r.items) : null;
+    const state = !r ? `<span class="pill draft">Not started</span><button class="btn sm" data-vstart="${esc(q.id)}">Start</button>`
+      : r.status === "submitted" ? `<span class="pill good">Submitted</span><button class="btn ghost sm" data-vview="${esc(r.id)}">View</button>`
+      : formComplete(r) ? `<span class="pill good">Complete</span><button class="btn ghost sm" data-vopen="${esc(r.id)}">Open</button>`
+      : `<span class="pill draft">In progress</span><button class="btn sm" data-vopen="${esc(r.id)}">Continue</button>`;
+    return `<div class="frow"><span style="flex:1;min-width:200px"><b>${esc(q.name)}</b><br><span class="small muted">${r ? `${d}/${t} answered${sc && sc.max ? ` · score ${pctTxt(sc.pct)}` : ""}${miss ? ` · ${miss} still needed` : ""}` : esc((q.description||"").slice(0,90))}</span></span>${state}</div>`; };
+  // everyone seen in this visit
+  const keys = [...new Set(visitReports().map(r => pKey(r.staffName)))];
+  if (!keys.includes(key)) keys.push(key);
+  if (!keys.includes("")) keys.unshift("");
+  const people = keys.map(k => { const rl = k === key ? role : personRole(k), ps = personStatus(k, rl), rs = personReports(k);
+    const lastSub = rs.filter(r=>r.status==="submitted").map(r=>r.submittedAt||0).sort((a,b)=>b-a)[0];
+    const badge = k === key ? `<span class="pill ok">Observing now</span>` : ps.allSubmitted ? `<span class="pill good">Submitted ${lastSub?new Date(lastSub).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):""}</span>`
+      : ps.started.length ? `<span class="pill draft">${ps.complete} of ${ps.started.length} complete</span>` : `<span class="pill draft">Not started</span>`;
+    return `<div class="frow"><span style="flex:1;min-width:200px"><b>${esc(k ? personLabel(k) : "Store level")}</b>${rl?` · ${esc(rl)}`:""}<br><span class="small muted">${ps.started.length ? ps.started.map(x=>esc(x.q.name.split(" · ")[0])).join(", ") : k ? "No forms yet" : "Forms not about a named person"}</span></span>${badge}${k !== key ? `<button class="btn ghost sm" data-person="${esc(k ? personLabel(k) : "")}" data-prole="${esc(rl||"")}">Switch to</button>` : ""}</div>`; }).join("");
+  const why = st.canSubmit ? (notStarted ? `${notStarted} form(s) not started will not be included.` : `All ${st.drafts.length} form(s) are complete.`)
+    : st.drafts.length ? `Finish all of ${esc(name)}’s forms, then submit them together. ${incomplete.map(x => `${esc(x.q.name.split(" · ")[0])}: ${missingItems(x.r.items||[]).length || "no"} answer(s) still needed`).join(" · ")}`
+    : st.allSubmitted ? `Everything for ${esc(name)} has been submitted.` : `Start a form to begin observing ${esc(name)}.`;
   return `<div class="pagehead"><div><h1>${esc(store.name)}</h1><p>Visit started ${fmtDT(v.startedAt)} · ${esc(nameOf("clients",store.clientId))}</p></div>
     <button class="btn ghost" id="vHome">← My stores</button></div>
   <div class="card" style="margin-bottom:14px"><div class="grid g2" style="gap:10px"><div><label class="f" for="vStaff" style="margin-top:0">Team member being observed</label><input type="text" id="vStaff" value="${esc(v.staff||"")}" placeholder="Name — leave blank for store-level forms"></div>
-    <div><label class="f" for="vRole" style="margin-top:0">Their designation</label>${roleSelect("vRole", v.role, "— Choose designation —")}</div></div>
-    <div class="hint">The designation decides which individual questionnaires appear below. Forms for everyone and store-level forms are always shown.</div></div>
-  ${general.length?`<h3 style="margin:6px 0 10px">For everyone / store level</h3><div class="grid g2" style="margin-bottom:16px">${general.map(card).join("")}</div>`:""}
-  <h3 style="margin:6px 0 10px">${v.role ? `For ${esc(v.role)}` : "Individual questionnaires"}</h3>
-  ${forRole.length ? `<div class="grid g2" style="margin-bottom:16px">${forRole.map(card).join("")}</div>` : `<div class="card empty" style="margin-bottom:16px">${v.role ? `No individual questionnaires are set up for ${esc(v.role)}.` : hiddenRoleForms ? `Choose the team member’s designation above to see the questionnaires for their role.` : `No individual questionnaires are assigned.`}</div>`}
-  ${started.length?`<h3 style="margin:6px 0 10px">Other team members’ forms in this visit</h3><div class="card" style="padding:6px 18px">${rs.filter(r => started.includes(byId("questionnaires", r.questionnaireId))).sort((a,b)=>a.startedAt-b.startedAt).map(r => { const [d,t] = formProgress(r);
-      return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)"><span style="flex:1;min-width:180px"><b>${esc(r.staffName||"—")}</b>${r.staffRole?` · ${esc(r.staffRole)}`:""}<br><span class="small muted">${esc(r.questionnaireName)} · ${d}/${t} answered</span></span>
-        ${r.status==="submitted"?`<span class="pill good">Submitted</span><button class="btn ghost sm" data-vview="${esc(r.id)}">View</button>`:`<button class="btn ghost sm" data-vopen="${esc(r.id)}">Continue</button>`}</div>`; }).join("")}</div>`:""}
-  <div class="card" style="margin-top:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>${rs.filter(r=>r.status==="submitted").length}</b> submitted · <b>${drafts.length}</b> in progress · <b>${ready.length}</b> ready to submit</div>
-    <button class="btn" id="vSubmitAll" ${ready.length?"":"disabled"}>Submit all ready forms</button></div>`;
+    <div><label class="f" for="vRole" style="margin-top:0">Their designation</label>${roleSelect("vRole", key ? v.role : "", "— Choose designation —")}</div></div>
+    <div class="hint">Switch the name to observe the next person. Each person’s forms are kept separately and submitted together.</div></div>
+  <div class="card person" style="margin-bottom:16px;border:2px solid var(--accent)">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start"><div><div class="small" style="font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)">Now observing</div>
+      <h2 style="margin-top:2px">${esc(name)}${key && role ? ` · ${esc(role)}` : ""}</h2><p class="muted small" style="margin-top:4px">${st.forms.length} form(s)${key && !role ? " for everyone — choose a designation to add their role forms" : ""} · one final submission for all of them</p></div>
+      ${st.started.length ? `<span class="pill ${st.canSubmit||st.allSubmitted?"good":"ok"}">${st.complete} of ${st.started.length} complete</span>` : ""}</div>
+    <div style="margin-top:6px">${st.rows.length ? st.rows.map(row).join("") : `<p class="muted" style="padding:12px 0">${key && !role ? "Choose the team member’s designation above to see the questionnaires for their role." : "No questionnaires are assigned for this."}</p>`}</div>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px;padding-top:14px;border-top:1px solid var(--line)"><span class="small muted" style="flex:1;min-width:220px">${why}</span>
+      <button class="btn" id="vSubmitPerson" ${st.canSubmit?"":"disabled"}>Submit all for ${esc(name)}</button></div></div>
+  <h3 style="margin:6px 0 10px">Team members in this visit</h3><div class="card" style="padding:6px 18px">${people}</div>`;
 }
 AFTER.visit = () => {
   $("#vHome") && ($("#vHome").onclick = e => { e.preventDefault(); go("observe"); });
   if (!$("#vStaff")) return;
-  $("#vStaff").oninput = e => { S.visit.staff = e.target.value; }; $("#vRole").onchange = e => { S.visit.role = e.target.value; S.forceRender = true; try { render(); } finally { S.forceRender = false; } };
+  $("#vStaff").oninput = e => { S.visit.staff = e.target.value; };
+  $("#vStaff").onchange = () => { const k = pKey(S.visit.staff); const r = personRole(k); if (r) S.visit.role = r; S.forceRender = true; try { render(); } finally { S.forceRender = false; } };
+  $("#vRole").onchange = e => { S.visit.role = e.target.value; S.forceRender = true; try { render(); } finally { S.forceRender = false; } };
   document.querySelectorAll("[data-vstart]").forEach(b => b.onclick = () => { b.disabled = true; openVisitForm(b.dataset.vstart, false); });
-  document.querySelectorAll("[data-vnew]").forEach(b => b.onclick = () => { b.disabled = true; openVisitForm(b.dataset.vnew, true); });
   document.querySelectorAll("[data-vopen]").forEach(b => b.onclick = () => go("form", {reportId:b.dataset.vopen}));
   document.querySelectorAll("[data-vview]").forEach(b => b.onclick = () => go("report", {reportId:b.dataset.vview, backTo:"visit"}));
-  $("#vSubmitAll").onclick = async e => {
-    const ready = visitReports().filter(r => r.status==="draft" && !missingItems(r.items||[]).length && formProgress(r)[0] > 0);
-    if (!await confirmBox("Submit ready forms", `Submit these ${ready.length} form(s)?<ul>${ready.map(r=>`<li>${esc(r.questionnaireName)}${r.staffName?" — "+esc(r.staffName):""}${scoreItems(r.items).max?` (${pctTxt(scoreItems(r.items).pct)})`:""}</li>`).join("")}</ul>Submitted reports are locked and the admin is notified.`, "Submit all", "")) return;
-    e.target.disabled = true; let n = 0;
-    for (const r of ready) { const sc = scoreItems(r.items), now = Date.now();
-      await B.update("reports", r.id, {score:sc.score, max:sc.max, pct:sc.pct, updatedAt:now, submittedAt:now, status:"submitted"}); n++;
-      sendAlert({...r, submittedAt:now}).then(() => B.update("reports", r.id, {emailStatus:"sent"}).catch(()=>{})).catch(() => B.update("reports", r.id, {emailStatus:"failed"}).catch(()=>{})); }
-    toast(`${n} form(s) submitted`, 3500);
-  };
+  document.querySelectorAll("[data-person]").forEach(b => b.onclick = () => { S.visit.staff = b.dataset.person; S.visit.role = b.dataset.prole || personRole(pKey(b.dataset.person)); render(); window.scrollTo(0,0); });
+  $("#vSubmitPerson").onclick = e => submitPerson(pKey(S.visit.staff));
 };
+async function submitPerson(key){
+  const role = key ? (S.visit.role || personRole(key)) : "", st = personStatus(key, role), name = key ? (S.visit.staff || personLabel(key)) : "Store level";
+  const bad = st.drafts.filter(x => !formComplete(x.r));
+  if (!st.drafts.length) return toast(`Nothing to submit for ${name} yet.`);
+  if (bad.length) { openModal(`Finish ${name}’s forms first`, `<p>These forms still need answers before ${esc(name)}’s observation can be submitted:</p><ul>${bad.map(x=>`<li><b>${esc(x.q.name)}</b> — ${missingItems(x.r.items||[]).length || "no"} answer(s) still needed</li>`).join("")}</ul>`,
+      [{label:"Close",cls:"ghost"},{label:"Open " + bad[0].q.name.split(" · ")[0], fn:()=>{ setTimeout(()=>go("form",{reportId:bad[0].r.id}),0); }}]); return; }
+  const notStarted = st.rows.filter(x => !x.r);
+  const list = st.drafts.map(x => { const sc = scoreItems(x.r.items); return `<li>${esc(x.q.name)}${sc.max?` — ${pctTxt(sc.pct)}`:""}</li>`; }).join("");
+  if (!await confirmBox(`Submit all for ${name}`, `Submit ${st.drafts.length} form(s) for <b>${esc(name)}</b>${role?` (${esc(role)})`:""} as one observation?<ul>${list}</ul>${notStarted.length?`<p class="small muted">Not started, so not included: ${notStarted.map(x=>esc(x.q.name.split(" · ")[0])).join(", ")}</p>`:""}Once submitted the forms are locked and the admin is notified.`, "Submit all", "")) return;
+  const now = Date.now(), sid = rid(), done = [];
+  for (const x of st.drafts) { const sc = scoreItems(x.r.items);
+    await B.update("reports", x.r.id, {score:sc.score, max:sc.max, pct:sc.pct, updatedAt:now, submittedAt:now, status:"submitted", submissionId:sid}); done.push({...x.r, score:sc.score, max:sc.max, pct:sc.pct, submittedAt:now}); }
+  if (S.view === "form") { document.body.querySelector(".sticky")?.remove(); draft = null; dirty = false; go("visit", {visit:S.visit}); }
+  toast(`${name}: ${done.length} form(s) submitted. Sending alert email…`, 3000);
+  try { await sendPersonAlert(done, name, role); for (const r of done) B.update("reports", r.id, {emailStatus:"sent"}).catch(()=>{}); toast(`${name}’s observation submitted and admin notified ✓`); }
+  catch(err){ for (const r of done) B.update("reports", r.id, {emailStatus:"failed"}).catch(()=>{}); toast("Submitted. The alert email could not be sent: " + err.message, 5000); }
+}
+async function sendPersonAlert(reports, name, role){
+  const key = alertCfg().web3formsKey; if (!key) throw new Error("Email alerts aren’t switched on yet. Ask the admin to add the access key in Settings.");
+  const r0 = reports[0], body = { access_key:key, from_name:"Store Observation Tracker",
+    subject:`Observation submitted – ${name}${role?` (${role})`:""} · ${r0.storeName}`,
+    "Observer": r0.observerName, "Client": r0.clientName, "Store": r0.storeName, "Location": r0.locationName || "",
+    "Team member observed": name + (role ? ` (${role})` : ""), "Forms submitted": String(reports.length), "Submitted at": fmtDT(reports[0].submittedAt) };
+  reports.forEach((r, i) => { const sc = scoreItems(r.items); body[`Form ${i+1}`] = `${r.questionnaireName} — ${sc.max ? `${pctTxt(sc.pct)} (${sc.score}/${sc.max})` : "notes, not scored"}${r.remarks ? ` · Remarks: ${r.remarks}` : ""}`; });
+  body["Open the app"] = location.origin + location.pathname;
+  let res; try { res = await fetch("https://api.web3forms.com/submit", {method:"POST", headers:{"Content-Type":"application/json","Accept":"application/json"}, body:JSON.stringify(body)}); }
+  catch(e){ throw new Error("Couldn’t reach the email service (check the internet connection)."); }
+  const j = await res.json().catch(()=>({})); if (!res.ok || j.success === false) throw new Error(j.message || ("Email service returned " + res.status));
+}
 
 /* ---------- live observation form ---------- */
 let draft = null, saveTimer = null, dirty = false;
@@ -1380,7 +1434,7 @@ function renderForm(v){
   const groups = []; draft.items.forEach((it,i) => { let g = groups.find(x=>x.name===it.moduleName); if (!g) groups.push(g={name:it.moduleName, idx:[]}); g.idx.push(i); });
   v.innerHTML = (B.mode==="demo"?`<div class="banner"><b>Demo mode</b> — data is kept only in this browser.</div>`:"") + `
   ${visitTabs()}
-  <div class="pagehead"><div><h1>${esc(draft.storeName)}</h1><p>${esc(draft.questionnaireName)} · started ${fmtDT(draft.startedAt)}</p></div><button class="btn ghost" id="back">${draft.visitId ? "← All forms in this visit" : "← Save & exit"}</button></div>
+  <div class="pagehead"><div><h1>${esc(draft.storeName)}</h1><p>${esc(draft.questionnaireName)} · started ${fmtDT(draft.startedAt)}</p></div><button class="btn ghost" id="back">${draft.visitId ? (draft.staffName ? `← All of ${esc(draft.staffName)}’s forms` : "← All store-level forms") : "← Save & exit"}</button></div>
   <div class="obs-head"><div><span>Client</span>${esc(draft.clientName)}</div><div><span>Date</span>${fmtDate(draft.startedAt)}</div><div><span>Observer</span>${esc(draft.observerName)}</div></div>
   <div class="card" style="margin-bottom:14px;padding:12px 16px"><div class="grid g2" style="gap:10px"><div><label class="f" for="fStaff" style="margin-top:0">Team member(s) observed</label><input type="text" id="fStaff" value="${esc(draft.staffName||"")}" placeholder="Leave blank for store-level forms"></div><div><label class="f" for="fRole" style="margin-top:0">Designation</label>${roleSelect("fRole", draft.staffRole, "— Not set —")}</div></div></div>
   ${draft.instructions?`<details class="card" style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:700">Instructions & ground rules</summary><p class="small" style="white-space:pre-wrap;margin-top:8px">${esc(draft.instructions)}</p></details>`:""}
@@ -1391,8 +1445,8 @@ function renderForm(v){
   <section class="card"><label class="f" for="rem" style="margin-top:0">Overall remarks</label><textarea id="rem" placeholder="Key strengths, development areas, actions agreed">${esc(draft.remarks||"")}</textarea></section>`;
   let st = document.body.querySelector(".sticky"); if (!st) { st = document.createElement("div"); st.className = "sticky"; document.body.appendChild(st); }
   st.innerHTML = `<div class="in"><div><div class="small" style="color:var(--night-muted)">Live score</div><div class="score" id="lsc">—</div></div>
-    <div class="prog"><div class="small"><span id="lans">0/0 answered</span> · <span class="saved" id="lsv">Saved</span></div><div class="track"><div class="fill" id="lpb" style="width:0"></div></div></div>
-    <button class="btn" id="submitR">Submit report</button></div>`;
+    <div class="prog"><div class="small">${draft.visitId ? `<span id="lperson"></span> · ` : ""}<span id="lans">0/0 answered</span> · <span class="saved" id="lsv">Saved</span></div><div class="track"><div class="fill" id="lpb" style="width:0"></div></div></div>
+    <button class="btn" id="submitR">${draft.visitId ? `Submit all for ${esc(draft.staffName || "store level")}` : "Submit report"}</button></div>`;
   v.querySelectorAll(".rate button").forEach(b => b.onclick = () => { const i=+b.dataset.i; const it=draft.items[i]; const val = b.dataset.v;
     if (it.qtype === "multi") { const a = Array.isArray(it.value) ? [...it.value] : []; const k = a.indexOf(val); k>=0 ? a.splice(k,1) : a.push(val); it.value = a.length ? a : null;
       b.classList.toggle("on", a.includes(val)); }
@@ -1419,8 +1473,15 @@ function renderForm(v){
   $("#expandAll") && ($("#expandAll").onclick = () => groups.forEach((g,gi) => setOpen(gi, true)));
   S.openSection = setOpen;
   $("#back").onclick = async () => { await flushDraft(); const vid = draft?.visitId; document.body.querySelector(".sticky")?.remove(); draft = null;
-    if (vid) { const r = byId("reports", S.reportId); go("visit", {visit: S.visit?.id === vid ? S.visit : {id:vid, storeId:r?.storeId, startedAt:r?.startedAt||Date.now(), staff:"", role:""}}); } else go("observe"); };
-  $("#submitR").onclick = () => submitReport(groups);
+    if (vid) { const r = byId("reports", S.reportId); const vis = S.visit?.id === vid ? S.visit : {id:vid, storeId:r?.storeId, startedAt:r?.startedAt||Date.now(), staff:"", role:""};
+      if (r) { vis.staff = r.staffName || ""; vis.role = r.staffRole || vis.role; } go("visit", {visit: vis}); } else go("observe"); };
+  $("#submitR").onclick = async () => {
+    if (!draft.visitId) return submitReport(groups);
+    const miss = missingItems(draft.items);
+    document.querySelectorAll(".q.missing").forEach(e=>e.classList.remove("missing"));
+    if (miss.length) { miss.forEach(x=>{ const q=$("#q"+x.i); q?.classList.add("missing"); const sec=q?.closest(".module"); if (sec && S.openSection) S.openSection(+sec.id.slice(3), true); }); $("#q"+miss[0].i)?.scrollIntoView({behavior:"smooth",block:"center"});
+      return toast(`${miss.length} question(s) in this form still need an answer before ${draft.staffName || "the store-level forms"} can be submitted.`, 5000); }
+    await flushDraft(); S.visit.staff = draft.staffName || ""; S.visit.role = draft.staffRole || S.visit.role; await submitPerson(pKey(draft.staffName)); };
   updateLive(groups);
 }
 const S03_TIPS = {0:"Not done",1:"Attempted, with clear gaps",2:"Done, with small gaps",3:"Done well and consistently; a model for others",na:"Did not apply in this interaction"};
@@ -1486,6 +1547,8 @@ function qHTML(it, i){
 function changed(groups){ dirty = true; $("#lsv").textContent = "Saving…"; updateLive(groups); clearTimeout(saveTimer); saveTimer = setTimeout(flushDraft, 1200); }
 function updateLive(groups){
   const sc = scoreItems(draft.items);
+  if (draft.visitId && S.visit) { const k = pKey(draft.staffName), ps = personStatus(k, draft.staffRole || S.visit.role); const el = $("#lperson");
+    if (el) el.textContent = `${draft.staffName || "Store level"}: ${ps.complete} of ${Math.max(ps.started.length,1)} form(s) complete`; }
   if (sc.needed) { $("#lsc").textContent = pctTxt(sc.pct); $("#lans").textContent = `${sc.answered}/${sc.needed} answered`; $("#lpb").style.width = sc.answered/sc.needed*100 + "%"; }
   else { const all = draft.items.filter(it => it.qtype !== "tick"), done = all.filter(it => (it.value !== null && it.value !== undefined && it.value !== "" && !(Array.isArray(it.value) && !it.value.length)) || String(it.comment||"").trim()).length;
     $("#lsc").textContent = "Notes"; $("#lans").textContent = `${done}/${all.length} answered · not scored`; $("#lpb").style.width = (all.length ? done/all.length*100 : 0) + "%"; }
