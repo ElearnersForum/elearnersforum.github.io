@@ -1783,6 +1783,34 @@ async function submitReport(groups){
 }
 
 /* ---------- reports list & single report ---------- */
+/* What each participant still has to do: forms for their designation not yet submitted (in progress or not started). */
+function pendingList(){
+  const me = byId("users", S.me.id) || S.me, mine = DB.reports.filter(r => r.observerId === S.me.obsId && r.visitId);
+  const groups = new Map();
+  for (const r of mine) { const k = r.visitId + "|" + pKey(r.staffName); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  const out = [];
+  for (const [k, rs] of groups) {
+    const r0 = rs[0], store = byId("stores", r0.storeId); if (!store) continue;
+    const key = pKey(r0.staffName), role = (rs.find(r => r.staffRole) || {}).staffRole || "";
+    const fit = qnsForObserver(me, store.clientId).filter(q => key ? qnFitsRole(q, role) : isForEveryone(q));
+    const items = fit.filter(q => !rs.some(r => r.questionnaireId === q.id && r.status === "submitted")).map(q => {
+      const d = rs.filter(r => r.questionnaireId === q.id && r.status === "draft").sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))[0];
+      return {q, draft: d, state: !d ? "Not started" : formComplete(d) ? "Complete — not submitted" : "In progress"}; });
+    if (items.length) out.push({visitId: r0.visitId, store, name: key ? r0.staffName : "Store level", staff: key ? r0.staffName : "", role, startedAt: Math.min(...rs.map(r => r.startedAt || r.updatedAt || Date.now())), items});
+  }
+  return out.sort((a,b) => b.startedAt - a.startedAt);
+}
+function pendingHTML(){
+  const f = S.rf, list = pendingList().map((p,pi) => ({...p, pi})).filter(p => (!f.client || p.store.clientId === f.client) && (!f.store || p.store.id === f.store));
+  if (f.status === "submitted") return "";
+  if (!list.length) return `<div class="card" style="margin-bottom:14px"><h3>Pending</h3><p class="small muted" style="margin-top:6px">Nothing pending — every participant’s forms are submitted.</p></div>`;
+  const n = list.reduce((a,p) => a + p.items.length, 0);
+  return `<div class="card" style="margin-bottom:14px"><h3>Pending <span class="pill ok" style="vertical-align:middle">${n}</span></h3>
+    <p class="small muted" style="margin-top:4px">Forms still to be completed and submitted for each participant.</p>
+    ${list.map(p => `<div class="frow" style="align-items:flex-start"><span style="flex:1;min-width:220px"><b>${esc(p.name)}</b>${p.role ? ` · ${esc(p.role)}` : ""}<br><span class="small muted">${esc(p.store.name)} · visit ${fmtDate(p.startedAt)}</span>
+      <div style="margin-top:6px;display:grid;gap:6px">${p.items.map(x => `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill ${x.state==="Not started"?"draft":x.draft&&formComplete(x.draft)?"good":"ok"}">${x.state}</span><span class="small" style="flex:1;min-width:150px">${esc(x.q.name)}</span>
+        ${x.draft ? `<button class="btn ghost sm" data-pcont="${esc(x.draft.id)}" data-pi="${p.pi}">Continue</button>` : `<button class="btn sm" data-pstart="${esc(x.q.id)}" data-pi="${p.pi}">Start</button>`}</div>`).join("")}</div></span></div>`).join("")}</div>`;
+}
 function renderReports(){
   const isAdmin = S.me.role === "admin", f = S.rf;
   let rs = DB.reports.filter(r => isAdmin || r.observerId === S.me.obsId);
@@ -1800,10 +1828,11 @@ function renderReports(){
     ${isAdmin ? `<button class="btn" id="xlsx" ${rs.length?"":"disabled"}>⬇ Export to Excel</button>` : ""}</div>
   <div class="filters"><select id="rfc"><option value="">All clients</option>${opt(clients,f.client)}</select><select id="rfs"><option value="">All stores</option>${opt(stores,f.store)}</select>
   ${isAdmin?`<select id="rfo"><option value="">All observers</option>${opt(obs,f.observer)}</select>`:""}<select id="rft"><option value="">Any status</option><option value="submitted" ${f.status==="submitted"?"selected":""}>Submitted</option><option value="draft" ${f.status==="draft"?"selected":""}>In progress</option></select></div>
+  ${isAdmin ? "" : pendingHTML()}
   ${rs.length?`<table class="t"><thead><tr><th>Date</th><th>Client / store</th><th>Staff observed</th>${isAdmin?"<th>Observer</th>":""}<th>Questionnaire</th><th>Score</th><th>Status</th></tr></thead><tbody>
   ${rs.map(r=>{ const p = r.status==="submitted" ? r.pct : scoreItems(r.items).pct; return `<tr class="click" data-r="${esc(r.id)}"><td data-l="Date">${fmtDate(r.submittedAt||r.updatedAt)}</td><td data-l="Client / store"><b>${esc(r.storeName)}</b><div class="small muted">${esc(r.clientName)}</div></td>
   <td data-l="Staff observed">${esc(r.staffName)}</td>${isAdmin?`<td data-l="Observer">${esc(r.observerName)}${obsStatus(r.observerId)?` <span class="pill ${obsStatus(r.observerId)==="deleted"?"low":"draft"}">${obsStatus(r.observerId)==="deleted"?"Former observer":"Disabled"}</span>`:""}</td>`:""}<td data-l="Questionnaire">${esc(r.questionnaireName)}</td>
-  <td data-l="Score"><span class="pill ${rag(p)}">${pctTxt(p)}</span></td><td data-l="Status">${r.status==="submitted"?`<span class="pill good">Submitted</span>`:`<span class="pill draft">In progress</span>`}</td></tr>`; }).join("")}</tbody></table>`
+  <td data-l="Score"><span class="pill ${rag(p)}">${pctTxt(p)}</span></td><td data-l="Status">${r.status==="submitted"?`<span class="pill good">Submitted</span>`:formComplete(r)?`<span class="pill ok">Complete — not submitted</span>`:`<span class="pill draft">In progress</span>`}</td></tr>`; }).join("")}</tbody></table>`
   : `<div class="card empty">No reports match.</div>`}`;
 }
 AFTER.reports = AFTER.myreports = () => {
@@ -1811,6 +1840,10 @@ AFTER.reports = AFTER.myreports = () => {
   bind("#rfc","client"); bind("#rfs","store"); bind("#rfo","observer"); bind("#rft","status");
   $("#xlsx") && ($("#xlsx").onclick = async e => { const b = e.currentTarget; b.disabled = true; b.textContent = "Preparing…";
     try { await exportExcel(S.rsShown || []); } catch(x){ toast("Export failed: " + x.message, 5000); } finally { b.disabled = false; b.textContent = "⬇ Export to Excel"; } });
+  const pl = S.me.role === "admin" ? [] : pendingList();
+  const toVisit = p => { S.visit = {id: p.visitId, storeId: p.store.id, startedAt: p.startedAt, staff: p.staff, role: p.role}; };
+  document.querySelectorAll("[data-pcont]").forEach(b => b.onclick = () => { toVisit(pl[+b.dataset.pi]); go("form", {reportId: b.dataset.pcont}); });
+  document.querySelectorAll("[data-pstart]").forEach(b => b.onclick = () => { b.disabled = true; toVisit(pl[+b.dataset.pi]); openVisitForm(b.dataset.pstart, false); });
   document.querySelectorAll("[data-r]").forEach(tr => tr.onclick = () => { const r = byId("reports", tr.dataset.r);
     if (r.status==="draft" && r.observerId===S.me.obsId) go("form",{reportId:r.id}); else go("report",{reportId:r.id}); });
 };
