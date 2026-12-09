@@ -190,6 +190,7 @@ table.t{width:100%;border-collapse:collapse;background:var(--surface);border:1px
 .rate.stars button.on{background:#fff;border-color:#f59e0b;color:#f59e0b}
 .rate.likert button{font-size:13px;height:auto;min-height:44px;padding:6px 12px;flex:1 1 110px}
 .rate.r10 button{min-width:40px;padding:0 8px}
+.pvframe{border:2px dashed var(--accent);border-radius:16px;padding:14px;margin-bottom:90px}
 .scale-ends{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin:-2px 0 8px;gap:10px}
 </style>
 </head>
@@ -650,7 +651,7 @@ function renderChrome(){
   if (!S.me) { tabs.hidden = true; chip.hidden = true; return; }
   const items = NAV[S.me.role === "admin" ? "admin" : "observer"];
   tabs.hidden = false;
-  tabs.innerHTML = items.map(([k,l]) => `<button type="button" data-v="${k}" class="${S.view===k || ((S.view==="form"||S.view==="visit")&&k==="observe") || (S.view==="report"&&(k==="reports"||k==="myreports")) ? "on":""}">${esc(l)}</button>`).join("");
+  tabs.innerHTML = items.map(([k,l]) => `<button type="button" data-v="${k}" class="${S.view===k || (S.view==="preview"&&k===(S.pv?.from||"observers")) || ((S.view==="form"||S.view==="visit")&&k==="observe") || (S.view==="report"&&(k==="reports"||k==="myreports")) ? "on":""}">${esc(l)}</button>`).join("");
   tabs.querySelectorAll("button").forEach(b => b.onclick = () => go(b.dataset.v));
   chip.hidden = false;
   chip.innerHTML = `<span class="who"><strong>${esc(S.me.name)}</strong> · ${S.me.role==="admin"?"Admin":"Observer"}</span><button type="button" id="logout">Sign out</button>`;
@@ -667,11 +668,12 @@ function render(){
   if (S.view === "profile" && $("#pfName")) return; // keep what is being typed
   if (S.view === "visit" && !S.forceRender && ["vStaff"].includes(document.activeElement?.id)) return; // don't interrupt typing
   if (S.view === "settings" && libBusy && $("[data-lib]")) return; // keep the progress shown while loading
+  if (S.view === "preview" && !S.forceRender && $("#pvForm")) return; // keep the answers being tried out
   document.body.querySelector(".sticky")?.remove();
   const demo = B.mode === "demo" ? `<div class="banner"><b>Demo mode</b> — data is kept only in this browser. Follow the setup guide to put the app online so every observer, on any device, shares one live database.</div>` : "";
   const fn = { dashboard:renderDashboard, reports:renderReports, myreports:renderReports, observers:renderObservers, stores:()=>renderEntity("stores"),
     clients:()=>renderEntity("clients"), clientTypes:()=>renderEntity("clientTypes"), locations:()=>renderEntity("locations"), modules:()=>renderEntity("modules"),
-    questions:renderQuestions, questionnaires:()=>renderEntity("questionnaires"), settings:renderSettings, share:renderShare, profile:renderProfile, observe:renderObserve, visit:renderVisit, report:renderReport }[S.view];
+    questions:renderQuestions, questionnaires:()=>renderEntity("questionnaires"), preview:renderPreview, settings:renderSettings, share:renderShare, profile:renderProfile, observe:renderObserve, visit:renderVisit, report:renderReport }[S.view];
   v.innerHTML = demo + (fn ? fn() : "");
   if (S.view === "share") S.shareReady = !!$("#shMsg");
   const after = AFTER[S.view] || AFTER[ENT[S.view] ? "entity" : ""]; after && after();
@@ -776,7 +778,7 @@ function renderEntity(key){
   const E = ENT[key], rows = E.sort ? E.sort() : [...DB[key]].sort(sortName);
   return `<div class="pagehead"><div><h1>${esc(E.title)}</h1><p>${esc(E.sub)}</p></div><button class="btn" id="addE">+ Add ${esc(E.one)}</button></div>
   ${rows.length ? `<table class="t"><thead><tr>${E.cols.map(c=>`<th>${esc(c[0])}</th>`).join("")}<th></th></tr></thead><tbody>
-    ${rows.map(r=>`<tr>${E.cols.map(c=>`<td data-l="${esc(c[0])}">${c[1](r)}</td>`).join("")}<td class="act">${key==="questionnaires"?`<button class="btn ghost sm" data-qq="${esc(r.id)}">Edit questions</button> `:""}<button class="btn ghost sm" data-ed="${esc(r.id)}">Edit</button> <button class="btn danger sm" data-del="${esc(r.id)}">Delete</button></td></tr>`).join("")}
+    ${rows.map(r=>`<tr>${E.cols.map(c=>`<td data-l="${esc(c[0])}">${c[1](r)}</td>`).join("")}<td class="act">${key==="questionnaires"?`<button class="btn ghost sm" data-pvq="${esc(r.id)}">Preview</button> <button class="btn ghost sm" data-qq="${esc(r.id)}">Edit questions</button> `:""}<button class="btn ghost sm" data-ed="${esc(r.id)}">Edit</button> <button class="btn danger sm" data-del="${esc(r.id)}">Delete</button></td></tr>`).join("")}
   </tbody></table>` : `<div class="card empty">No ${esc(E.one)}s yet. Click “Add ${esc(E.one)}” to create the first one.</div>`}`;
 }
 AFTER.entity = () => {
@@ -785,6 +787,7 @@ AFTER.entity = () => {
   document.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => entityForm(key, byId(key, b.dataset.ed)));
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => entityDelete(key, byId(key, b.dataset.del)));
   document.querySelectorAll("[data-qq]").forEach(b => b.onclick = () => go("questions", {qQn:b.dataset.qq, qMod:"", qFind:""}));
+  document.querySelectorAll("[data-pvq]").forEach(b => b.onclick = () => go("preview", {pv:{uid:"", storeId:"", role:"", qnId:b.dataset.pvq, from:"questionnaires"}}));
 };
 
 function fieldHTML(f, val){
@@ -1225,13 +1228,14 @@ function renderObservers(){
     <td data-l="Assigned stores">${st.length?st.map(s=>esc(s.name)).join(", "):`<span class="muted">—</span>`}</td>
     <td data-l="Questionnaires">${(()=>{ const q=(u.questionnaireIds||[]).map(id=>byId("questionnaires",id)?.name).filter(Boolean); return q.length ? q.map(esc).join("<br>") : `<span class="muted small">Per client</span>`; })()}</td>
     <td data-l="Reports">${DB.reports.filter(r=>r.observerId===u.obsId&&r.status==="submitted").length}</td>
-    <td class="act"><button class="btn ghost sm" data-ue="${esc(u.id)}">Edit</button> <button class="btn ghost sm" data-up="${esc(u.id)}">Reset password</button>
+    <td class="act">${u.role==="admin"?"":`<button class="btn ghost sm" data-upv="${esc(u.id)}">Preview as observer</button> `}<button class="btn ghost sm" data-ue="${esc(u.id)}">Edit</button> <button class="btn ghost sm" data-up="${esc(u.id)}">Reset password</button>
       ${me?"":`<button class="btn ghost sm" data-uo="${esc(u.id)}">${u.disabled?"Enable":"Disable"}</button> <button class="btn danger sm" data-ud="${esc(u.id)}">Delete</button>`}</td></tr>`; }).join("")}
   </tbody></table>`;
 }
 AFTER.observers = () => {
   $("#addU").onclick = () => userForm(null);
   document.querySelectorAll("[data-ue]").forEach(b => b.onclick = () => userForm(byId("users", b.dataset.ue)));
+  document.querySelectorAll("[data-upv]").forEach(b => b.onclick = () => go("preview", {pv:{uid:b.dataset.upv, storeId:"", role:"", qnId:"", from:"observers"}}));
   document.querySelectorAll("[data-up]").forEach(b => b.onclick = () => resetPw(byId("users", b.dataset.up)));
   document.querySelectorAll("[data-uo]").forEach(b => b.onclick = async () => { const u = byId("users", b.dataset.uo), off = !u.disabled;
     const msg = off ? `Disable <b>${esc(u.name)}</b>? They won’t be able to sign in until you enable them again. Their store assignments and all their reports are kept.`
@@ -1435,6 +1439,81 @@ async function sendPersonAlert(reports, name, role, pendingNames){
   catch(e){ throw new Error("Couldn’t reach the email service (check the internet connection)."); }
   const j = await res.json().catch(()=>({})); if (!res.ok || j.success === false) throw new Error(j.message || ("Email service returned " + res.status));
 }
+
+/* ---------- admin preview: the observer's screens, nothing saved ---------- */
+let pvItems = null;
+function pvRefresh(){ S.forceRender = true; try { render(); } finally { S.forceRender = false; } window.scrollTo(0,0); }
+function renderPreview(){
+  const pv = S.pv || (S.pv = {uid:"", storeId:"", role:"", qnId:"", from:"observers"});
+  const u = pv.uid ? byId("users", pv.uid) : null;
+  const backTo = pv.from === "questionnaires" ? "Questionnaires" : "Observers";
+  const head = `<div class="pagehead"><div><h1>Preview${u ? ` as ${esc(u.name)}` : ""}</h1><p>${u ? "What this observer sees for the tasks assigned to them." : "How this questionnaire looks to an observer."}</p></div><button class="btn ghost" id="pvBack">← ${backTo}</button></div>
+    <div class="banner"><b>Preview only</b> — you can tap answers to try the form; nothing is saved, submitted or emailed.</div>`;
+  let list = "", qns = [];
+  if (u) {
+    const mine = DB.stores.filter(st => (st.observerIds||[]).includes(u.obsId)), stores = mine.length ? mine : DB.stores;
+    if (!stores.some(st => st.id === pv.storeId)) pv.storeId = stores[0]?.id || "";
+    const store = byId("stores", pv.storeId);
+    const all = store ? qnsForObserver(u, store.clientId) : [];
+    qns = all.filter(q => pv.role ? qnFitsRole(q, pv.role) : isForEveryone(q));
+    const sel = `<div class="card" style="margin-bottom:14px"><div class="grid g2" style="gap:10px">
+      <div><label class="f" for="pvStore" style="margin-top:0">Store${mine.length ? "" : " (none assigned yet — showing all)"}</label><select id="pvStore">${stores.map(st=>`<option value="${esc(st.id)}" ${st.id===pv.storeId?"selected":""}>${esc(st.name)} · ${esc(nameOf("clients", st.clientId))}</option>`).join("")}</select></div>
+      <div><label class="f" for="pvRole" style="margin-top:0">Team member’s designation</label>${roleSelect("pvRole", pv.role, "Store level (no designation)")}</div></div>
+      <div class="hint">${u.questionnaireIds?.length ? "Questionnaires ticked on this observer." : "No questionnaires ticked on this observer, so they see the ones assigned to the store’s client."} ${all.length} in total for this store; ${qns.length} for ${pv.role ? esc(pv.role) : "store level"}.</div></div>`;
+    if (!qns.some(q => q.id === pv.qnId)) pv.qnId = qns[0]?.id || "";
+    list = sel + `<div class="card person" style="margin-bottom:16px"><div class="small" style="font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)">Forms the observer gets</div>
+      ${qns.length ? qns.map(q => `<div class="frow"><span style="flex:1;min-width:200px"><b>${esc(q.name)}</b><br><span class="small muted">${(q.questionIds||[]).filter(id=>byId("questions",id)).length} question(s)${qRoles(q).length ? " · for " + esc(qRoles(q).join(", ")) : " · for everyone"}</span></span>${q.id===pv.qnId ? `<span class="pill ok">Showing below</span>` : `<button class="btn ghost sm" data-pvopen="${esc(q.id)}">Preview</button>`}</div>`).join("")
+        : `<p class="muted" style="padding:12px 0">${store ? `Nothing to show: no questionnaire is assigned for ${pv.role ? esc(pv.role) : "store level"} at this store.` : "No stores yet."}</p>`}</div>`;
+  }
+  const qn = byId("questionnaires", pv.qnId);
+  if (!qn) { pvItems = null; return head + list; }
+  pvItems = snapshotItems(qn);
+  const groups = []; pvItems.forEach((it,i) => { let g = groups.find(x=>x.name===it.moduleName); if (!g) groups.push(g={name:it.moduleName, idx:[]}); g.idx.push(i); });
+  S.pvGroups = groups;
+  const store = byId("stores", pv.storeId), ins = [qn.description, qn.instructions].filter(Boolean).join("\n\n");
+  return head + list + `<div id="pvForm" class="pvframe">
+    <div class="pagehead"><div><h1>${esc(store?.name || "Store name")}</h1><p>${esc(qn.name)} · started ${fmtDT(Date.now())}</p></div></div>
+    <div class="obs-head"><div><span>Client</span>${esc(store ? nameOf("clients", store.clientId) : "Client")}</div><div><span>Date</span>${fmtDate(Date.now())}</div><div><span>Observer</span>${esc(u?.name || "Observer name")}</div></div>
+    ${ins?`<details class="card" style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:700">Instructions & ground rules</summary><p class="small" style="white-space:pre-wrap;margin-top:8px">${esc(ins)}</p></details>`:""}
+    ${legendHTML(pvItems)}
+    ${groups.length > 1 ? `<div class="mtools"><button type="button" class="btn ghost sm" id="collapseAll">Collapse all</button><button type="button" class="btn ghost sm" id="expandAll">Expand all</button></div>` : ""}
+    ${groups.map((g,gi)=>`<section class="card module" id="mod${gi}"><button type="button" class="mhead" data-tog="${gi}" aria-expanded="true"><h3>${esc(g.name)}</h3><span class="mc" id="mc${gi}">0/${g.idx.length}</span>${g.idx.some(i=>isScored(pvItems[i]))?`<span class="pill" id="mp${gi}">—</span>`:""}<span class="chev" aria-hidden="true">▾</span></button>
+      <div class="mbody">${g.idx.map(i=>qHTML(pvItems[i], i)).join("")}</div></section>`).join("")}
+    <section class="card"><label class="f" for="pvRem" style="margin-top:0">Overall remarks</label><textarea id="pvRem" placeholder="Key strengths, development areas, actions agreed"></textarea></section></div>`;
+}
+function pvLive(){
+  if (!pvItems) return; const sc = scoreItems(pvItems), [d,t] = formProgress({items:pvItems});
+  $("#lsc") && ($("#lsc").textContent = sc.max ? pctTxt(sc.pct) : "—"); $("#lans") && ($("#lans").textContent = `${d}/${t} answered`);
+  $("#lpb") && ($("#lpb").style.width = (t ? Math.round(d/t*100) : 0) + "%");
+  (S.pvGroups||[]).forEach((g,gi) => { const its = g.idx.map(i=>pvItems[i]); const c = $("#mc"+gi); if (c) c.textContent = `${its.filter(filledItem).length}/${its.length}`;
+    const p = $("#mp"+gi); if (p) { const s2 = scoreItems(its); p.textContent = s2.max ? pctTxt(s2.pct) : "—"; p.className = "pill " + (s2.max ? rag(s2.pct) : ""); } });
+}
+AFTER.preview = () => {
+  const pv = S.pv;
+  $("#pvBack").onclick = () => go(pv.from === "questionnaires" ? "questionnaires" : "observers");
+  $("#pvStore") && ($("#pvStore").onchange = e => { pv.storeId = e.target.value; pv.qnId = ""; pvRefresh(); });
+  $("#pvRole") && ($("#pvRole").onchange = e => { pv.role = e.target.value; pv.qnId = ""; pvRefresh(); });
+  document.querySelectorAll("[data-pvopen]").forEach(b => b.onclick = () => { pv.qnId = b.dataset.pvopen; pvRefresh(); setTimeout(()=>$("#pvForm")?.scrollIntoView({behavior:"smooth"}), 50); });
+  if (!pvItems) return;
+  const v = $("#pvForm");
+  const setOpen = (gi, open) => { const sec = $("#mod"+gi); if (!sec) return; sec.classList.toggle("closed", !open); sec.querySelector(".mhead").setAttribute("aria-expanded", String(open)); };
+  v.querySelectorAll("[data-tog]").forEach(b => b.onclick = () => setOpen(+b.dataset.tog, b.closest(".module").classList.contains("closed")));
+  $("#collapseAll") && ($("#collapseAll").onclick = () => S.pvGroups.forEach((g,gi) => setOpen(gi, false)));
+  $("#expandAll") && ($("#expandAll").onclick = () => S.pvGroups.forEach((g,gi) => setOpen(gi, true)));
+  v.querySelectorAll(".rate button").forEach(b => b.onclick = () => { const it = pvItems[+b.dataset.i], val = b.dataset.v;
+    if (it.qtype === "multi") { const a = Array.isArray(it.value) ? [...it.value] : []; const k = a.indexOf(val); k>=0 ? a.splice(k,1) : a.push(val); it.value = a.length ? a : null; b.classList.toggle("on", a.includes(val)); }
+    else { it.value = (String(it.value) === val) ? null : (["rating","scale03","scale03o","stars","likert","scale","rating10"].includes(it.qtype) && val!=="na" && val!=="nobs" ? +val : val);
+      b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", it.value !== null && (it.qtype === "stars" ? +x.dataset.v <= +it.value : x.dataset.v === String(it.value)))); }
+    pvLive(); });
+  v.querySelectorAll("input[data-tick]").forEach(c => c.onchange = () => { pvItems[+c.dataset.tick].value = c.checked; pvLive(); });
+  v.querySelectorAll("[data-val]").forEach(el => el.oninput = () => { pvItems[+el.dataset.val].value = el.value === "" ? null : el.value; pvLive(); });
+  let st = document.body.querySelector(".sticky"); if (!st) { st = document.createElement("div"); st.className = "sticky"; document.body.appendChild(st); }
+  const who = pv.role ? "team member" : "store level";
+  st.innerHTML = `<div class="in"><div><div class="small" style="color:var(--night-muted)">Live score</div><div class="score" id="lsc">—</div></div>
+    <div class="prog"><div class="small"><span id="lans">0/0 answered</span> · <span class="saved">Preview — not saved</span></div><div class="track"><div class="fill" id="lpb" style="width:0"></div></div></div>
+    <button class="btn" disabled title="Preview only">Submit for ${who}</button></div>`;
+  pvLive();
+};
 
 /* ---------- live observation form ---------- */
 let draft = null, saveTimer = null, dirty = false;
