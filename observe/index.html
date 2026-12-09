@@ -1840,7 +1840,17 @@ function renderSettings(){
     <label class="f" for="w3k">Web3Forms access key</label><input type="text" id="w3k" value="${esc(alertCfg().web3formsKey||"")}" placeholder="e.g. 1a2b3c4d-…" autocomplete="off" spellcheck="false">
     <div class="btnrow" style="margin-top:10px"><button class="btn sm ghost" id="w3save">Save key</button><button class="btn sm" id="talert">Send test alert</button></div></div>
   ${LIBS.map((lib,li)=>`<div class="card"><h3>Questionnaire library</h3><p style="margin-top:8px"><b>${esc(lib.pack)}</b> — ${esc(lib.label)}</p>
-    <p class="small muted">${libStatus(lib)}</p><button class="btn sm" data-lib="${li}" style="margin-top:6px" ${libBusy?"disabled":""}>${libBusy ? "Working… please wait" : lib===LIB_PRISM && oldPrism().length ? "Replace old Prism forms with these" : "Load into this app"}</button></div>`).join("")}</div>`;
+    ${libDone(lib) ? libTrail(lib) : `<p class="small muted">${libStatus(lib)}</p><button class="btn sm" data-lib="${li}" style="margin-top:6px" ${libBusy?"disabled":""}>${libBusy ? "Working… please wait" : lib===LIB_PRISM && oldPrism().length ? "Replace old Prism forms with these" : "Load into this app"}</button>`}</div>`).join("")}</div>`;
+}
+const libDone = lib => !(lib===LIB_PRISM && oldPrism().length) && lib.forms.every(f => DB.questionnaires.some(q => q.name===f.name));
+const fmtStamp = t => new Date(t).toLocaleString("en-IN", {day:"2-digit", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit", hour12:true});
+function libTrail(lib){
+  const log = (byId("settings","libraryLog")?.packs || {})[lib.pack];
+  const qns = DB.questionnaires.filter(q => lib.forms.some(f => f.name===q.name));
+  const at = log?.at || Math.min(...qns.map(q => q.createdAt || Infinity));
+  const when = isFinite(at) ? fmtStamp(at) : "date not recorded";
+  return `<p style="margin-top:6px"><span class="pill good">Uploaded</span> <b>${esc(when)}</b>${log?.by ? ` · by ${esc(log.by)}` : ""}</p>
+    <p class="small muted">${lib.forms.length} questionnaire(s) in the app. Edit them under Questionnaires, Modules and Questions; assign them under Observers or Clients. This pack can't be uploaded again.</p>`;
 }
 const oldPrism = () => DB.questionnaires.filter(q => OLD_PRISM_FORMS.includes(q.name));
 function libStatus(lib){ const have = lib.forms.filter(f=>DB.questionnaires.some(q=>q.name===f.name)).length, old = lib===LIB_PRISM ? oldPrism().length : 0;
@@ -1874,6 +1884,8 @@ async function loadLibraryInner(btn, lib){
   for (const {_id, ...m} of L.mods.filter(m => needM.has(m._id))) { const ex = DB.modules.find(x => x.name === m.name); map[_id] = ex ? ex.id : await B.add("modules", m); tick(); }
   for (const {_id, ...q} of qs) { map[_id] = await B.add("questions", {...q, moduleId: map[q.moduleId]}); tick(); }
   for (const {_id, ...q} of todo) { await B.add("questionnaires", {...q, questionIds: q.questionIds.map(id => map[id])}); tick(); }
+  const me = byId("users", S.me.id) || S.me;
+  await B.set("settings", "libraryLog", {packs: {...(byId("settings","libraryLog")?.packs || {}), [lib.pack]: {at: Date.now(), by: me.name || me.username || "Admin"}}});
   toast((removed ? `${removed} old form(s) removed, ` : "") + `${todo.length} questionnaire(s) added.`, 4000);
 }
 AFTER.settings = () => {
