@@ -258,6 +258,14 @@ img,canvas,svg,video{max-width:100%}
   .bar{grid-template-columns:minmax(90px,140px) 1fr 44px}
   .rate.r10 button{min-width:34px;padding:0 6px}
 }
+
+/* tidy, uniform action buttons */
+.t td.act{width:1%;white-space:nowrap;text-align:left;min-width:0}
+.acts{display:grid;grid-template-columns:repeat(2,112px);gap:6px;justify-content:end}
+.acts .btn,.acts .btn.sm{width:112px;height:30px;min-height:30px;padding:0 8px;font-size:12px;white-space:nowrap;margin:0!important;box-shadow:none}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{display:inline-block;background:var(--tint);border:1px solid #cfdcf3;color:var(--ink);border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:600;white-space:nowrap}
+@media (max-width:1100px){ .t td.act{width:auto} .acts{justify-content:start;grid-template-columns:repeat(auto-fill,112px)} }
 </style>
 </head>
 <body>
@@ -871,7 +879,7 @@ function renderEntity(key){
   const E = ENT[key], rows = E.sort ? E.sort() : [...DB[key]].sort(sortName);
   return `<div class="pagehead"><div><h1>${esc(E.title)}</h1><p>${esc(E.sub)}</p></div><button class="btn" id="addE">+ Add ${esc(E.one)}</button></div>
   ${rows.length ? `<table class="t"><thead><tr>${E.cols.map(c=>`<th>${esc(c[0])}</th>`).join("")}<th></th></tr></thead><tbody>
-    ${rows.map(r=>`<tr>${E.cols.map(c=>`<td data-l="${esc(c[0])}">${c[1](r)}</td>`).join("")}<td class="act">${key==="questionnaires"?`<button class="btn ghost sm" data-pvq="${esc(r.id)}">Preview</button> <button class="btn ghost sm" data-qq="${esc(r.id)}">Edit questions</button> `:""}<button class="btn ghost sm" data-ed="${esc(r.id)}">Edit</button> <button class="btn danger sm" data-del="${esc(r.id)}">Delete</button></td></tr>`).join("")}
+    ${rows.map(r=>`<tr>${E.cols.map(c=>`<td data-l="${esc(c[0])}">${c[1](r)}</td>`).join("")}<td class="act"><div class="acts">${key==="questionnaires"?`<button class="btn ghost sm" data-pvq="${esc(r.id)}">Preview</button> <button class="btn ghost sm" data-qq="${esc(r.id)}">Edit questions</button> `:""}<button class="btn ghost sm" data-ed="${esc(r.id)}">Edit</button> <button class="btn danger sm" data-del="${esc(r.id)}">Delete</button></div></td></tr>`).join("")}
   </tbody></table>` : `<div class="card empty">No ${esc(E.one)}s yet. Click “Add ${esc(E.one)}” to create the first one.</div>`}`;
 }
 AFTER.entity = () => {
@@ -979,7 +987,7 @@ function renderQuestions(){
     ${rows.map(q=>`<tr><td><input type="checkbox" data-qs="${esc(q.id)}" ${S.qSel.has(q.id)?"checked":""} style="width:18px;height:18px" aria-label="Select question"></td>
       <td data-l="Question">${esc(q.text)}</td><td data-l="Module">${esc(nameOf("modules",q.moduleId))}</td><td data-l="Type">${esc(QLABEL[q.qtype||"rating"]||q.qtype)}</td>
       <td data-l="Used in">${used(q.id)} questionnaire(s)</td>
-      <td class="act"><button class="btn ghost sm" data-ed="${esc(q.id)}">Edit</button> <button class="btn ghost sm" data-dup="${esc(q.id)}">Duplicate</button> <button class="btn danger sm" data-del="${esc(q.id)}">Delete</button></td></tr>`).join("")}
+      <td class="act"><div class="acts"><button class="btn ghost sm" data-ed="${esc(q.id)}">Edit</button> <button class="btn ghost sm" data-dup="${esc(q.id)}">Duplicate</button> <button class="btn danger sm" data-del="${esc(q.id)}">Delete</button></div></td></tr>`).join("")}
   </tbody></table>` : `<div class="card empty">${DB.questions.length ? "No questions match this filter." : "No questions yet. Add one, or upload a list or a Word document."}</div>`}`;
 }
 AFTER.questions = () => {
@@ -1319,10 +1327,10 @@ function renderObservers(){
     <td data-l="Status">${u.disabled?`<span class="pill low">Disabled</span>`:`<span class="pill good">Active</span>`}</td>
     <td data-l="Password last changed">${u.pwChangedAt?`${fmtDT(u.pwChangedAt)}<div class="small muted">${u.pwChangedBy==="self"?"by the user":"set by admin"}</div>`:`<span class="muted small">Not recorded yet</span>`}</td>
     <td data-l="Assigned stores">${st.length?st.map(s=>esc(s.name)).join(", "):`<span class="muted">—</span>`}</td>
-    <td data-l="Questionnaires">${(()=>{ const q=(u.questionnaireIds||[]).map(id=>byId("questionnaires",id)?.name).filter(Boolean); return q.length ? q.map(esc).join("<br>") : `<span class="muted small">Per client</span>`; })()}</td>
+    <td data-l="Questionnaires">${(()=>{ const q=(u.questionnaireIds||[]).map(id=>byId("questionnaires",id)?.name).filter(Boolean); return q.length ? `<div class="chips">${q.map(n=>`<span class="chip" title="${esc(n)}">${esc(n.split(" · ")[0])}</span>`).join("")}</div>` : `<span class="muted small">Per client</span>`; })()}</td>
     <td data-l="Reports">${DB.reports.filter(r=>r.observerId===u.obsId&&r.status==="submitted").length}</td>
-    <td class="act">${u.role==="admin"?"":`<button class="btn ghost sm" data-upv="${esc(u.id)}">Preview as observer</button> `}<button class="btn ghost sm" data-ue="${esc(u.id)}">Edit</button> <button class="btn ghost sm" data-up="${esc(u.id)}">Reset password</button>
-      ${me?"":`<button class="btn ghost sm" data-uo="${esc(u.id)}">${u.disabled?"Enable":"Disable"}</button> <button class="btn danger sm" data-ud="${esc(u.id)}">Delete</button>`}</td></tr>`; }).join("")}
+    <td class="act"><div class="acts">${u.role==="admin"?"":`<button class="btn ghost sm" data-upv="${esc(u.id)}" title="Preview as observer">Preview</button> `}<button class="btn ghost sm" data-ue="${esc(u.id)}">Edit</button> <button class="btn ghost sm" data-up="${esc(u.id)}">Reset password</button>
+      ${me?"":`<button class="btn ghost sm" data-uo="${esc(u.id)}">${u.disabled?"Enable":"Disable"}</button> <button class="btn danger sm" data-ud="${esc(u.id)}">Delete</button>`}</div></td></tr>`; }).join("")}
   </tbody></table>`;
 }
 AFTER.observers = () => {
