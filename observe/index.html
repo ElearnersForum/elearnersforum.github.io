@@ -187,6 +187,8 @@ table.t{width:100%;border-collapse:collapse;background:var(--surface);border:1px
 @media (max-width:720px){.grid-in th[scope=row]{display:block}.grid-in input{min-width:0}}
 .q input[type=checkbox]{accent-color:var(--accent)}
 .rate.stars button{font-size:28px;min-width:48px;color:#c4cde0;background:#fff;line-height:1}
+.rate.stars button.na{font-size:13.5px;min-width:52px;color:var(--ink)}
+.rate.stars button.na.on{background:#e9eef7;border-color:#64748b;color:var(--ink)}
 .rate.stars button.on{background:#fff;border-color:#f59e0b;color:#f59e0b}
 .rate.likert button{font-size:13px;height:auto;min-height:44px;padding:6px 12px;flex:1 1 110px}
 .rate.r10 button{min-width:40px;padding:0 8px}
@@ -1604,7 +1606,7 @@ AFTER.preview = () => {
   v.querySelectorAll(".rate button").forEach(b => b.onclick = () => { const it = pvItems[+b.dataset.i], val = b.dataset.v;
     if (it.qtype === "multi") { const a = Array.isArray(it.value) ? [...it.value] : []; const k = a.indexOf(val); k>=0 ? a.splice(k,1) : a.push(val); it.value = a.length ? a : null; b.classList.toggle("on", a.includes(val)); }
     else { it.value = (String(it.value) === val) ? null : (["rating","scale03","scale03o","stars","likert","scale","rating10"].includes(it.qtype) && val!=="na" && val!=="nobs" ? +val : val);
-      b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", it.value !== null && (it.qtype === "stars" ? +x.dataset.v <= +it.value : x.dataset.v === String(it.value)))); }
+      b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", it.value !== null && (it.qtype === "stars" && x.dataset.v !== "na" ? +x.dataset.v <= +it.value : x.dataset.v === String(it.value)))); }
     pvLive(); });
   v.querySelectorAll("input[data-tick]").forEach(c => c.onchange = () => { pvItems[+c.dataset.tick].value = c.checked; pvLive(); });
   v.querySelectorAll("[data-val]").forEach(el => el.oninput = () => { pvItems[+el.dataset.val].value = el.value === "" ? null : el.value; pvLive(); });
@@ -1644,7 +1646,7 @@ function renderForm(v){
     if (it.qtype === "multi") { const a = Array.isArray(it.value) ? [...it.value] : []; const k = a.indexOf(val); k>=0 ? a.splice(k,1) : a.push(val); it.value = a.length ? a : null;
       b.classList.toggle("on", a.includes(val)); }
     else { it.value = (String(it.value) === val) ? null : (["rating","scale03","scale03o","stars","likert","scale","rating10"].includes(it.qtype) && val!=="na" && val!=="nobs" ? +val : val);
-      b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", it.value !== null && (it.qtype === "stars" ? +x.dataset.v <= +it.value : x.dataset.v === String(it.value)))); }
+      b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", it.value !== null && (it.qtype === "stars" && x.dataset.v !== "na" ? +x.dataset.v <= +it.value : x.dataset.v === String(it.value)))); }
     b.closest(".q").classList.remove("missing"); changed(groups); });
   v.querySelectorAll("input[data-tick]").forEach(c => c.onchange = () => { draft.items[+c.dataset.tick].value = c.checked; changed(groups); });
   v.querySelectorAll("[data-val]").forEach(el => el.oninput = () => { draft.items[+el.dataset.val].value = el.value === "" ? null : el.value; changed(groups); });
@@ -1698,6 +1700,7 @@ function legendHTML(items){
   if (has("done") || has("rating10")) out.push(`<b>Done / Not done / N/A:</b> Done = 10 · Not done = 0 · N/A = excluded from total. <b>Rating 1–10:</b> 1 = very poor, 10 = excellent; N/A = excluded from total.`);
   if (has("ynp")) out.push(`<b>Yes / Partly / No</b> count as 2 / 1 / 0 points towards the score.`);
   if (has("rating")) out.push(`<b>Rating 1–5:</b> 1 = weak · 5 = strong.`);
+  if (items.some(isScored)) out.push(`<b>N/A</b> is available on every rated question — use it when the question does not apply, for example when it is not this person’s responsibility. N/A is left out of the score.`);
   return out.length ? `<div class="banner" style="background:var(--tint);border-color:var(--line);color:var(--ink)">${out.join("<br>")}</div>` : "";
 }
 function tableValue(it){
@@ -1726,11 +1729,11 @@ function qHTML(it, i){
       <textarea data-ctx="${i}" placeholder="Context / reason if N/O or N/A" style="margin-top:6px;min-height:38px">${esc(it.context||"")}</textarea></div>`;
     case "done": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${btn("done","Done","yes")}${btn("notdone","Not done","no")}${btn("na","N/A","na")}</div>${comment("Auditor remarks (optional)")}</div>`;
     case "rating10": return `<div class="q" id="q${i}">${head}<div class="rate r10" role="group">${[1,2,3,4,5,6,7,8,9,10].map(n=>btn(n,n)).join("")}${btn("na","N/A","na")}</div><div class="scale-ends"><span>1 = very poor</span><span>10 = excellent</span></div>${comment(it.noScore ? "Comments (optional)" : "Auditor remarks (optional)")}</div>`;
-    case "ynp": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${btn("yes","Yes","yes")}${btn("partly","Partly")}${btn("no","No","no")}</div>${comment("Comment (optional)")}</div>`;
-    case "stars": return `<div class="q" id="q${i}">${head}<div class="rate stars" role="group" aria-label="Stars">${[1,2,3,4,5].map(n=>`<button type="button" class="star ${it.value!=null&&+it.value>=n?"on":""}" data-i="${i}" data-v="${n}" aria-label="${n} star${n>1?"s":""}">★</button>`).join("")}</div>${comment("Comment (optional)")}</div>`;
-    case "likert": return `<div class="q" id="q${i}">${head}<div class="rate likert" role="group">${likertLabels(it).map((l,k)=>btn(k+1,l)).join("")}</div>${comment("Comment (optional)")}</div>`;
+    case "ynp": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${btn("yes","Yes","yes")}${btn("partly","Partly")}${btn("no","No","no")}${btn("na","N/A","na")}</div>${comment("Comment (optional)")}</div>`;
+    case "stars": return `<div class="q" id="q${i}">${head}<div class="rate stars" role="group" aria-label="Stars">${[1,2,3,4,5].map(n=>`<button type="button" class="star ${it.value!=null&&+it.value>=n?"on":""}" data-i="${i}" data-v="${n}" aria-label="${n} star${n>1?"s":""}">★</button>`).join("")}${btn("na","N/A","na")}</div>${comment("Comment (optional)")}</div>`;
+    case "likert": return `<div class="q" id="q${i}">${head}<div class="rate likert" role="group">${likertLabels(it).map((l,k)=>btn(k+1,l)).join("")}${btn("na","N/A","na")}</div>${comment("Comment (optional)")}</div>`;
     case "scale": { const [a,b] = scaleRange(it); const nums = []; for (let n=a;n<=b;n++) nums.push(n);
-      return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${nums.map(n=>btn(n,n)).join("")}</div>${it.scaleLow||it.scaleHigh?`<div class="scale-ends"><span>${a} = ${esc(it.scaleLow||"")}</span><span>${b} = ${esc(it.scaleHigh||"")}</span></div>`:""}${comment("Comment (optional)")}</div>`; }
+      return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${nums.map(n=>btn(n,n)).join("")}${btn("na","N/A","na")}</div>${it.scaleLow||it.scaleHigh?`<div class="scale-ends"><span>${a} = ${esc(it.scaleLow||"")}</span><span>${b} = ${esc(it.scaleHigh||"")}</span></div>`:""}${comment("Comment (optional)")}</div>`; }
     case "rating": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${[1,2,3,4,5].map(n=>btn(n,n)).join("")}${btn("na","N/A","na")}</div>${comment("Evidence (optional)")}</div>`;
     case "yesno": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${btn("yes","Yes","yes")}${btn("no","No","no")}${btn("na","N/A","na")}</div>${comment("Comment (optional)")}</div>`;
     case "choice": case "multi": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${lines(it.options).map(o=>btn(o,o)).join("")}</div>${it.qtype==="multi"?`<div class="hint">Tick all that apply.</div>`:""}</div>`;
