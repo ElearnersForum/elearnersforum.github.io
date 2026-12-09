@@ -1797,7 +1797,7 @@ function renderReports(){
   const opt = (arr,v) => arr.sort((a,b)=>String(a[1]).localeCompare(b[1])).map(([k,l])=>`<option value="${esc(k)}" ${k===v?"selected":""}>${esc(l)}</option>`).join("");
   S.rsShown = rs;
   return `<div class="pagehead"><div><h1>${isAdmin?"Observation reports":"My reports"}</h1><p>${rs.length} report(s). Click a row to open it.</p></div>
-    <button class="btn" id="xlsx" ${rs.length?"":"disabled"}>⬇ Export to Excel</button></div>
+    ${isAdmin ? `<button class="btn" id="xlsx" ${rs.length?"":"disabled"}>⬇ Export to Excel</button>` : ""}</div>
   <div class="filters"><select id="rfc"><option value="">All clients</option>${opt(clients,f.client)}</select><select id="rfs"><option value="">All stores</option>${opt(stores,f.store)}</select>
   ${isAdmin?`<select id="rfo"><option value="">All observers</option>${opt(obs,f.observer)}</select>`:""}<select id="rft"><option value="">Any status</option><option value="submitted" ${f.status==="submitted"?"selected":""}>Submitted</option><option value="draft" ${f.status==="draft"?"selected":""}>In progress</option></select></div>
   ${rs.length?`<table class="t"><thead><tr><th>Date</th><th>Client / store</th><th>Staff observed</th>${isAdmin?"<th>Observer</th>":""}<th>Questionnaire</th><th>Score</th><th>Status</th></tr></thead><tbody>
@@ -1873,6 +1873,7 @@ function answerText(it){
 }
 function loadXLSX(){ return window.XLSX ? Promise.resolve() : new Promise((ok, bad) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"; sc.onload = ok; sc.onerror = () => bad(new Error("couldn’t load the Excel tool — check the internet connection")); document.head.appendChild(sc); }); }
 async function exportExcel(rs){
+  if (S.me?.role !== "admin") return toast("Only the admin can export reports.");
   if (!rs.length) return toast("No reports to export.");
   await loadXLSX();
   const d = t => t ? new Date(t) : "", pc = p => p == null ? "" : Math.round(p*10)/10;
