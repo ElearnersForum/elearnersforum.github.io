@@ -354,11 +354,11 @@ function confirmBox(title, msg, label="Confirm", cls="danger"){
 const QTYPES = [["shorttext","Short answer (not scored)"],["rating","Rating 1–5 (scored)"],["scale","Scale — linear, you set the range, e.g. 1–10 (scored)"],
   ["likert","Likert scale — Strongly disagree to Strongly agree (scored)"],["stars","Stars — 1 to 5 stars (scored)"],
   ["done","Done / Not done / N/A — Done = 10, Not done = 0 (scored)"],["rating10","Rating 1–10 + N/A (scored)"],
-  ["scale03","Score 0–3 + N/A (scored)"],["scale03o","Score 0–3 + N/O + N/A, evidence required (scored)"],["ynp","Yes / Partly / No (scored)"],["rating","Rating 1–5 (scored)"],["yesno","Yes / No + N/A (scored)"],
+  ["rating5o","Rating 1–5 + N/O + N/A, evidence required (scored)"],["ynp","Yes / Partly / No (scored)"],["rating","Rating 1–5 (scored)"],["yesno","Yes / No + N/A (scored)"],
   ["tick","Seen tick-box (not scored)"],["choice","Single choice (not scored)"],["multi","Multi-select (not scored)"],["number","Number (not scored)"],
   ["date","Date (not scored)"],["time","Time (not scored)"],["text","Notes / comment (not scored)"],["table","Table (not scored)"]];
 const QLABEL = Object.fromEntries(QTYPES.map(([k,l])=>[k,l.replace(/ \((not )?scored\)/,"")]));
-const SCORED = {scale03:3, scale03o:3, ynp:2, rating:5, yesno:1, stars:5, likert:5, scale:10, done:10, rating10:10};
+const SCORED = {scale03:3, scale03o:3, rating5o:5, ynp:2, rating:5, yesno:1, stars:5, likert:5, scale:10, done:10, rating10:10};
 const isScored = it => !!SCORED[it.qtype] && !it.noScore;
 const LIKERT_DEFAULT = ["Strongly disagree","Disagree","Neutral","Agree","Strongly agree"];
 const likertLabels = it => { const l = lines(it.options); return l.length >= 2 ? l : LIKERT_DEFAULT; };
@@ -454,22 +454,22 @@ function libraryRecords(lib){
 }
 
 const LIB_OPACE = { orderBase:1000, label:"Interaction observation · 26 coded items (REC-01 to EXP-02)", pack:"O-PACE · Employee–customer interaction observation", forms:[
- {code:"OPACE", prefix:"O-PACE", name:"O-PACE · Employee–customer interaction observation", desc:"Use one copy per employee–customer interaction. Rate only what was observable in this interaction. Record evidence for every 0 or 1 rating and for any disputed judgement.", rules:"Use one copy per employee–customer interaction. Rate only what was observable in this interaction. Record evidence for every 0 or 1 rating and for any disputed judgement.\n\nStandard observation items — do not edit question wording or IDs.\n\nRating: 0–3, N/O (not observed) or N/A (not applicable). N/O and N/A don’t count towards the score.\nEvidence (words or actions observed) is required for every 0 or 1 rating; a context / reason is required for every N/O or N/A.", modules:[
+ {code:"OPACE", prefix:"O-PACE", name:"O-PACE · Employee–customer interaction observation", desc:"Use one copy per employee–customer interaction. Rate only what was observable in this interaction. Record evidence for every 1 or 2 rating and for any disputed judgement.", rules:"Use one copy per employee–customer interaction. Rate only what was observable in this interaction. Record evidence for every 1 or 2 rating and for any disputed judgement.\n\nStandard observation items — do not edit question wording or IDs.\n\nRating: 1–5 (1 = lowest, 5 = highest), N/O (not observed) or N/A (not applicable). N/O and N/A don’t count towards the score.\nEvidence (words or actions observed) is required for every 1 or 2 rating; a context / reason is required for every N/O or N/A.", modules:[
   {name:"Interaction details", items:[["shorttext","Visit ID"],["shorttext","Interaction ID"],["time","Start time"],["time","End time"],["shorttext","Employee code"],["shorttext","Employee role / department"],["choice","Customer journey type","Browsing\nPurchase\nCollection\nService\nOther"],["choice","Observer mode","Solo\nPaired calibration"]]},
-  {name:"Reception", items:[["scale03o", "REC-01 · Did the employee acknowledge the customer promptly when available to do so?", {"guidance": "Acknowledges arrival; makes eye contact or equivalent acknowledgement; avoids leaving customer uncertain; explains briefly if currently occupied."}], ["scale03o", "REC-02 · Did the employee open the interaction in a polite and welcoming manner?", {"guidance": "Uses an appropriate greeting; tone is courteous; body language is open; avoids an abrupt or overly familiar opening."}]]},
-  {name:"Engagement", items:[["scale03o", "ENG-01 · Did the employee establish how they could help without pressuring the customer?", {"guidance": "Offers assistance naturally; gives browsing space if requested; does not repeatedly interrupt or make assumptions."}]]},
-  {name:"Needs discovery", items:[["scale03o", "DISC-01 · Did the employee establish the customer's reason for visiting?", {"guidance": "Clarifies whether browsing, buying, replacing, collecting, repair/service or seeking information; does not jump immediately to a product."}], ["scale03o", "DISC-02 · Did the employee ask relevant questions about intended use and lifestyle?", {"guidance": "Explores relevant use such as everyday wear, work, driving, reading, outdoor activity or screen use when appropriate; questions are relevant and not intrusive."}], ["scale03o", "DISC-03 · Did the employee explore style, comfort and product preferences?", {"guidance": "Checks preferred shape, colour, fit, material, brand or other preferences; listens to stated likes/dislikes."}], ["scale03o", "DISC-04 · Did the employee establish budget or price expectations appropriately?", {"guidance": "Asks tactfully or responds to customer-stated budget; does not assume affordability based on appearance."}], ["scale03o", "DISC-05 · Did the employee clarify and confirm the customer's priorities before recommending products?", {"guidance": "Summarises or checks key needs; confirms priorities; recommendation follows the information gathered."}]]},
-  {name:"Product introduction", items:[["scale03o", "PROD-01 · Did the employee introduce products that were relevant to the needs identified?", {"guidance": "Selects relevant options; explains why each is being shown; avoids displaying unrelated products without explanation."}]]},
-  {name:"Product knowledge", items:[["scale03o", "PROD-02 · Did the employee explain relevant frame or product features accurately?", {"guidance": "Explains applicable features such as material, construction, design, durability, weight or fit; avoids unsupported claims."}], ["scale03o", "PROD-03 · Did the employee explain brand or range differences when relevant?", {"guidance": "Provides accurate, understandable brand/range information; differentiates options without disparaging other brands."}], ["scale03o", "PROD-04 · Did the employee connect product features to benefits for this customer?", {"guidance": "Translates features into relevant customer benefits; does not rely only on technical terms or feature listing."}]]},
-  {name:"Demonstration", items:[["scale03o", "DEMO-01 · Did the employee invite or support an appropriate product trial or demonstration?", {"guidance": "Offers try-on or demonstration when suitable; handles products carefully; gives customer time to experience the product."}], ["scale03o", "DEMO-02 · Did the employee help the customer compare options meaningfully?", {"guidance": "Explains differences using relevant criteria; limits choice overload; checks customer preference."}]]},
-  {name:"Fit and comfort", items:[["scale03o", "DEMO-03 · Did the employee respond appropriately to fit or comfort feedback?", {"guidance": "Listens to comfort concerns; provides permitted basic assistance or seeks qualified colleague; does not perform clinical procedures beyond role."}]]},
-  {name:"Lens conversation", items:[["scale03o", "LENS-01 · Did the employee explain relevant lens options within their role and competence?", {"guidance": "Uses clear, non-misleading language; links options to stated use where appropriate; does not overstate benefits."}], ["scale03o", "LENS-02 · Did the employee refer clinical or prescription-related questions to a qualified professional when required?", {"guidance": "Recognises limits; avoids diagnosis or prescription interpretation; arranges appropriate referral or support."}]]},
-  {name:"Recommendation", items:[["scale03o", "REC-01A · Did the employee make a clear recommendation based on the customer's stated needs?", {"guidance": "Identifies a preferred option; explains reason; checks customer response; recommendation is not solely price- or incentive-led."}]]},
-  {name:"Value explanation", items:[["scale03o", "VAL-01 · Did the employee explain price and value clearly when relevant?", {"guidance": "States price accurately; explains relevant value/features; clarifies offers, warranty or terms without ambiguity."}]]},
-  {name:"Questions and objections", items:[["scale03o", "OBJ-01 · Did the employee listen fully and clarify the customer's question or concern?", {"guidance": "Does not interrupt; checks understanding; asks a clarifying question where needed; acknowledges concern."}], ["scale03o", "OBJ-02 · Did the employee respond accurately and constructively to questions or hesitation?", {"guidance": "Gives relevant answer; admits when unsure and seeks help; avoids pressure, argument or unsupported promises."}]]},
-  {name:"Additional selling", items:[["scale03o", "ADD-01 · Did the employee identify a relevant complementary product or upgrade opportunity?", {"guidance": "Suggestion is connected to need and appropriate; explains benefit; respects refusal; does not push irrelevant add-ons."}]]},
-  {name:"Closing", items:[["scale03o", "CLOSE-01 · Did the employee recognise the customer's buying signals or readiness for a next step?", {"guidance": "Checks readiness; offers a clear next step; does not rush or assume purchase."}], ["scale03o", "CLOSE-02 · Did the employee explain the next steps clearly when the customer proceeded or deferred?", {"guidance": "Explains order, payment, collection, follow-up or further consultation steps as relevant; confirms customer understanding."}]]},
-  {name:"Customer experience", items:[["scale03o", "EXP-01 · Did the employee maintain a courteous and attentive manner throughout the interaction?", {"guidance": "Maintains respectful tone; responds to customer cues; handles waiting or interruptions appropriately."}], ["scale03o", "EXP-02 · Did the employee close the interaction professionally, regardless of purchase outcome?", {"guidance": "Thanks customer; offers appropriate further help; leaves a positive, non-pressured final impression."}]]},
+  {name:"Reception", items:[["rating5o", "REC-01 · Did the employee acknowledge the customer promptly when available to do so?", {"guidance": "Acknowledges arrival; makes eye contact or equivalent acknowledgement; avoids leaving customer uncertain; explains briefly if currently occupied."}], ["rating5o", "REC-02 · Did the employee open the interaction in a polite and welcoming manner?", {"guidance": "Uses an appropriate greeting; tone is courteous; body language is open; avoids an abrupt or overly familiar opening."}]]},
+  {name:"Engagement", items:[["rating5o", "ENG-01 · Did the employee establish how they could help without pressuring the customer?", {"guidance": "Offers assistance naturally; gives browsing space if requested; does not repeatedly interrupt or make assumptions."}]]},
+  {name:"Needs discovery", items:[["rating5o", "DISC-01 · Did the employee establish the customer's reason for visiting?", {"guidance": "Clarifies whether browsing, buying, replacing, collecting, repair/service or seeking information; does not jump immediately to a product."}], ["rating5o", "DISC-02 · Did the employee ask relevant questions about intended use and lifestyle?", {"guidance": "Explores relevant use such as everyday wear, work, driving, reading, outdoor activity or screen use when appropriate; questions are relevant and not intrusive."}], ["rating5o", "DISC-03 · Did the employee explore style, comfort and product preferences?", {"guidance": "Checks preferred shape, colour, fit, material, brand or other preferences; listens to stated likes/dislikes."}], ["rating5o", "DISC-04 · Did the employee establish budget or price expectations appropriately?", {"guidance": "Asks tactfully or responds to customer-stated budget; does not assume affordability based on appearance."}], ["rating5o", "DISC-05 · Did the employee clarify and confirm the customer's priorities before recommending products?", {"guidance": "Summarises or checks key needs; confirms priorities; recommendation follows the information gathered."}]]},
+  {name:"Product introduction", items:[["rating5o", "PROD-01 · Did the employee introduce products that were relevant to the needs identified?", {"guidance": "Selects relevant options; explains why each is being shown; avoids displaying unrelated products without explanation."}]]},
+  {name:"Product knowledge", items:[["rating5o", "PROD-02 · Did the employee explain relevant frame or product features accurately?", {"guidance": "Explains applicable features such as material, construction, design, durability, weight or fit; avoids unsupported claims."}], ["rating5o", "PROD-03 · Did the employee explain brand or range differences when relevant?", {"guidance": "Provides accurate, understandable brand/range information; differentiates options without disparaging other brands."}], ["rating5o", "PROD-04 · Did the employee connect product features to benefits for this customer?", {"guidance": "Translates features into relevant customer benefits; does not rely only on technical terms or feature listing."}]]},
+  {name:"Demonstration", items:[["rating5o", "DEMO-01 · Did the employee invite or support an appropriate product trial or demonstration?", {"guidance": "Offers try-on or demonstration when suitable; handles products carefully; gives customer time to experience the product."}], ["rating5o", "DEMO-02 · Did the employee help the customer compare options meaningfully?", {"guidance": "Explains differences using relevant criteria; limits choice overload; checks customer preference."}]]},
+  {name:"Fit and comfort", items:[["rating5o", "DEMO-03 · Did the employee respond appropriately to fit or comfort feedback?", {"guidance": "Listens to comfort concerns; provides permitted basic assistance or seeks qualified colleague; does not perform clinical procedures beyond role."}]]},
+  {name:"Lens conversation", items:[["rating5o", "LENS-01 · Did the employee explain relevant lens options within their role and competence?", {"guidance": "Uses clear, non-misleading language; links options to stated use where appropriate; does not overstate benefits."}], ["rating5o", "LENS-02 · Did the employee refer clinical or prescription-related questions to a qualified professional when required?", {"guidance": "Recognises limits; avoids diagnosis or prescription interpretation; arranges appropriate referral or support."}]]},
+  {name:"Recommendation", items:[["rating5o", "REC-01A · Did the employee make a clear recommendation based on the customer's stated needs?", {"guidance": "Identifies a preferred option; explains reason; checks customer response; recommendation is not solely price- or incentive-led."}]]},
+  {name:"Value explanation", items:[["rating5o", "VAL-01 · Did the employee explain price and value clearly when relevant?", {"guidance": "States price accurately; explains relevant value/features; clarifies offers, warranty or terms without ambiguity."}]]},
+  {name:"Questions and objections", items:[["rating5o", "OBJ-01 · Did the employee listen fully and clarify the customer's question or concern?", {"guidance": "Does not interrupt; checks understanding; asks a clarifying question where needed; acknowledges concern."}], ["rating5o", "OBJ-02 · Did the employee respond accurately and constructively to questions or hesitation?", {"guidance": "Gives relevant answer; admits when unsure and seeks help; avoids pressure, argument or unsupported promises."}]]},
+  {name:"Additional selling", items:[["rating5o", "ADD-01 · Did the employee identify a relevant complementary product or upgrade opportunity?", {"guidance": "Suggestion is connected to need and appropriate; explains benefit; respects refusal; does not push irrelevant add-ons."}]]},
+  {name:"Closing", items:[["rating5o", "CLOSE-01 · Did the employee recognise the customer's buying signals or readiness for a next step?", {"guidance": "Checks readiness; offers a clear next step; does not rush or assume purchase."}], ["rating5o", "CLOSE-02 · Did the employee explain the next steps clearly when the customer proceeded or deferred?", {"guidance": "Explains order, payment, collection, follow-up or further consultation steps as relevant; confirms customer understanding."}]]},
+  {name:"Customer experience", items:[["rating5o", "EXP-01 · Did the employee maintain a courteous and attentive manner throughout the interaction?", {"guidance": "Maintains respectful tone; responds to customer cues; handles waiting or interruptions appropriately."}], ["rating5o", "EXP-02 · Did the employee close the interaction professionally, regardless of purchase outcome?", {"guidance": "Thanks customer; offers appropriate further help; leaves a positive, non-pressured final impression."}]]},
   {name:"Post-observation summary", items:[["text", "Strong behaviours evidenced"], ["text", "Most important development opportunities"], ["text", "Possible knowledge gap (what product / service knowledge?)"], ["text", "Possible skill gap (what should the employee practise?)"], ["text", "Store / process factors that affected this interaction"], ["text", "Suggested training topic for validation"]]}
  ]}
 ]};
@@ -559,7 +559,8 @@ function seedDemo(){
     const people = [["Ravi",s1],["Meena",s1],["Kiran",s2],["Divya",s2],["Suresh",s3],["Lakshmi",s3]];
     for (let k=0;k<18;k++){ const [nm, st] = people[k%people.length], store = cols.stores[st], bias = 0.35 + rnd()*0.55;
       const items = qn.questionIds.map(id => { const q = cols.questions[id]; let v = null;
-        if (q.qtype==="scale03o") v = rnd() < 0.08 ? "nobs" : Math.max(0, Math.min(3, Math.round(bias*3 + (rnd()-.5)*1.4)));
+        if (q.qtype==="rating5o") v = rnd() < 0.08 ? "nobs" : Math.max(1, Math.min(5, Math.round(1 + bias*4 + (rnd()-.5)*1.6)));
+        else if (q.qtype==="scale03o") v = rnd() < 0.08 ? "nobs" : Math.max(0, Math.min(3, Math.round(bias*3 + (rnd()-.5)*1.4)));
         else if (q.qtype==="choice") v = lines(q.options)[0];
         return {qid:id, text:q.text, moduleId:q.moduleId, moduleName:cols.modules[q.moduleId].name, qtype:q.qtype, guidance:q.guidance, options:q.options, cols:q.cols, rows:q.rows, value:v,
           comment: (v===0||v===1) ? "Sample evidence noted." : "", context: v==="nobs" ? "Not seen in this interaction." : ""}; });
@@ -809,7 +810,7 @@ const ENT = {
       {k:"options",l:"Likert labels — one per line, lowest first (leave empty for: Strongly disagree · Disagree · Neutral · Agree · Strongly agree)",t:"textarea",showFor:["likert"],alt:1},
       {k:"scaleMin",l:"Scale from",t:"number",showFor:["scale"]},{k:"scaleMax",l:"Scale to",t:"number",showFor:["scale"]},
       {k:"scaleLow",l:"Label at the low end (optional, e.g. Poor)",showFor:["scale"]},{k:"scaleHigh",l:"Label at the high end (optional, e.g. Excellent)",showFor:["scale"]},
-      {k:"noScore",l:"Counts towards the score",t:"select",opts:[["","Yes — counts towards the score"],["1","No — recorded only"]],showFor:["rating","scale","likert","stars","done","rating10","scale03","scale03o","ynp","yesno"]},
+      {k:"noScore",l:"Counts towards the score",t:"select",opts:[["","Yes — counts towards the score"],["1","No — recorded only"]],showFor:["rating","scale","likert","stars","done","rating10","rating5o","ynp","yesno"]},
       {k:"cols",l:"Table columns — one per line",t:"textarea",showFor:["table"]},{k:"rows",l:"Table row labels — one per line (leave empty to let observers add rows)",t:"textarea",showFor:["table"]},
       {k:"guidance",l:"Guidance for the observer (optional)",t:"textarea"}],
     afterSave: async (id, v, isNew) => { const q = isNew && S.view==="questions" && S.qQn && byId("questionnaires", S.qQn); if (q) await B.update("questionnaires", q.id, {questionIds:[...(q.questionIds||[]), id]}); },
@@ -848,8 +849,20 @@ async function addMaDetails(){ // Mystery Audit loaded before "Audit details" wa
     await B.update("questionnaires", qn.id, {questionIds: [...ids, ...qids.filter(id => !ids.includes(id))]});
   } catch(e){ maFixed = false; }
 }
+let scaleFixed = false;
+async function moveTo1to5(){
+  if (scaleFixed) return; const old = DB.questions.filter(q => q.qtype === "scale03" || q.qtype === "scale03o");
+  const qnOld = DB.questionnaires.filter(q => /0–3|every 0 or 1/.test((q.instructions||"") + (q.description||"")));
+  if (!old.length && !qnOld.length) { if (DB.questions.length) scaleFixed = true; return; }
+  scaleFixed = true;
+  try {
+    for (const q of old) await B.update("questions", q.id, {qtype: q.qtype === "scale03o" ? "rating5o" : "rating"});
+    for (const q of qnOld) await B.update("questionnaires", q.id, {instructions: fix1to5(q.instructions), description: fix1to5(q.description)});
+  } catch(e){ scaleFixed = false; }
+}
+const fix1to5 = t => String(t||"").replace("Record evidence for every 0 or 1 rating","Record evidence for every 1 or 2 rating").replace("Rating: 0–3,","Rating: 1–5 (1 = lowest, 5 = highest),").replace("required for every 0 or 1 rating","required for every 1 or 2 rating");
 async function tagLibraryRoles(){
-  addMaDetails();
+  addMaDetails(); moveTo1to5();
   if (rolesTagged || !DB.questionnaires.length) return; rolesTagged = true;
   for (const q of DB.questionnaires) if (q.forRoles === undefined && LIB_ROLES[q.name]) await B.update("questionnaires", q.id, {forRoles: LIB_ROLES[q.name]}).catch(()=>{});
 }
@@ -1078,7 +1091,7 @@ async function cleanDuplicates(){
 }
 
 /* Upload: type/paste a list, or read a Word (.docx) document */
-const TAGS = [[/^(done|done\s*\/\s*not done(\s*\/\s*n\/a)?)$/i,"done"],[/^(1\s*[-–]\s*10|rating\s*1\s*[-–]\s*10)$/i,"rating10"],[/^stars?$/i,"stars"],[/^likert$/i,"likert"],[/^scale$/i,"scale"],[/^(short|short answer)$/i,"shorttext"],[/^(0\s*[-–]\s*3|score\s*0\s*[-–]\s*3|0\s*to\s*3)$/i,"scale03"],[/^(yes\s*\/\s*partly\s*\/\s*no|ypn|ynp)$/i,"ynp"],[/^(1\s*[-–]\s*5|rating|1\s*to\s*5)$/i,"rating"],
+const TAGS = [[/^(done|done\s*\/\s*not done(\s*\/\s*n\/a)?)$/i,"done"],[/^(1\s*[-–]\s*10|rating\s*1\s*[-–]\s*10)$/i,"rating10"],[/^stars?$/i,"stars"],[/^likert$/i,"likert"],[/^scale$/i,"scale"],[/^(short|short answer)$/i,"shorttext"],[/^(0\s*[-–]\s*3|score\s*0\s*[-–]\s*3|0\s*to\s*3)$/i,"rating"],[/^(yes\s*\/\s*partly\s*\/\s*no|ypn|ynp)$/i,"ynp"],[/^(1\s*[-–]\s*5|rating|1\s*to\s*5)$/i,"rating"],
   [/^(yes\s*\/\s*no|y\/n)$/i,"yesno"],[/^(tick|seen|checkbox)$/i,"tick"],[/^(notes?|comment|text)$/i,"text"],[/^(short|short answer)$/i,"shorttext"],[/^(number|count|no\.?)$/i,"number"],[/^time$/i,"time"]];
 function parseLine(raw){
   let t = String(raw).replace(/[☐□■▪•●◦✓✔]/g," ").replace(/\s+/g," ").trim().replace(/^(\d+[.)]|[a-z][.)]|[-–*])\s+/i,"");
@@ -1121,7 +1134,7 @@ function uploadQuestions(){
       <div class="hint">Optional: a line starting with <b>#</b> starts a new module (e.g. <b># 1. Welcome</b>). Optional answer type in square brackets at the end of a line.</div></div>
     <div id="upWord" hidden><label class="f" for="upFile">Word document (.docx)</label><input type="file" id="upFile" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
       <div class="hint">Headings (or a bold line on its own) become modules. Each paragraph, bullet or first table cell becomes a question. You can review everything before it’s added. <a href="question-upload-template.docx" download>Download a sample Word template</a>.</div></div>
-    <details style="margin-top:12px"><summary class="small" style="cursor:pointer;font-weight:700">Answer-type tags you can add</summary><p class="small muted" style="margin:6px 0 0">[Short] · [1-5] (rating) · [Scale] (1–10) · [Likert] · [Stars] · [0-3] · [Yes/Partly/No] · [1-5] · [Yes/No] · [Tick] · [Notes] · [Short] · [Number] · [Time] · [Choice: A | B | C] · [Multi: A | B | C]. Lines without a tag use the default type you pick on the next screen.</p></details>
+    <details style="margin-top:12px"><summary class="small" style="cursor:pointer;font-weight:700">Answer-type tags you can add</summary><p class="small muted" style="margin:6px 0 0">[Short] · [1-5] (rating) · [Scale] (1–10) · [Likert] · [Stars] · [Yes/Partly/No] · [1-5] · [Yes/No] · [Tick] · [Notes] · [Short] · [Number] · [Time] · [Choice: A | B | C] · [Multi: A | B | C]. Lines without a tag use the default type you pick on the next screen.</p></details>
     <div class="err"></div>`,
   [{label:"Cancel",cls:"ghost"},{label:"Review",fn:async()=>{
     const er = $(".modal .err"); let items;
@@ -1144,7 +1157,7 @@ function reviewUpload(items){
     <div class="body"><div class="grid g2" style="margin:10px 0">
       <div><label class="f" for="rvDefM">Default module (for rows set to “Default module”)</label><select id="rvDefM"><option value="">— Choose —</option><option value="__new">+ New module…</option>${mods.map(x=>`<option value="${esc(x.id)}" ${x.id===S.qMod?"selected":""}>${esc(x.name)}</option>`).join("")}</select>
         <input type="text" id="rvNewM" placeholder="New module name" hidden style="margin-top:6px"></div>
-      <div><label class="f" for="rvDefT">Default answer type (for rows without a tag)</label><select id="rvDefT">${typeOpts("scale03")}</select></div></div>
+      <div><label class="f" for="rvDefT">Default answer type (for rows without a tag)</label><select id="rvDefT">${typeOpts("rating")}</select></div></div>
       ${S.qQn && byId("questionnaires",S.qQn) ? `<label style="display:flex;gap:8px;align-items:center;margin:4px 0 4px"><input type="checkbox" id="rvInto" checked style="width:18px;height:18px"> Add them to <b>${esc(byId("questionnaires",S.qQn).name)}</b></label>` : ""}
       <label style="display:flex;gap:8px;align-items:center;margin:4px 0 8px"><input type="checkbox" id="rvQn" style="width:18px;height:18px"> Also create a new questionnaire from these questions</label>
       <div id="rvQnBox" hidden><input type="text" id="rvQnName" placeholder="Questionnaire name" style="margin-bottom:8px">${DB.clients.length?`<div class="small" style="font-weight:700;margin:4px 0">Assign to clients (leave unticked for all clients)</div><div class="checks" id="rvCl" style="max-height:120px;margin-bottom:10px">${[...DB.clients].sort(sortName).map(c=>`<label><input type="checkbox" value="${esc(c.id)}"> ${esc(c.name)}</label>`).join("")}</div>`:""}</div>
@@ -1429,7 +1442,7 @@ async function openVisitForm(qnId, fresh){
   setTimeout(()=>go("form", {reportId:id}), 0);
 }
 function missingItems(items){
-  const needEv = it => it.qtype==="scale03o" && ((it.value===0||it.value===1) && !String(it.comment||"").trim() || ((it.value==="nobs"||it.value==="na") && !String(it.context||"").trim()));
+  const needEv = it => (it.qtype==="scale03o" || it.qtype==="rating5o") && ((it.qtype==="rating5o" ? (it.value===1||it.value===2) : (it.value===0||it.value===1)) && !String(it.comment||"").trim() || ((it.value==="nobs"||it.value==="na") && !String(it.context||"").trim()));
   return items.map((it,i)=>({it,i})).filter(x=>isScored(x.it) && (x.it.value===null||x.it.value===undefined || needEv(x.it)));
 }
 const filledItem = it => it.qtype === "tick" ? it.value === true : (it.value !== null && it.value !== undefined && it.value !== "" && !(Array.isArray(it.value) && !it.value.length)) || !!String(it.comment||"").trim();
@@ -1617,7 +1630,7 @@ AFTER.preview = () => {
   v.querySelectorAll(".rate button").forEach(b => b.onclick = () => { const it = pvItems[+b.dataset.i], val = b.dataset.v;
     if (it.qtype === "multi") { if (val === "na") it.value = it.value === "na" ? null : "na"; else { const a = Array.isArray(it.value) ? [...it.value] : []; const k = a.indexOf(val); k>=0 ? a.splice(k,1) : a.push(val); it.value = a.length ? a : null; }
       b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", Array.isArray(it.value) ? it.value.includes(x.dataset.v) : it.value === x.dataset.v)); }
-    else { it.value = (String(it.value) === val) ? null : (["rating","scale03","scale03o","stars","likert","scale","rating10"].includes(it.qtype) && val!=="na" && val!=="nobs" ? +val : val);
+    else { it.value = (String(it.value) === val) ? null : (["rating","scale03","scale03o","rating5o","stars","likert","scale","rating10"].includes(it.qtype) && val!=="na" && val!=="nobs" ? +val : val);
       b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", it.value !== null && (it.qtype === "stars" && x.dataset.v !== "na" ? +x.dataset.v <= +it.value : x.dataset.v === String(it.value))));
       if (it.qtype === "tick") { const cb = b.closest(".q").querySelector("input[data-tick]"); if (cb) cb.checked = false; } }
     pvLive(); });
@@ -1659,7 +1672,7 @@ function renderForm(v){
     if (it.qtype === "multi") { if (val === "na") it.value = it.value === "na" ? null : "na"; else { const a = Array.isArray(it.value) ? [...it.value] : []; const k = a.indexOf(val); k>=0 ? a.splice(k,1) : a.push(val); it.value = a.length ? a : null; }
       b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", Array.isArray(it.value) ? it.value.includes(x.dataset.v) : it.value === x.dataset.v));
       }
-    else { it.value = (String(it.value) === val) ? null : (["rating","scale03","scale03o","stars","likert","scale","rating10"].includes(it.qtype) && val!=="na" && val!=="nobs" ? +val : val);
+    else { it.value = (String(it.value) === val) ? null : (["rating","scale03","scale03o","rating5o","stars","likert","scale","rating10"].includes(it.qtype) && val!=="na" && val!=="nobs" ? +val : val);
       b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", it.value !== null && (it.qtype === "stars" && x.dataset.v !== "na" ? +x.dataset.v <= +it.value : x.dataset.v === String(it.value))));
       if (it.qtype === "tick") { const cb = b.closest(".q").querySelector("input[data-tick]"); if (cb) cb.checked = false; } }
     b.closest(".q").classList.remove("missing"); changed(groups); });
@@ -1711,11 +1724,11 @@ function visitTabs(){
 function legendHTML(items){
   const has = t => items.some(it=>it.qtype===t && (!SCORED[t] || isScored(it))); const out = [];
   if (has("scale03")) out.push(`<b>Scoring 0–3:</b> 3 = Done well and consistently; a model for others · 2 = Done, with small gaps · 1 = Attempted, with clear gaps · 0 = Not done · N/A = Did not apply in this interaction`);
+  if (has("rating5o")) out.push(`<b>Rating 1–5</b> (1 = lowest, 5 = highest) · <b>N/O</b> = not observed · <b>N/A</b> = not applicable — N/O and N/A don’t count towards the score. Evidence is required for every 1 or 2; a context / reason is required for every N/O or N/A.`);
   if (has("scale03o")) out.push(`<b>Rating 0–3</b> (3 = highest) · <b>N/O</b> = not observed · <b>N/A</b> = not applicable — N/O and N/A don’t count towards the score. Evidence is required for every 0 or 1; a context / reason for every N/O or N/A.`);
   if (has("done") || has("rating10")) out.push(`<b>Done / Not done / N/A:</b> Done = 10 · Not done = 0 · N/A = excluded from total. <b>Rating 1–10:</b> 1 = very poor, 10 = excellent; N/A = excluded from total.`);
   if (has("ynp")) out.push(`<b>Yes / Partly / No</b> count as 2 / 1 / 0 points towards the score.`);
   if (has("rating")) out.push(`<b>Rating 1–5:</b> 1 = weak · 5 = strong.`);
-  if (items.some(isScored)) out.push(`<b>N/A</b> is available on every rated question — use it when the question does not apply, for example when it is not this person’s responsibility. N/A is left out of the score.`);
   return out.length ? `<div class="banner" style="background:var(--tint);border-color:var(--line);color:var(--ink)">${out.join("<br>")}</div>` : "";
 }
 function tableValue(it){
@@ -1733,25 +1746,29 @@ function bindCell(groups){ return el => el.oninput = () => { const [i,r,c] = el.
   const t = tableValue(it); t[r][c] = el.value; it.value = t.map(x=>({c:x})); changed(groups); }; }
 function qHTML(it, i){
   const on = v => it.value !== null && it.value !== undefined && (Array.isArray(it.value) ? it.value.includes(String(v)) : String(it.value) === String(v));
+  const naKept = () => it.value === "na" ? btn("na","N/A","na") : ""; // N/A only where it was already answered before the option was removed
   const btn = (v,l,c="",tip="") => `<button type="button" class="${c} ${on(v)?"on":""}" data-i="${i}" data-v="${esc(v)}"${tip?` title="${esc(tip)}"`:""}>${esc(l)}</button>`;
   const comment = ph => `<textarea data-c="${i}" placeholder="${ph}">${esc(it.comment||"")}</textarea>`;
   const head = `<div class="qt">${esc(it.text)}</div>${it.guidance?`<div class="qg">${esc(it.guidance)}</div>`:""}`;
   switch (it.qtype) {
-    case "tick": return `<div class="q" id="q${i}" style="padding:10px 18px"><label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-tick="${i}" ${it.value===true?"checked":""} style="width:22px;height:22px;flex:none;margin-top:1px"><span style="flex:1">${esc(it.text)} <span class="muted small">· Seen</span></span></label><div class="rate" role="group" style="margin-top:6px">${btn("na","N/A","na")}</div></div>`;
+    case "tick": return `<div class="q" id="q${i}" style="padding:10px 18px"><label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-tick="${i}" ${it.value===true?"checked":""} style="width:22px;height:22px;flex:none;margin-top:1px"><span style="flex:1">${esc(it.text)} <span class="muted small">· Seen</span></span></label>${it.value==="na" ? `<div class="rate" role="group" style="margin-top:6px">${naKept()}</div>` : ""}</div>`;
     case "scale03": return `<div class="q" id="q${i}" style="background:#f8fbff">${head}<div class="rate" role="group">${[0,1,2,3].map(n=>btn(n,n,"",S03_TIPS[n])).join("")}${btn("na","N/A","na",S03_TIPS.na)}</div>${comment("Comment / evidence (optional)")}</div>`;
+    case "rating5o": return `<div class="q" id="q${i}" style="background:#f8fbff">${head}<div class="rate" role="group">${[1,2,3,4,5].map(n=>btn(n,n)).join("")}${btn("nobs","N/O","na","Not observed")}${btn("na","N/A","na","Not applicable")}</div>
+      <textarea data-c="${i}" placeholder="Evidence: words or actions observed (required for 1 or 2)">${esc(it.comment||"")}</textarea>
+      <textarea data-ctx="${i}" placeholder="Context / reason if N/O or N/A" style="margin-top:6px;min-height:38px">${esc(it.context||"")}</textarea></div>`;
     case "scale03o": return `<div class="q" id="q${i}" style="background:#f8fbff">${head}<div class="rate" role="group">${[0,1,2,3].map(n=>btn(n,n)).join("")}${btn("nobs","N/O","na","Not observed")}${btn("na","N/A","na","Not applicable")}</div>
       <textarea data-c="${i}" placeholder="Evidence: words or actions observed (required for 0 or 1)">${esc(it.comment||"")}</textarea>
       <textarea data-ctx="${i}" placeholder="Context / reason if N/O or N/A" style="margin-top:6px;min-height:38px">${esc(it.context||"")}</textarea></div>`;
     case "done": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${btn("done","Done","yes")}${btn("notdone","Not done","no")}${btn("na","N/A","na")}</div>${comment("Auditor remarks (optional)")}</div>`;
     case "rating10": return `<div class="q" id="q${i}">${head}<div class="rate r10" role="group">${[1,2,3,4,5,6,7,8,9,10].map(n=>btn(n,n)).join("")}${btn("na","N/A","na")}</div><div class="scale-ends"><span>1 = very poor</span><span>10 = excellent</span></div>${comment(it.noScore ? "Comments (optional)" : "Auditor remarks (optional)")}</div>`;
-    case "ynp": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${btn("yes","Yes","yes")}${btn("partly","Partly")}${btn("no","No","no")}${btn("na","N/A","na")}</div>${comment("Comment (optional)")}</div>`;
-    case "stars": return `<div class="q" id="q${i}">${head}<div class="rate stars" role="group" aria-label="Stars">${[1,2,3,4,5].map(n=>`<button type="button" class="star ${it.value!=null&&+it.value>=n?"on":""}" data-i="${i}" data-v="${n}" aria-label="${n} star${n>1?"s":""}">★</button>`).join("")}${btn("na","N/A","na")}</div>${comment("Comment (optional)")}</div>`;
-    case "likert": return `<div class="q" id="q${i}">${head}<div class="rate likert" role="group">${likertLabels(it).map((l,k)=>btn(k+1,l)).join("")}${btn("na","N/A","na")}</div>${comment("Comment (optional)")}</div>`;
+    case "ynp": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${btn("yes","Yes","yes")}${btn("partly","Partly")}${btn("no","No","no")}${naKept()}</div>${comment("Comment (optional)")}</div>`;
+    case "stars": return `<div class="q" id="q${i}">${head}<div class="rate stars" role="group" aria-label="Stars">${[1,2,3,4,5].map(n=>`<button type="button" class="star ${it.value!=null&&+it.value>=n?"on":""}" data-i="${i}" data-v="${n}" aria-label="${n} star${n>1?"s":""}">★</button>`).join("")}${naKept()}</div>${comment("Comment (optional)")}</div>`;
+    case "likert": return `<div class="q" id="q${i}">${head}<div class="rate likert" role="group">${likertLabels(it).map((l,k)=>btn(k+1,l)).join("")}${naKept()}</div>${comment("Comment (optional)")}</div>`;
     case "scale": { const [a,b] = scaleRange(it); const nums = []; for (let n=a;n<=b;n++) nums.push(n);
-      return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${nums.map(n=>btn(n,n)).join("")}${btn("na","N/A","na")}</div>${it.scaleLow||it.scaleHigh?`<div class="scale-ends"><span>${a} = ${esc(it.scaleLow||"")}</span><span>${b} = ${esc(it.scaleHigh||"")}</span></div>`:""}${comment("Comment (optional)")}</div>`; }
+      return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${nums.map(n=>btn(n,n)).join("")}${naKept()}</div>${it.scaleLow||it.scaleHigh?`<div class="scale-ends"><span>${a} = ${esc(it.scaleLow||"")}</span><span>${b} = ${esc(it.scaleHigh||"")}</span></div>`:""}${comment("Comment (optional)")}</div>`; }
     case "rating": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${[1,2,3,4,5].map(n=>btn(n,n)).join("")}${btn("na","N/A","na")}</div>${comment("Evidence (optional)")}</div>`;
     case "yesno": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${btn("yes","Yes","yes")}${btn("no","No","no")}${btn("na","N/A","na")}</div>${comment("Comment (optional)")}</div>`;
-    case "choice": case "multi": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${lines(it.options).map(o=>btn(o,o)).join("")}${btn("na","N/A","na")}</div>${it.qtype==="multi"?`<div class="hint">Tick all that apply.</div>`:""}</div>`;
+    case "choice": case "multi": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${lines(it.options).map(o=>btn(o,o)).join("")}${naKept()}</div>${it.qtype==="multi"?`<div class="hint">Tick all that apply.</div>`:""}</div>`;
     case "number": return `<div class="q" id="q${i}">${head}<input type="number" inputmode="decimal" data-val="${i}" value="${esc(it.value??"")}" style="max-width:220px"></div>`;
     case "time": return `<div class="q" id="q${i}">${head}<input type="time" data-val="${i}" value="${esc(it.value??"")}" style="max-width:180px;width:100%;border:1.5px solid #8ea3c8;border-radius:9px;padding:9px 12px;min-height:42px"></div>`;
     case "date": return `<div class="q" id="q${i}">${head}<input type="date" data-val="${i}" value="${esc(it.value??"")}" style="max-width:220px;width:100%;border:1.5px solid #8ea3c8;border-radius:9px;padding:9px 12px;min-height:42px"></div>`;
@@ -1877,6 +1894,7 @@ function renderReport(){
     if (v===null || v===undefined || v==="" || (Array.isArray(v)&&!v.length)) return blank;
     if (v==="na") return `<span class="ans">N/A</span>`;
     if (v==="nobs") return `<span class="ans">N/O</span>`;
+    if (it.qtype==="rating5o") return `<span class="pill ${rag(v/5*100)}">${esc(v)} / 5</span>`;
     if (it.qtype==="scale03o") return `<span class="pill ${rag(v/3*100)}">${esc(v)} / 3</span>`;
     if (it.qtype==="yesno") return `<span class="pill ${v==="yes"?"good":"low"}">${v==="yes"?"Yes":"No"}</span>`;
     if (it.qtype==="ynp") return `<span class="pill ${v==="yes"?"good":v==="partly"?"ok":"low"}">${v==="yes"?"Yes":v==="partly"?"Partly":"No"}</span>`;
@@ -1918,6 +1936,7 @@ function answerText(it){
   if (it.qtype === "rating10") return `${v} / 10`;
   if (it.qtype === "likert") return likertLabels(it)[+v-1] || String(v);
   if (it.qtype === "scale03" || it.qtype === "scale03o") return `${v} / 3`;
+  if (it.qtype === "rating5o") return `${v} / 5`;
   if (it.qtype === "rating" || it.qtype === "stars") return `${v} / 5`;
   if (it.qtype === "scale") return `${v} / ${scaleRange(it)[1]}`;
   if (Array.isArray(v)) return v.join(", ");
