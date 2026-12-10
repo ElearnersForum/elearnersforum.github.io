@@ -1497,7 +1497,16 @@ function renderVisit(){
     <div style="margin-top:6px">${st.rows.length ? st.rows.map(row).join("") : `<p class="muted" style="padding:12px 0">${key && !role ? "Choose the team member’s designation above to see the questionnaires for their role." : "No questionnaires are assigned for this."}</p>`}</div>
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px;padding-top:14px;border-top:1px solid var(--line)"><span class="small muted" style="flex:1;min-width:220px">${why}</span>
       <button class="btn" id="vSubmitPerson" ${st.canSubmit?"":"disabled"}>${st.pending.length && st.ready.length ? `Submit ${st.ready.length} completed for ${esc(name)}` : `Submit all for ${esc(name)}`}</button></div></div>
-  <h3 style="margin:6px 0 10px">Team members in this visit</h3><div class="card" style="padding:6px 18px">${people}</div>`;
+  <h3 style="margin:6px 0 10px">Team members in this visit</h3><div class="card" style="padding:6px 18px">${people}</div>
+  ${earlierPendingHTML(store, v)}`;
+}
+function earlierPendingHTML(store, v){
+  const list = pendingList().filter(p => p.store.id === store.id && p.visitId !== v.id);
+  if (!list.length) return "";
+  S.earlierPend = list;
+  return `<h3 style="margin:18px 0 4px">Pending from earlier visits to this store</h3><p class="small muted" style="margin-bottom:10px">Participants observed before with forms still to finish or submit. Continue picks up their saved forms.</p>
+  <div class="card" style="padding:6px 18px">${list.map((p,pi) => `<div class="frow"><span style="flex:1;min-width:200px"><b>${esc(p.name)}</b>${p.role ? ` · ${esc(p.role)}` : ""}<br><span class="small muted">Visit ${fmtDate(p.startedAt)} · ${p.items.map(x => `${esc(x.q.name.split(" · ")[0])} (${x.state.toLowerCase()})`).join(", ")}</span></span>
+    <span class="pill draft">${p.items.length} pending</span><button class="btn ghost sm" data-epend="${pi}">Continue</button></div>`).join("")}</div>`;
 }
 AFTER.visit = () => {
   $("#vHome") && ($("#vHome").onclick = e => { e.preventDefault(); go("observe"); });
@@ -1510,6 +1519,8 @@ AFTER.visit = () => {
   document.querySelectorAll("[data-vview]").forEach(b => b.onclick = () => go("report", {reportId:b.dataset.vview, backTo:"visit"}));
   document.querySelectorAll("[data-person]").forEach(b => b.onclick = () => { S.visit.staff = b.dataset.person; S.visit.role = b.dataset.prole || personRole(pKey(b.dataset.person)); render(); window.scrollTo(0,0); });
   $("#vSubmitPerson").onclick = e => submitPerson(pKey(S.visit.staff));
+  document.querySelectorAll("[data-epend]").forEach(b => b.onclick = () => { const p = (S.earlierPend||[])[+b.dataset.epend]; if (!p) return;
+    S.visit = {id: p.visitId, storeId: p.store.id, startedAt: p.startedAt, staff: p.staff, role: p.role}; S.forceRender = true; try { render(); } finally { S.forceRender = false; } window.scrollTo(0,0); });
 };
 async function submitPerson(key){
   const role = key ? (S.visit.role || personRole(key)) : "", st = personStatus(key, role), name = key ? (S.visit.staff || personLabel(key)) : "Store level";
