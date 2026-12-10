@@ -849,6 +849,18 @@ async function addMaDetails(){ // Mystery Audit loaded before "Audit details" wa
     await B.update("questionnaires", qn.id, {questionIds: [...ids, ...qids.filter(id => !ids.includes(id))]});
   } catch(e){ maFixed = false; }
 }
+/* Natraj's forms started on 0–3: move to 1–5 as agreed (0→1, 1→2, 2→4, 3→5); comments, N/O and N/A unchanged. */
+const MAP03 = {0:1, 1:2, 2:4, 3:5}; const natrajBusy = new Set();
+async function convertNatraj(){
+  const rs = DB.reports.filter(r => r.status === "draft" && pKey(r.staffName) === "natraj" && (r.items||[]).some(it => it.qtype === "scale03o" || it.qtype === "scale03"));
+  for (const r of rs) {
+    if (natrajBusy.has(r.id) || (S.view === "form" && draft && draft.id === r.id)) continue;
+    natrajBusy.add(r.id);
+    const items = r.items.map(it => (it.qtype === "scale03o" || it.qtype === "scale03")
+      ? {...it, qtype: it.qtype === "scale03o" ? "rating5o" : "rating", value: typeof it.value === "number" ? MAP03[it.value] : it.value} : it);
+    try { await B.update("reports", r.id, {items, instructions: fix1to5(r.instructions), updatedAt: Date.now()}); } catch(e){ natrajBusy.delete(r.id); }
+  }
+}
 let scaleFixed = false;
 async function moveTo1to5(){
   if (scaleFixed) return; const old = DB.questions.filter(q => q.qtype === "scale03" || q.qtype === "scale03o");
@@ -2166,7 +2178,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   catch(e){ console.error(e); $("#view").innerHTML = `<div class="card empty">Could not connect to the online database. Check the internet connection and the Firebase settings, then reload.<br><small>${esc(e.message)}</small></div>`; return; }
   await B.start((me, msg) => {
     S.me = me; S.loginMsg = msg || "";
-    if (me) { B.subscribe(me, () => { if (me.role === "admin") tagLibraryRoles(); render(); }); S.view = me.role === "admin" ? "dashboard" : "observe"; S.formReady = false; }
+    if (me) { B.subscribe(me, () => { if (me.role === "admin") tagLibraryRoles(); convertNatraj(); render(); }); S.view = me.role === "admin" ? "dashboard" : "observe"; S.formReady = false; }
     else { S.view = null; COLS.forEach(c => DB[c] = []); }
     render();
   });
