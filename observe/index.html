@@ -1604,11 +1604,13 @@ AFTER.preview = () => {
   $("#collapseAll") && ($("#collapseAll").onclick = () => S.pvGroups.forEach((g,gi) => setOpen(gi, false)));
   $("#expandAll") && ($("#expandAll").onclick = () => S.pvGroups.forEach((g,gi) => setOpen(gi, true)));
   v.querySelectorAll(".rate button").forEach(b => b.onclick = () => { const it = pvItems[+b.dataset.i], val = b.dataset.v;
-    if (it.qtype === "multi") { const a = Array.isArray(it.value) ? [...it.value] : []; const k = a.indexOf(val); k>=0 ? a.splice(k,1) : a.push(val); it.value = a.length ? a : null; b.classList.toggle("on", a.includes(val)); }
+    if (it.qtype === "multi") { if (val === "na") it.value = it.value === "na" ? null : "na"; else { const a = Array.isArray(it.value) ? [...it.value] : []; const k = a.indexOf(val); k>=0 ? a.splice(k,1) : a.push(val); it.value = a.length ? a : null; }
+      b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", Array.isArray(it.value) ? it.value.includes(x.dataset.v) : it.value === x.dataset.v)); }
     else { it.value = (String(it.value) === val) ? null : (["rating","scale03","scale03o","stars","likert","scale","rating10"].includes(it.qtype) && val!=="na" && val!=="nobs" ? +val : val);
-      b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", it.value !== null && (it.qtype === "stars" && x.dataset.v !== "na" ? +x.dataset.v <= +it.value : x.dataset.v === String(it.value)))); }
+      b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", it.value !== null && (it.qtype === "stars" && x.dataset.v !== "na" ? +x.dataset.v <= +it.value : x.dataset.v === String(it.value))));
+      if (it.qtype === "tick") { const cb = b.closest(".q").querySelector("input[data-tick]"); if (cb) cb.checked = false; } }
     pvLive(); });
-  v.querySelectorAll("input[data-tick]").forEach(c => c.onchange = () => { pvItems[+c.dataset.tick].value = c.checked; pvLive(); });
+  v.querySelectorAll("input[data-tick]").forEach(c => c.onchange = () => { pvItems[+c.dataset.tick].value = c.checked; c.closest(".q").querySelectorAll(".rate button").forEach(x => x.classList.remove("on")); pvLive(); });
   v.querySelectorAll("[data-val]").forEach(el => el.oninput = () => { pvItems[+el.dataset.val].value = el.value === "" ? null : el.value; pvLive(); });
   let st = document.body.querySelector(".sticky"); if (!st) { st = document.createElement("div"); st.className = "sticky"; document.body.appendChild(st); }
   const who = pv.role ? "team member" : "store level";
@@ -1643,12 +1645,14 @@ function renderForm(v){
     <div class="prog"><div class="small">${draft.visitId ? `<span id="lperson"></span> · ` : ""}<span id="lans">0/0 answered</span> · <span class="saved" id="lsv">Saved</span></div><div class="track"><div class="fill" id="lpb" style="width:0"></div></div></div>
     <button class="btn" id="submitR">${draft.visitId ? `Submit for ${esc(draft.staffName || "store level")}` : "Submit report"}</button></div>`;
   v.querySelectorAll(".rate button").forEach(b => b.onclick = () => { const i=+b.dataset.i; const it=draft.items[i]; const val = b.dataset.v;
-    if (it.qtype === "multi") { const a = Array.isArray(it.value) ? [...it.value] : []; const k = a.indexOf(val); k>=0 ? a.splice(k,1) : a.push(val); it.value = a.length ? a : null;
-      b.classList.toggle("on", a.includes(val)); }
+    if (it.qtype === "multi") { if (val === "na") it.value = it.value === "na" ? null : "na"; else { const a = Array.isArray(it.value) ? [...it.value] : []; const k = a.indexOf(val); k>=0 ? a.splice(k,1) : a.push(val); it.value = a.length ? a : null; }
+      b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", Array.isArray(it.value) ? it.value.includes(x.dataset.v) : it.value === x.dataset.v));
+      }
     else { it.value = (String(it.value) === val) ? null : (["rating","scale03","scale03o","stars","likert","scale","rating10"].includes(it.qtype) && val!=="na" && val!=="nobs" ? +val : val);
-      b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", it.value !== null && (it.qtype === "stars" && x.dataset.v !== "na" ? +x.dataset.v <= +it.value : x.dataset.v === String(it.value)))); }
+      b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", it.value !== null && (it.qtype === "stars" && x.dataset.v !== "na" ? +x.dataset.v <= +it.value : x.dataset.v === String(it.value))));
+      if (it.qtype === "tick") { const cb = b.closest(".q").querySelector("input[data-tick]"); if (cb) cb.checked = false; } }
     b.closest(".q").classList.remove("missing"); changed(groups); });
-  v.querySelectorAll("input[data-tick]").forEach(c => c.onchange = () => { draft.items[+c.dataset.tick].value = c.checked; changed(groups); });
+  v.querySelectorAll("input[data-tick]").forEach(c => c.onchange = () => { draft.items[+c.dataset.tick].value = c.checked; c.closest(".q").querySelectorAll(".rate button").forEach(x => x.classList.remove("on")); changed(groups); });
   v.querySelectorAll("[data-val]").forEach(el => el.oninput = () => { draft.items[+el.dataset.val].value = el.value === "" ? null : el.value; changed(groups); });
   v.querySelectorAll("[data-cell]").forEach(bindCell(groups));
   v.querySelectorAll("[data-addrow]").forEach(b => b.onclick = () => { const it = draft.items[+b.dataset.addrow]; const nc = lines(it.cols).length;
@@ -1722,7 +1726,7 @@ function qHTML(it, i){
   const comment = ph => `<textarea data-c="${i}" placeholder="${ph}">${esc(it.comment||"")}</textarea>`;
   const head = `<div class="qt">${esc(it.text)}</div>${it.guidance?`<div class="qg">${esc(it.guidance)}</div>`:""}`;
   switch (it.qtype) {
-    case "tick": return `<div class="q" id="q${i}" style="padding:10px 18px"><label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-tick="${i}" ${it.value===true?"checked":""} style="width:22px;height:22px;flex:none;margin-top:1px"><span>${esc(it.text)} <span class="muted small">· Seen</span></span></label></div>`;
+    case "tick": return `<div class="q" id="q${i}" style="padding:10px 18px"><label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-tick="${i}" ${it.value===true?"checked":""} style="width:22px;height:22px;flex:none;margin-top:1px"><span style="flex:1">${esc(it.text)} <span class="muted small">· Seen</span></span></label><div class="rate" role="group" style="margin-top:6px">${btn("na","N/A","na")}</div></div>`;
     case "scale03": return `<div class="q" id="q${i}" style="background:#f8fbff">${head}<div class="rate" role="group">${[0,1,2,3].map(n=>btn(n,n,"",S03_TIPS[n])).join("")}${btn("na","N/A","na",S03_TIPS.na)}</div>${comment("Comment / evidence (optional)")}</div>`;
     case "scale03o": return `<div class="q" id="q${i}" style="background:#f8fbff">${head}<div class="rate" role="group">${[0,1,2,3].map(n=>btn(n,n)).join("")}${btn("nobs","N/O","na","Not observed")}${btn("na","N/A","na","Not applicable")}</div>
       <textarea data-c="${i}" placeholder="Evidence: words or actions observed (required for 0 or 1)">${esc(it.comment||"")}</textarea>
@@ -1736,7 +1740,7 @@ function qHTML(it, i){
       return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${nums.map(n=>btn(n,n)).join("")}${btn("na","N/A","na")}</div>${it.scaleLow||it.scaleHigh?`<div class="scale-ends"><span>${a} = ${esc(it.scaleLow||"")}</span><span>${b} = ${esc(it.scaleHigh||"")}</span></div>`:""}${comment("Comment (optional)")}</div>`; }
     case "rating": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${[1,2,3,4,5].map(n=>btn(n,n)).join("")}${btn("na","N/A","na")}</div>${comment("Evidence (optional)")}</div>`;
     case "yesno": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${btn("yes","Yes","yes")}${btn("no","No","no")}${btn("na","N/A","na")}</div>${comment("Comment (optional)")}</div>`;
-    case "choice": case "multi": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${lines(it.options).map(o=>btn(o,o)).join("")}</div>${it.qtype==="multi"?`<div class="hint">Tick all that apply.</div>`:""}</div>`;
+    case "choice": case "multi": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${lines(it.options).map(o=>btn(o,o)).join("")}${btn("na","N/A","na")}</div>${it.qtype==="multi"?`<div class="hint">Tick all that apply.</div>`:""}</div>`;
     case "number": return `<div class="q" id="q${i}">${head}<input type="number" inputmode="decimal" data-val="${i}" value="${esc(it.value??"")}" style="max-width:220px"></div>`;
     case "time": return `<div class="q" id="q${i}">${head}<input type="time" data-val="${i}" value="${esc(it.value??"")}" style="max-width:180px;width:100%;border:1.5px solid #8ea3c8;border-radius:9px;padding:9px 12px;min-height:42px"></div>`;
     case "date": return `<div class="q" id="q${i}">${head}<input type="date" data-val="${i}" value="${esc(it.value??"")}" style="max-width:220px;width:100%;border:1.5px solid #8ea3c8;border-radius:9px;padding:9px 12px;min-height:42px"></div>`;
@@ -1857,6 +1861,7 @@ function renderReport(){
   const blank = `<span class="ans">—</span>`;
   const ans = it => { const v = it.value;
     if (it.qtype==="text" || it.qtype==="table") return "";
+    if (it.qtype==="tick" && v==="na") return `<span class="ans">N/A</span>`;
     if (it.qtype==="tick") return v===true ? `<span class="pill good">Seen</span>` : `<span class="pill draft">Not seen</span>`;
     if (v===null || v===undefined || v==="" || (Array.isArray(v)&&!v.length)) return blank;
     if (v==="na") return `<span class="ans">N/A</span>`;
@@ -1890,7 +1895,7 @@ AFTER.report = () => { $("#back")?.addEventListener("click", () => { const to = 
 /* ---------- Excel export: one workbook, store level and individual level on separate sheets ---------- */
 function answerText(it){
   const v = it.value;
-  if (it.qtype === "tick") return v === true ? "Seen" : "Not seen";
+  if (it.qtype === "tick") return v === true ? "Seen" : v === "na" ? "N/A" : "Not seen";
   if (it.qtype === "table") { const cols = lines(it.cols), rl = lines(it.rows); return tableValue(it).map((row, ri) => row.some(c => String(c).trim()) ? (rl[ri] ? rl[ri] + ": " : "") + row.map((c, ci) => c ? `${cols[ci]||""} ${c}`.trim() : "").filter(Boolean).join(", ") : "").filter(Boolean).join(" | "); }
   if (it.qtype === "text") return it.comment || "";
   if (v === null || v === undefined || v === "") return "";
