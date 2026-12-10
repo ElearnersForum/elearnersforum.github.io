@@ -268,6 +268,12 @@ img,canvas,svg,video{max-width:100%}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
 .chip{display:inline-block;background:var(--tint);border:1px solid #cfdcf3;color:var(--ink);border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:600;white-space:nowrap}
 @media (max-width:1100px){ .t td.act{width:auto} .acts{justify-content:start;grid-template-columns:repeat(auto-fill,112px)} }
+
+.selbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 14px;margin:0 0 10px}
+.selbar .btn{margin-left:auto}
+.selcell{width:34px;text-align:center;cursor:default}
+.selcell input{width:18px;height:18px;cursor:pointer}
+@media (max-width:1100px){ .t td.selcell{grid-column:1/-1;text-align:left;padding:2px 12px} }
 </style>
 </head>
 <body>
@@ -1876,8 +1882,9 @@ function renderReports(){
   <div class="filters"><select id="rfc"><option value="">All clients</option>${opt(clients,f.client)}</select><select id="rfs"><option value="">All stores</option>${opt(stores,f.store)}</select>
   ${isAdmin?`<select id="rfo"><option value="">All observers</option>${opt(obs,f.observer)}</select>`:""}<select id="rft"><option value="">Any status</option><option value="submitted" ${f.status==="submitted"?"selected":""}>Submitted</option><option value="draft" ${f.status==="draft"?"selected":""}>In progress</option></select></div>
   ${isAdmin ? "" : pendingHTML()}
-  ${rs.length?`<table class="t"><thead><tr><th>Date</th><th>Client / store</th><th>Staff observed</th>${isAdmin?"<th>Observer</th>":""}<th>Questionnaire</th><th>Score</th><th>Status</th></tr></thead><tbody>
-  ${rs.map(r=>{ const p = r.status==="submitted" ? r.pct : scoreItems(r.items).pct; return `<tr class="click" data-r="${esc(r.id)}"><td data-l="Date">${fmtDate(r.submittedAt||r.updatedAt)}</td><td data-l="Client / store"><b>${esc(r.storeName)}</b><div class="small muted">${esc(r.clientName)}</div></td>
+  ${isAdmin && rs.length ? `<div class="selbar"><label class="small" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="selAll"> Select all ${rs.length} shown</label><span class="small muted" id="selCount">0 selected</span><button class="btn danger sm" id="delSel" disabled>Delete selected</button></div>` : ""}
+  ${rs.length?`<table class="t"><thead><tr>${isAdmin?`<th style="width:34px"></th>`:""}<th>Date</th><th>Client / store</th><th>Staff observed</th>${isAdmin?"<th>Observer</th>":""}<th>Questionnaire</th><th>Score</th><th>Status</th></tr></thead><tbody>
+  ${rs.map(r=>{ const p = r.status==="submitted" ? r.pct : scoreItems(r.items).pct; return `<tr class="click" data-r="${esc(r.id)}">${isAdmin?`<td class="selcell"><input type="checkbox" class="rsel" value="${esc(r.id)}" aria-label="Select report"></td>`:""}<td data-l="Date">${fmtDate(r.submittedAt||r.updatedAt)}</td><td data-l="Client / store"><b>${esc(r.storeName)}</b><div class="small muted">${esc(r.clientName)}</div></td>
   <td data-l="Staff observed">${esc(r.staffName)}</td>${isAdmin?`<td data-l="Observer">${esc(r.observerName)}${obsStatus(r.observerId)?` <span class="pill ${obsStatus(r.observerId)==="deleted"?"low":"draft"}">${obsStatus(r.observerId)==="deleted"?"Former observer":"Disabled"}</span>`:""}</td>`:""}<td data-l="Questionnaire">${esc(r.questionnaireName)}</td>
   <td data-l="Score"><span class="pill ${rag(p)}">${pctTxt(p)}</span></td><td data-l="Status">${r.status==="submitted"?`<span class="pill good">Submitted</span>`:formComplete(r)?`<span class="pill ok">Complete — not submitted</span>`:`<span class="pill draft">In progress</span>`}</td></tr>`; }).join("")}</tbody></table>`
   : `<div class="card empty">No reports match.</div>`}`;
@@ -1891,6 +1898,18 @@ AFTER.reports = AFTER.myreports = () => {
   const toVisit = p => { S.visit = {id: p.visitId, storeId: p.store.id, startedAt: p.startedAt, staff: p.staff, role: p.role}; };
   document.querySelectorAll("[data-pcont]").forEach(b => b.onclick = () => { toVisit(pl[+b.dataset.pi]); go("form", {reportId: b.dataset.pcont}); });
   document.querySelectorAll("[data-pstart]").forEach(b => b.onclick = () => { b.disabled = true; toVisit(pl[+b.dataset.pi]); openVisitForm(b.dataset.pstart, false); });
+  if (S.me.role === "admin" && $("#delSel")) {
+    const boxes = [...document.querySelectorAll(".rsel")], upd = () => { const n = boxes.filter(b=>b.checked).length; $("#selCount").textContent = `${n} selected`; $("#delSel").disabled = !n; $("#delSel").textContent = n ? `Delete selected (${n})` : "Delete selected"; $("#selAll").checked = n && n === boxes.length; };
+    document.querySelectorAll(".selcell").forEach(td => td.onclick = e => e.stopPropagation());
+    boxes.forEach(b => b.onchange = upd);
+    $("#selAll").onchange = e => { boxes.forEach(b => b.checked = e.target.checked); upd(); };
+    $("#delSel").onclick = async () => { const ids = boxes.filter(b=>b.checked).map(b=>b.value); if (!ids.length) return;
+      const list = ids.map(id => byId("reports", id)).filter(Boolean);
+      const sum = list.slice(0,6).map(r => `• ${fmtDate(r.submittedAt||r.updatedAt)} · ${r.staffName||"Store level"} · ${r.questionnaireName.split(" · ")[0]} · ${r.observerName}`).join("\n") + (list.length > 6 ? `\n• …and ${list.length-6} more` : "");
+      if (!await confirmBox("Delete reports", esc(`Delete ${list.length} report(s)? This removes them from Reports, scorecards and the Excel export, and cannot be undone.\n\n${sum}`).replace(/\n/g,"<br>"), `Delete ${list.length}`)) return;
+      S.delBusy = true; let done = 0; try { for (const r of list) { await B.remove("reports", r.id); done++; } } catch(x){ toast("Delete stopped: " + x.message, 5000); } finally { S.delBusy = false; }
+      toast(`${done} report(s) deleted.`); S.forceRender = true; try { render(); } finally { S.forceRender = false; } };
+  }
   document.querySelectorAll("[data-r]").forEach(tr => tr.onclick = () => { const r = byId("reports", tr.dataset.r);
     if (r.status==="draft" && r.observerId===S.me.obsId) go("form",{reportId:r.id}); else go("report",{reportId:r.id}); });
 };
@@ -1922,7 +1941,7 @@ function renderReport(){
     return `<b>${esc(v)}</b>`; };
   const tbl = it => { const rl = lines(it.rows), cols = lines(it.cols); const rows = tableValue(it).map((row,ri)=>({row,ri})).filter(x=>rl.length || x.row.some(c=>String(c).trim()));
     return rows.length ? `<div style="overflow-x:auto;margin-top:6px"><table class="t grid-in"><thead><tr>${rl.length?"<th></th>":""}${cols.map(c=>`<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(({row,ri})=>`<tr>${rl.length?`<th scope="row">${esc(rl[ri])}</th>`:""}${cols.map((c,ci)=>`<td data-l="${esc(c)}">${esc(row[ci]||"")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="small muted">No entries.</div>`; };
-  return `<div class="pagehead"><div><h1>${esc(r.storeName)}${r.staffName?" — "+esc(r.staffName):""}</h1><p>${esc(r.clientName)} · ${esc(r.questionnaireName)} · ${r.status==="submitted"?"Submitted "+fmtDT(r.submittedAt):"In progress"}</p></div><button class="btn ghost" id="back">← Back</button></div>
+  return `<div class="pagehead"><div><h1>${esc(r.storeName)}${r.staffName?" — "+esc(r.staffName):""}</h1><p>${esc(r.clientName)} · ${esc(r.questionnaireName)} · ${r.status==="submitted"?"Submitted "+fmtDT(r.submittedAt):"In progress"}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${S.me.role==="admin"?`<button class="btn danger" id="delRep">Delete report</button>`:""}<button class="btn ghost" id="back">← Back</button></div></div>
   <div class="kpis"><div class="kpi"><div class="k">Overall score</div><div class="v" style="color:var(--${rag(sc.pct)||"ink"})">${pctTxt(sc.pct)}</div><div class="s">${sc.score} of ${sc.max} points</div></div>
   <div class="kpi"><div class="k">Observer</div><div class="v" style="font-size:20px">${esc(r.observerName)}</div></div>
   ${r.staffName?`<div class="kpi"><div class="k">Team member(s)</div><div class="v" style="font-size:20px">${esc(r.staffName)}</div><div class="s">${esc(r.staffRole||"")}</div></div>`:""}
@@ -1931,7 +1950,10 @@ function renderReport(){
   ${Object.entries(groups).map(([m,its])=>`<div class="card" style="margin-bottom:14px"><h3>${esc(m)}</h3><div class="report-items">${its.map(it=>`<div class="q"><div style="display:flex;justify-content:space-between;gap:10px"><div class="qt" style="font-weight:${it.qtype==="tick"?400:700}">${esc(it.text)}</div><div style="flex:none;max-width:45%;text-align:right">${ans(it)}</div></div>${it.qtype==="table"?tbl(it):""}${it.comment?`<div class="small muted" style="white-space:pre-wrap">${it.qtype==="scale03o"?"<b>Evidence:</b> ":""}${esc(it.comment)}</div>`:""}${it.context?`<div class="small muted" style="white-space:pre-wrap"><b>Context:</b> ${esc(it.context)}</div>`:""}</div>`).join("")}</div></div>`).join("")}
   ${r.remarks?`<div class="card"><h3>Overall remarks</h3><p style="white-space:pre-wrap">${esc(r.remarks)}</p></div>`:""}`;
 }
-AFTER.report = () => { $("#back")?.addEventListener("click", () => { const to = S.backTo; S.backTo = null; go(to === "visit" && S.visit ? "visit" : S.me.role==="admin"?"reports":"myreports"); }); };
+AFTER.report = () => { $("#back")?.addEventListener("click", () => { const to = S.backTo; S.backTo = null; go(to === "visit" && S.visit ? "visit" : S.me.role==="admin"?"reports":"myreports"); });
+  $("#delRep") && ($("#delRep").onclick = async () => { const r = byId("reports", S.reportId); if (!r || S.me.role !== "admin") return;
+    if (!await confirmBox("Delete report", esc(`Delete this report?\n\n${r.storeName} · ${r.staffName||"Store level"} · ${r.questionnaireName} · by ${r.observerName} · ${fmtDate(r.submittedAt||r.updatedAt)}\n\nIt is removed from Reports, scorecards and the Excel export, and cannot be undone.`).replace(/\n/g,"<br>"), "Delete report")) return;
+    try { await B.remove("reports", r.id); toast("Report deleted."); go("reports"); } catch(x){ toast("Delete failed: " + x.message, 5000); } }); };
 
 /* ---------- Excel export: one workbook, store level and individual level on separate sheets ---------- */
 function answerText(it){
