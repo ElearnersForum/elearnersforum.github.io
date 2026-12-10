@@ -1429,7 +1429,7 @@ function snapshotItems(qn){
   const order = modulesSorted().map(m=>m.id);
   return (qn.questionIds||[]).map(id=>byId("questions",id)).filter(Boolean).map((q,i)=>({q,i}))
     .sort((a,b)=>(order.indexOf(a.q.moduleId)-order.indexOf(b.q.moduleId))||(a.i-b.i)).map(x=>x.q)
-    .map(q=>({qid:q.id, text:q.text, moduleId:q.moduleId, moduleName:nameOf("modules",q.moduleId), qtype:q.qtype||"rating", guidance:q.guidance||"",
+    .map(q=>({qid:q.id, text:q.text, moduleId:q.moduleId, moduleName:nameOf("modules",q.moduleId), qtype:({scale03:"rating", scale03o:"rating5o"})[q.qtype] || q.qtype || "rating", guidance:q.guidance||"",
       options:q.options||"", cols:q.cols||"", rows:q.rows||"", scaleMin:q.scaleMin??"", scaleMax:q.scaleMax??"", scaleLow:q.scaleLow||"", scaleHigh:q.scaleHigh||"", noScore:q.noScore||"", value:null, comment:""}));
 }
 async function openVisitForm(qnId, fresh){
@@ -1437,7 +1437,7 @@ async function openVisitForm(qnId, fresh){
   if (!fresh) { const who = normTxt(v.staff); const ex = myDrafts().filter(r => r.visitId===v.id && r.questionnaireId===qnId && normTxt(r.staffName) === who).sort((a,b)=>b.updatedAt-a.updatedAt)[0]; if (ex) return go("form", {reportId:ex.id}); }
   const now = Date.now(), client = byId("clients", store.clientId) || {};
   const id = await B.add("reports", { visitId:v.id, observerId:S.me.obsId, observerName:S.me.name, storeId:store.id, storeName:store.name, clientId:store.clientId||"", clientName:client.name||"",
-    locationName:nameOf("locations", store.locationId||client.locationId), questionnaireId:qn.id, questionnaireName:qn.name, instructions:[qn.description, qn.instructions].filter(Boolean).join("\n\n"),
+    locationName:nameOf("locations", store.locationId||client.locationId), questionnaireId:qn.id, questionnaireName:qn.name, instructions:fix1to5([qn.description, qn.instructions].filter(Boolean).join("\n\n")),
     staffName: fresh ? "" : (v.staff||""), staffRole: isForEveryone(qn) ? (fresh ? "" : (v.role||"")) : (qRoles(qn).find(r => normRole(r)===normRole(v.role)) || qRoles(qn)[0]), status:"draft", startedAt:now, updatedAt:now, items:snapshotItems(qn), remarks:"", score:0, max:0, pct:null });
   setTimeout(()=>go("form", {reportId:id}), 0);
 }
