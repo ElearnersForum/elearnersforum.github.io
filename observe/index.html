@@ -2012,9 +2012,9 @@ async function exportExcel(rs){
 }
 
 /* ---------- scorecards ---------- */
-function scData(){
+function scData(withUnscored=false){
   const days = {all:0,"30":30,"90":90,"365":365}[S.scRange];
-  return DB.reports.filter(r => r.status==="submitted" && r.pct != null && (S.me.role==="admin" || r.observerId===S.me.obsId) && (!S.scClient || r.clientId===S.scClient) && (!S.scForm || r.questionnaireName===S.scForm) && (!days || r.submittedAt >= Date.now()-days*864e5));
+  return DB.reports.filter(r => r.status==="submitted" && (withUnscored || r.pct != null) && (S.me.role==="admin" || r.observerId===S.me.obsId) && (!S.scClient || r.clientId===S.scClient) && (!S.scForm || r.questionnaireName===S.scForm) && (!days || r.submittedAt >= Date.now()-days*864e5));
 }
 const avg = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : null;
 function aggModules(rs){ const t={}; rs.forEach(r=>Object.entries(scoreItems(r.items).mods).forEach(([k,m])=>{ t[k]=t[k]||{s:0,m:0}; t[k].s+=m.s; t[k].m+=m.m; })); return Object.entries(t).map(([k,m])=>[k, m.m?m.s/m.m*100:null]); }
@@ -2023,17 +2023,17 @@ function questionAvg(rs){ const t={}; rs.forEach(r=>r.items.forEach(it=>{ const 
 const personKey = r => normUser(r.staffName) + "|" + r.storeId;
 
 function renderDashboard(){
-  const rs = scData();
+  const rs = scData(), rsAll = scData(true);
   const clients = [...new Map(DB.reports.filter(r=>r.status==="submitted").map(r=>[r.clientId,r.clientName])).entries()].sort((a,b)=>String(a[1]).localeCompare(b[1]));
-  const forms = [...new Set(DB.reports.filter(r=>r.status==="submitted"&&r.pct!=null).map(r=>r.questionnaireName))].sort();
+  const forms = [...new Set(DB.reports.filter(r=>r.status==="submitted"&&(S.scMode==="person"||r.pct!=null)).map(r=>r.questionnaireName))].sort();
   const head = `<div class="pagehead"><div><h1>Scorecards</h1><p>Interactive client-level and individual performance from submitted observations.</p></div>
     <div class="seg" role="tablist"><button type="button" data-m="client" class="${S.scMode==="client"?"on":""}">Client level</button><button type="button" data-m="person" class="${S.scMode==="person"?"on":""}">Individual</button></div></div>
     <div class="filters"><select id="scc"><option value="">All clients</option>${clients.map(([k,l])=>`<option value="${esc(k)}" ${k===S.scClient?"selected":""}>${esc(l)}</option>`).join("")}</select>
     <select id="scf"><option value="">All questionnaires</option>${forms.map(f=>`<option value="${esc(f)}" ${f===S.scForm?"selected":""}>${esc(f)}</option>`).join("")}</select>
     <select id="scr">${[["all","All time"],["30","Last 30 days"],["90","Last 90 days"],["365","Last 12 months"]].map(([k,l])=>`<option value="${k}" ${k===S.scRange?"selected":""}>${l}</option>`).join("")}</select>
-    ${S.scMode==="person" ? personSelect(rs) : ""}</div>`;
-  if (!rs.length) return head + `<div class="card empty">No submitted observations for this selection yet.</div>`;
-  return head + (S.scMode==="client" ? clientCard(rs) : personCard(rs));
+    ${S.scMode==="person" ? personSelect(rsAll) : ""}</div>`;
+  if (!(S.scMode==="person" ? rsAll : rs).length) return head + `<div class="card empty">No submitted observations for this selection yet.</div>`;
+  return head + (S.scMode==="client" ? clientCard(rs) : personCard(rs, rsAll));
 }
 function personSelect(rs){
   const people = [...new Map(rs.filter(r=>r.staffName).map(r=>[personKey(r), `${r.staffName} — ${r.storeName}`])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
@@ -2066,9 +2066,15 @@ function sfList(qa){
   return `<p class="small" style="margin:12px 0 4px"><b>Strengths</b></p><ul class="list-plain" style="list-style:none;padding:0">${li(top)}</ul>
     ${low.length?`<p class="small" style="margin:14px 0 4px"><b>Focus areas</b></p><ul class="list-plain" style="list-style:none;padding:0">${li(low)}</ul>`:""}`;
 }
-function personCard(all){
+function personCard(all, allWithUnscored){
   const rs = all.filter(r=>personKey(r)===S.scPerson).sort((a,b)=>a.submittedAt-b.submittedAt);
-  if (!rs.length) return `<div class="card empty">No observations with a named team member for this selection. Enter the team member’s name when starting forms such as the customer journey.</div>`;
+  const every = (allWithUnscored||all).filter(r=>personKey(r)===S.scPerson).sort((a,b)=>a.submittedAt-b.submittedAt);
+  const obsTable = `<div class="card"><h3>Observations</h3><table class="t" style="border:0;margin-top:8px"><tbody>${[...every].reverse().map(r=>`<tr class="click" data-r="${esc(r.id)}"><td data-l="Date">${fmtDate(r.submittedAt)}</td><td data-l="Form">${esc(r.questionnaireName.split(" · ")[0])}</td><td data-l="Observer">${esc(r.observerName)}</td><td data-l="Score">${r.pct==null?`<span class="pill">Not scored</span>`:`<span class="pill ${rag(r.pct)}">${pctTxt(r.pct)}</span>`}</td></tr>`).join("")}</tbody></table></div>`;
+  if (!every.length) return `<div class="card empty">No observations with a named team member for this selection. Enter the team member’s name when starting forms such as the customer journey.</div>`;
+  if (!rs.length) return `<div class="kpis"><div class="kpi"><div class="k">Observations</div><div class="v">${every.length}</div><div class="s">${esc(every.at(-1).storeName)}</div></div>
+    <div class="kpi"><div class="k">Latest</div><div class="v" style="font-size:18px">${fmtDate(every.at(-1).submittedAt)}</div></div>
+    <div class="kpi"><div class="k">Average score</div><div class="v">—</div><div class="s">no rated questions submitted yet</div></div></div>
+    <div class="grid g2">${obsTable}</div>`;
   const a = avg(rs.map(r=>r.pct)), last = rs[rs.length-1], mods = aggModules(rs).filter(m=>m[1]!=null).sort((x,y)=>y[1]-x[1]);
   const peer = avg(all.filter(r=>r.storeId===last.storeId).map(r=>r.pct));
   return `<div class="kpis"><div class="kpi"><div class="k">Average score</div><div class="v" style="color:var(--${rag(a)})">${pctTxt(a)}</div><div class="s">store average ${pctTxt(peer)}</div></div>
@@ -2078,7 +2084,7 @@ function personCard(all){
   <div class="grid g2"><div class="card"><h3>Module profile</h3><div class="chartbox"><canvas id="c2"></canvas></div></div>
     <div class="card"><h3>Score over time</h3><div class="chartbox"><canvas id="c3"></canvas></div></div>
     <div class="card"><h3>Strengths & focus areas</h3>${sfList(questionAvg(rs))}</div>
-    <div class="card"><h3>Observations</h3><table class="t" style="border:0;margin-top:8px"><tbody>${[...rs].reverse().map(r=>`<tr class="click" data-r="${esc(r.id)}"><td data-l="Date">${fmtDate(r.submittedAt)}</td><td data-l="Observer">${esc(r.observerName)}</td><td data-l="Score"><span class="pill ${rag(r.pct)}">${pctTxt(r.pct)}</span></td></tr>`).join("")}</tbody></table></div></div>
+    ${obsTable}</div>
   <script type="application/json" id="cdata">${JSON.stringify({radar:true, c2:mods, c3:rs.map(r=>[fmtDate(r.submittedAt), r.pct])}).replace(/</g,"\\u003c")}<\/script>`;
 }
 AFTER.dashboard = () => {
