@@ -328,6 +328,8 @@ nav.tabs.side{transition:transform .2s ease}
 .sticky .btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
 .q.jump{box-shadow:0 0 0 3px var(--accent) inset;transition:box-shadow .3s}
 @media (max-width:720px){ .sticky .sbtns{width:100%} .sticky .sbtns .btn{flex:1} }
+
+.banner.warn{background:#fdecec;border-color:#f3b4b4;color:#8a1c1c}
 </style>
 </head>
 <body>
@@ -3094,7 +3096,10 @@ const NAV = {
     ["Account", [["profile","My profile"]]]
   ]
 };
-function go(v, extra={}){ Object.assign(S, extra); S.view = v; S.formReady = false; S.shareReady = false; render(); window.scrollTo(0,0); }
+function go(v, extra={}){
+  if (S.view === "preview" && S.pvTouched && v !== "preview") { // answers typed in a preview are not saved: ask before leaving
+    confirmBox("Leave the preview?", "Answers typed in the preview are <b>not saved</b> and will be lost if you leave.", "Leave preview").then(ok => { if (ok) { S.pvTouched = false; go(v, extra); } }); return; }
+  Object.assign(S, extra); S.view = v; S.formReady = false; S.shareReady = false; render(); window.scrollTo(0,0); }
 
 const sideShut = () => { try { return JSON.parse(localStorage.getItem("ef-side-shut") || "[]"); } catch(e){ return []; } };
 const wide = () => window.matchMedia("(min-width:901px)").matches;
@@ -4104,7 +4109,12 @@ function renderAttend(v){
 
 /* ---------- admin preview: the observer's screens, nothing saved ---------- */
 let pvItems = null;
-function pvRefresh(){ S.forceRender = true; try { render(); } finally { S.forceRender = false; } window.scrollTo(0,0); }
+function pvTouch(){ if (S.pvTouched) return; S.pvTouched = true;
+  const f = $("#pvForm"); if (f && !$("#pvWarn")) f.insertAdjacentHTML("afterbegin", `<div class="banner warn" id="pvWarn"><b>Preview — these answers are NOT saved.</b> They disappear if you refresh or leave this page. To record a real observation, use <b>Fill in for …</b> in the list above.</div>`);
+  toast("Preview only — answers typed here are not saved.", 4000); }
+window.addEventListener("beforeunload", e => { if (S.view === "preview" && S.pvTouched) { e.preventDefault(); e.returnValue = ""; } });
+async function pvSafe(fn, undo){ if (S.pvTouched && !await confirmBox("Discard the preview answers?", "Answers typed in the preview are <b>not saved</b> and will be cleared.", "Continue")) { undo && undo(); return; } fn(); }
+function pvRefresh(){ S.pvTouched = false; S.forceRender = true; try { render(); } finally { S.forceRender = false; } window.scrollTo(0,0); }
 function renderPreview(){
   const pv = S.pv || (S.pv = {uid:"", storeId:"", role:"", qnId:"", from:"observers"});
   const u = pv.uid ? byId("users", pv.uid) : null;
@@ -4121,10 +4131,10 @@ function renderPreview(){
     const sel = `<div class="card" style="margin-bottom:14px"><div class="grid g2" style="gap:10px">
       <div><label class="f" for="pvStore" style="margin-top:0">Store${mine.length ? "" : " (none assigned yet — showing all)"}</label><select id="pvStore">${stores.map(st=>`<option value="${esc(st.id)}" ${st.id===pv.storeId?"selected":""}>${esc(st.name)} · ${esc(nameOf("clients", st.clientId))}</option>`).join("")}</select></div>
       <div><label class="f" for="pvRole" style="margin-top:0">Team member’s designation</label>${roleSelect("pvRole", pv.role, "Store level (no designation)")}</div></div>
-      <div class="hint">${u.questionnaireIds?.length ? "Questionnaires ticked on this observer." : "No questionnaires ticked on this observer, so they see the ones assigned to the store’s client."} ${all.length} in total for this store; ${qns.length} for ${pv.role ? esc(pv.role) : "store level"}.</div></div>`;
+      <div class="hint"><b>Preview</b> shows the form and saves nothing. <b>Fill in for ${esc(u.name.split(" ")[0])}</b> starts a real form under ${esc(u.name)}’s name that saves as you go. ${u.questionnaireIds?.length ? "Questionnaires ticked on this observer." : "No questionnaires ticked on this observer, so they see the ones assigned to the store’s client."} ${all.length} in total for this store; ${qns.length} for ${pv.role ? esc(pv.role) : "store level"}.</div></div>`;
     if (!qns.some(q => q.id === pv.qnId)) pv.qnId = qns[0]?.id || "";
     list = sel + `<div class="card person" style="margin-bottom:16px"><div class="small" style="font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)">Forms the observer gets</div>
-      ${qns.length ? qns.map(q => `<div class="frow"><span style="flex:1;min-width:200px"><b>${esc(q.name)}</b><br><span class="small muted">${(q.questionIds||[]).filter(id=>byId("questions",id)).length} question(s)${qRoles(q).length ? " · for " + esc(qRoles(q).join(", ")) : " · for everyone"}</span></span>${q.id===pv.qnId ? `<span class="pill ok">Showing below</span>` : `<button class="btn ghost sm" data-pvopen="${esc(q.id)}">Preview</button>`}</div>`).join("")
+      ${qns.length ? qns.map(q => `<div class="frow"><span style="flex:1;min-width:200px"><b>${esc(q.name)}</b><br><span class="small muted">${(q.questionIds||[]).filter(id=>byId("questions",id)).length} question(s)${qRoles(q).length ? " · for " + esc(qRoles(q).join(", ")) : " · for everyone"}</span></span>${q.id===pv.qnId ? `<span class="pill ok">Showing below</span>` : `<button class="btn ghost sm" data-pvopen="${esc(q.id)}">Preview</button>`}<button class="btn sm" data-pvfill="${esc(q.id)}" title="Start a real form under ${esc(u.name)}’s name — it saves as you go and you can submit it on their behalf">Fill in for ${esc(u.name.split(" ")[0])}</button></div>`).join("")
         : `<p class="muted" style="padding:12px 0">${store ? `Nothing to show: no questionnaire is assigned for ${pv.role ? esc(pv.role) : "store level"} at this store.` : "No stores yet."}</p>`}</div>`;
   }
   const qn = byId("questionnaires", pv.qnId);
@@ -4150,12 +4160,27 @@ function pvLive(){
   (S.pvGroups||[]).forEach((g,gi) => { const its = g.idx.map(i=>pvItems[i]); const c = $("#mc"+gi); if (c) c.textContent = `${its.filter(filledItem).length}/${its.length}`;
     const p = $("#mp"+gi); if (p) { const s2 = scoreItems(its); p.textContent = s2.max ? pctTxt(s2.pct) : "—"; p.className = "pill " + (s2.max ? rag(s2.pct) : ""); } });
 }
+async function adminFillFor(u, store, qn, role){
+  if (S.me.role !== "admin" || !u || !store || !qn) return;
+  const now = Date.now(), client = byId("clients", store.clientId) || {};
+  try {
+    const id = await B.add("reports", { visitId:rid(), observerId:u.obsId, observerName:u.name, storeId:store.id, storeName:store.name, clientId:store.clientId||"", clientName:client.name||"",
+      locationName:nameOf("locations", store.locationId||client.locationId), questionnaireId:qn.id, questionnaireName:qn.name, instructions:fix1to5([qn.description, qn.instructions].filter(Boolean).join("\n\n")),
+      staffName:"", staffRole: isForEveryone(qn) ? (role||"") : (qRoles(qn).find(r => normRole(r)===normRole(role)) || qRoles(qn)[0]), status:"draft", startedAt:now, updatedAt:now, items:snapshotItems(qn), remarks:"", score:0, max:0, pct:null,
+      startedByAdmin:true, startedBy:S.me.name });
+    S.pvTouched = false; toast(`Real form started for ${u.name} — answers save as you go. Enter the participant’s name at the top.`, 5000);
+    setTimeout(() => go("form", {reportId:id}), 0);
+  } catch(e){ toast("Could not start the form: " + e.message, 6000); }
+}
 AFTER.preview = () => {
   const pv = S.pv;
+  document.querySelectorAll("[data-pvfill]").forEach(b => b.onclick = async () => { b.disabled = true; const u = byId("users", pv.uid), store = byId("stores", pv.storeId), qn = byId("questionnaires", b.dataset.pvfill);
+    if (S.pvTouched && !await confirmBox("Start a real form", "The answers tried in the preview are not saved and won’t be carried over. Start a new, empty form for " + esc(u.name) + "?", "Start form")) { b.disabled = false; return; }
+    adminFillFor(u, store, qn, pv.role); });
   $("#pvBack").onclick = () => go(pv.from === "questionnaires" ? "questionnaires" : "observers");
-  $("#pvStore") && ($("#pvStore").onchange = e => { pv.storeId = e.target.value; pv.qnId = ""; pvRefresh(); });
-  $("#pvRole") && ($("#pvRole").onchange = e => { pv.role = e.target.value; pv.qnId = ""; pvRefresh(); });
-  document.querySelectorAll("[data-pvopen]").forEach(b => b.onclick = () => { pv.qnId = b.dataset.pvopen; pvRefresh(); setTimeout(()=>$("#pvForm")?.scrollIntoView({behavior:"smooth"}), 50); });
+  $("#pvStore") && ($("#pvStore").onchange = e => pvSafe(() => { pv.storeId = e.target.value; pv.qnId = ""; pvRefresh(); }, () => { e.target.value = pv.storeId; }));
+  $("#pvRole") && ($("#pvRole").onchange = e => pvSafe(() => { pv.role = e.target.value; pv.qnId = ""; pvRefresh(); }, () => { e.target.value = pv.role; }));
+  document.querySelectorAll("[data-pvopen]").forEach(b => b.onclick = () => pvSafe(() => { pv.qnId = b.dataset.pvopen; pvRefresh(); setTimeout(()=>$("#pvForm")?.scrollIntoView({behavior:"smooth"}), 50); }));
   if (!pvItems) return;
   const v = $("#pvForm");
   const setOpen = (gi, open) => { const sec = $("#mod"+gi); if (!sec) return; sec.classList.toggle("closed", !open); sec.querySelector(".mhead").setAttribute("aria-expanded", String(open)); };
@@ -4168,9 +4193,10 @@ AFTER.preview = () => {
     else { it.value = (String(it.value) === val) ? null : (["rating","scale03","scale03o","rating5o","stars","likert","scale","rating10"].includes(it.qtype) && val!=="na" && val!=="nobs" ? +val : val);
       b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", it.value !== null && (it.qtype === "stars" && x.dataset.v !== "na" ? +x.dataset.v <= +it.value : x.dataset.v === String(it.value))));
       if (it.qtype === "tick") { const cb = b.closest(".q").querySelector("input[data-tick]"); if (cb) cb.checked = false; } }
-    pvLive(); });
-  v.querySelectorAll("input[data-tick]").forEach(c => c.onchange = () => { pvItems[+c.dataset.tick].value = c.checked; c.closest(".q").querySelectorAll(".rate button").forEach(x => x.classList.remove("on")); pvLive(); });
-  v.querySelectorAll("[data-val]").forEach(el => el.oninput = () => { pvItems[+el.dataset.val].value = el.value === "" ? null : el.value; pvLive(); });
+    pvTouch(); pvLive(); });
+  v.querySelectorAll("input[data-tick]").forEach(c => c.onchange = () => { pvTouch(); pvItems[+c.dataset.tick].value = c.checked; c.closest(".q").querySelectorAll(".rate button").forEach(x => x.classList.remove("on")); pvLive(); });
+  v.querySelectorAll("[data-val]").forEach(el => el.oninput = () => { pvTouch(); pvItems[+el.dataset.val].value = el.value === "" ? null : el.value; pvLive(); });
+  v.querySelectorAll("textarea, input[type=text], input[type=number], input[type=time], input[type=date]").forEach(el => el.addEventListener("input", pvTouch));
   let st = document.body.querySelector(".sticky"); if (!st) { st = document.createElement("div"); st.className = "sticky"; document.body.appendChild(st); }
   const who = pv.role ? "team member" : "store level";
   st.innerHTML = `<div class="in"><div><div class="small" style="color:var(--night-muted)">Live score</div><div class="score" id="lsc">—</div></div>
