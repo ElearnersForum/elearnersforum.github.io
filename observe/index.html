@@ -3815,13 +3815,14 @@ const draftProgress = r => { const its = (r.items||[]).filter(it => it.qtype !==
 function draftListHTML(){
   const ds = myDrafts().sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)), isAdmin = S.me.role === "admin";
   if (!ds.length) return isAdmin ? "" : "";
-  return `<div class="card" style="margin-bottom:18px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="flex:1">Drafts <span class="pill draft" style="vertical-align:middle">${ds.length}</span></h3><span class="small muted">Saved, not submitted — Continue picks up at the first unanswered question.</span></div>
+  return `<div class="card" style="margin-bottom:18px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="flex:1">Drafts <span class="pill draft" style="vertical-align:middle">${ds.length}</span></h3><span class="small muted">Saved, not submitted — Continue picks up at the first unanswered question.${isAdmin ? " As admin you can submit a completed draft on the observer’s behalf." : ""}</span></div>
     <table class="t" style="border:0;box-shadow:none;margin-top:8px"><thead><tr><th>Last saved</th><th>Store</th><th>Participant</th><th>Questionnaire</th>${isAdmin?"<th>Observer</th>":""}<th>Progress</th><th></th></tr></thead><tbody>
     ${ds.map(r => { const [f,t] = draftProgress(r); return `<tr><td data-l="Last saved">${fmtDT(r.updatedAt||r.startedAt)}</td><td data-l="Store"><b>${esc(r.storeName)}</b></td><td data-l="Participant">${esc(r.staffName||"Store level")}${r.staffRole?`<div class="small muted">${esc(r.staffRole)}</div>`:""}</td>
       <td data-l="Questionnaire">${esc(r.questionnaireName.split(" · ")[0])}</td>${isAdmin?`<td data-l="Observer">${esc(r.observerName)}</td>`:""}<td data-l="Progress"><span class="pill ${f>=t?"good":"draft"}">${f}/${t} answered</span></td>
-      <td class="act"><div class="acts"><button class="btn sm" data-dcont="${esc(r.id)}">Continue</button><button class="btn danger sm" data-ddel="${esc(r.id)}">${isAdmin?"Delete":"Discard"}</button></div></td></tr>`; }).join("")}</tbody></table></div>`;
+      <td class="act"><div class="acts"><button class="btn sm" data-dcont="${esc(r.id)}">Continue</button>${isAdmin?`<button class="btn sm" data-dsub="${esc(r.id)}" title="Submit on behalf of ${esc(r.observerName)}">Submit</button>`:""}<button class="btn danger sm" data-ddel="${esc(r.id)}">${isAdmin?"Delete":"Discard"}</button></div></td></tr>`; }).join("")}</tbody></table></div>`;
 }
 function bindDraftList(){
+  document.querySelectorAll("[data-dsub]").forEach(b => b.onclick = () => adminSubmit(b.dataset.dsub));
   document.querySelectorAll("[data-dcont]").forEach(b => b.onclick = () => { const r = byId("reports", b.dataset.dcont); if (!r) return;
     if (r.visitId) S.visit = {id:r.visitId, storeId:r.storeId, startedAt:r.startedAt||Date.now(), staff:r.staffName||"", role:r.staffRole||""};
     S.jumpFirst = true; go("form", {reportId:r.id}); });
@@ -3982,12 +3983,31 @@ async function submitPerson(key){
   try { await sendPersonAlert(done, name, role, bad.map(x => x.q.name)); for (const r of done) B.update("reports", r.id, {emailStatus:"sent"}).catch(()=>{}); toast(`${name}’s observation submitted and admin notified ✓`); }
   catch(err){ for (const r of done) B.update("reports", r.id, {emailStatus:"failed"}).catch(()=>{}); toast("Submitted. The alert email could not be sent: " + err.message, 5000); }
 }
+/* admin: submit an observer's saved draft as it stands — answers are not touched */
+async function adminSubmit(rid0, fromForm=false){
+  if (S.me.role !== "admin") return;
+  const r = byId("reports", rid0); if (!r || r.status !== "draft") return toast("This form is no longer a draft.");
+  const who = r.staffName || "store level", form = r.questionnaireName.split(" · ")[0], miss = missingItems(r.items||[]);
+  if (miss.length) { openModal("Not complete yet", `<p><b>${esc(form)}</b> for <b>${esc(who)}</b> still needs ${miss.length} answer(s) before it can be submitted.</p><p class="small muted" style="margin-top:6px">Everything already entered is kept.</p>`,
+      [{label:"Close", cls:"ghost"}, ...(fromForm ? [] : [{label:"Open the form", fn:()=>{ setTimeout(()=>{ S.jumpFirst = true; if (r.visitId) S.visit = {id:r.visitId, storeId:r.storeId, startedAt:r.startedAt||Date.now(), staff:r.staffName||"", role:r.staffRole||""}; go("form",{reportId:r.id}); },0); }}])]);
+    if (fromForm) { const i = r.items.indexOf(miss[0]); const q = $("#q"+i); q?.scrollIntoView({behavior:"smooth", block:"center"}); miss.forEach(it => $("#q"+r.items.indexOf(it))?.classList.add("missing")); }
+    return; }
+  const sc = scoreItems(r.items);
+  if (!await confirmBox("Submit on behalf of the observer", `Submit <b>${esc(form)}</b> for <b>${esc(who)}</b>${r.staffRole?` (${esc(r.staffRole)})`:""} on behalf of <b>${esc(r.observerName)}</b>?${sc.max?` Score: <b>${pctTxt(sc.pct)}</b>.`:""}<br><br>The answers are submitted exactly as entered, the report stays under ${esc(r.observerName)}’s name, and it is marked as submitted by you.`, "Submit")) return;
+  const now = Date.now(), upd = {score:sc.score, max:sc.max, pct:sc.pct, updatedAt:now, submittedAt:now, status:"submitted", submissionId:rid(), submittedBy:S.me.name, submittedByAdmin:true};
+  try { await B.update("reports", r.id, upd); } catch(e){ return toast("Could not submit: " + e.message, 5000); }
+  if (fromForm) { document.body.querySelector(".sticky")?.remove(); draft = null; dirty = false; go("dashboard"); }
+  toast(`${form} for ${who} submitted on behalf of ${r.observerName}. Sending alert email…`, 3000);
+  try { await sendPersonAlert([{...r, ...upd}], r.staffName || "Store level", r.staffRole || "", []); B.update("reports", r.id, {emailStatus:"sent"}).catch(()=>{}); toast("Submitted and alert email sent ✓"); }
+  catch(err){ B.update("reports", r.id, {emailStatus:"failed"}).catch(()=>{}); toast("Submitted. The alert email could not be sent: " + err.message, 5000); }
+}
 async function sendPersonAlert(reports, name, role, pendingNames){
   const key = alertCfg().web3formsKey; if (!key) throw new Error("Email alerts aren’t switched on yet. Ask the admin to add the access key in Settings.");
   const r0 = reports[0], body = { access_key:key, from_name:"Store Observation Tracker",
     subject:`Observation submitted – ${name}${role?` (${role})`:""} · ${r0.storeName}`,
     "Observer": r0.observerName, "Client": r0.clientName, "Store": r0.storeName, "Location": r0.locationName || "",
     "Team member observed": name + (role ? ` (${role})` : ""), "Forms submitted": String(reports.length), "Submitted at": fmtDT(reports[0].submittedAt) };
+  if (r0.submittedByAdmin) body["Submitted by"] = `${r0.submittedBy} (admin, on behalf of ${r0.observerName})`;
   reports.forEach((r, i) => { const sc = scoreItems(r.items); body[`Form ${i+1}`] = `${r.questionnaireName} — ${sc.max ? `${pctTxt(sc.pct)} (${sc.score}/${sc.max})` : "notes, not scored"}${r.remarks ? ` · Remarks: ${r.remarks}` : ""}`; });
   if (pendingNames && pendingNames.length) body["Still pending (to be submitted later)"] = pendingNames.join("; ");
   body["Open the app"] = location.origin + location.pathname;
@@ -4170,7 +4190,7 @@ function renderForm(v){
   const groups = []; draft.items.forEach((it,i) => { let g = groups.find(x=>x.name===it.moduleName); if (!g) groups.push(g={name:it.moduleName, idx:[]}); g.idx.push(i); });
   v.innerHTML = (B.mode==="demo"?`<div class="banner"><b>Demo mode</b> — data is kept only in this browser.</div>`:"") + `
   ${visitTabs()}
-  <div class="pagehead"><div><h1>${esc(draft.storeName)}</h1><p>${esc(draft.questionnaireName)} · started ${fmtDT(draft.startedAt)}</p></div><button class="btn ghost" id="back">${draft.visitId ? (draft.staffName ? `← All of ${esc(draft.staffName)}’s forms` : "← All store-level forms") : "← Save & exit"}</button></div>
+  <div class="pagehead"><div><h1>${esc(draft.storeName)}</h1><p>${esc(draft.questionnaireName)} · started ${fmtDT(draft.startedAt)}</p></div><button class="btn ghost" id="back">${S.me.role === "admin" && draft.observerId !== S.me.obsId ? "← Back to drafts" : draft.visitId ? (draft.staffName ? `← All of ${esc(draft.staffName)}’s forms` : "← All store-level forms") : "← Save & exit"}</button></div>
   <div class="obs-head"><div><span>Client</span>${esc(draft.clientName)}</div><div><span>Date</span>${fmtDate(draft.startedAt)}</div><div><span>Observer</span>${esc(draft.observerName)}</div></div>
   <div class="card" style="margin-bottom:14px;padding:12px 16px"><div class="grid g2" style="gap:10px"><div><label class="f" for="fStaff" style="margin-top:0">Team member(s) observed</label><input type="text" id="fStaff" value="${esc(draft.staffName||"")}" placeholder="Leave blank for store-level forms"></div><div><label class="f" for="fRole" style="margin-top:0">Designation</label>${roleSelect("fRole", draft.staffRole, "— Not set —")}</div></div></div>
   ${draft.instructions?`<details class="card" style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:700">Instructions & ground rules</summary><p class="small" style="white-space:pre-wrap;margin-top:8px">${esc(draft.instructions)}</p></details>`:""}
@@ -4182,7 +4202,7 @@ function renderForm(v){
   let st = document.body.querySelector(".sticky"); if (!st) { st = document.createElement("div"); st.className = "sticky"; document.body.appendChild(st); }
   st.innerHTML = `<div class="in"><div><div class="small" style="color:var(--night-muted)">Live score</div><div class="score" id="lsc">—</div></div>
     <div class="prog"><div class="small">${draft.visitId ? `<span id="lperson"></span> · ` : ""}<span id="lans">0/0 answered</span> · <span class="saved" id="lsv">Saved</span></div><div class="track"><div class="fill" id="lpb" style="width:0"></div></div></div>
-    <div class="sbtns"><button class="btn ghost" id="saveExit" title="Save everything so far as a draft and return to the home screen">Save and exit</button><button class="btn" id="submitR">${draft.visitId ? `Submit for ${esc(draft.staffName || "store level")}` : "Submit report"}</button></div></div>`;
+    <div class="sbtns"><button class="btn ghost" id="saveExit" title="Save everything so far as a draft and return to the home screen">Save and exit</button><button class="btn" id="submitR">${S.me.role === "admin" && draft.observerId !== S.me.obsId ? `Submit on behalf of ${esc(draft.observerName)}` : draft.visitId ? `Submit for ${esc(draft.staffName || "store level")}` : "Submit report"}</button></div></div>`;
   v.querySelectorAll(".rate button").forEach(b => b.onclick = () => { const i=+b.dataset.i; const it=draft.items[i]; const val = b.dataset.v;
     if (it.qtype === "multi") { if (val === "na") it.value = it.value === "na" ? null : "na"; else { const a = Array.isArray(it.value) ? [...it.value] : []; const k = a.indexOf(val); k>=0 ? a.splice(k,1) : a.push(val); it.value = a.length ? a : null; }
       b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", Array.isArray(it.value) ? it.value.includes(x.dataset.v) : it.value === x.dataset.v));
@@ -4210,7 +4230,9 @@ function renderForm(v){
   $("#collapseAll") && ($("#collapseAll").onclick = () => groups.forEach((g,gi) => setOpen(gi, false)));
   $("#expandAll") && ($("#expandAll").onclick = () => groups.forEach((g,gi) => setOpen(gi, true)));
   S.openSection = setOpen;
-  $("#back").onclick = async () => { await flushDraft(); const vid = draft?.visitId; document.body.querySelector(".sticky")?.remove(); draft = null;
+  $("#back").onclick = async () => { await flushDraft();
+    if (S.me.role === "admin" && draft && draft.observerId !== S.me.obsId) { document.body.querySelector(".sticky")?.remove(); draft = null; return go("dashboard"); }
+    const vid = draft?.visitId; document.body.querySelector(".sticky")?.remove(); draft = null;
     if (vid) { const r = byId("reports", S.reportId); const vis = S.visit?.id === vid ? S.visit : {id:vid, storeId:r?.storeId, startedAt:r?.startedAt||Date.now(), staff:"", role:""};
       if (r) { vis.staff = r.staffName || ""; vis.role = r.staffRole || vis.role; } go("visit", {visit: vis}); } else go("observe"); };
   $("#saveExit").onclick = async e => { e.target.disabled = true; e.target.textContent = "Saving…";
@@ -4223,6 +4245,7 @@ function renderForm(v){
     if (i >= 0) setTimeout(() => { const q = $("#q"+i), sec = q?.closest(".module"); if (sec?.classList.contains("closed")) setOpen(+sec.id.slice(3), true);
       q?.scrollIntoView({behavior:"smooth", block:"center"}); q?.classList.add("jump"); setTimeout(() => q?.classList.remove("jump"), 2200); }, 150); }
   $("#submitR").onclick = async () => {
+    if (S.me.role === "admin" && draft.observerId !== S.me.obsId) { dirty = true; await flushDraft(); if (dirty) return toast("Not saved — check your connection and try again.", 5000); return adminSubmit(draft.id, true); }
     if (!draft.visitId) return submitReport(groups);
     const miss = missingItems(draft.items);
     document.querySelectorAll(".q.missing").forEach(e=>e.classList.remove("missing"));
@@ -4235,6 +4258,7 @@ function renderForm(v){
 }
 const S03_TIPS = {0:"Not done",1:"Attempted, with clear gaps",2:"Done, with small gaps",3:"Done well and consistently; a model for others",na:"Did not apply in this interaction"};
 function visitTabs(){
+  if (S.me.role === "admin" && draft && draft.observerId !== S.me.obsId) return ""; // admin working on an observer's draft
   if (!draft?.visitId) return "";
   if (!S.visit || S.visit.id !== draft.visitId) S.visit = {id:draft.visitId, storeId:draft.storeId, startedAt:draft.startedAt, staff:"", role:""};
   const store = byId("stores", draft.storeId); const rs = visitReports(), role = draft.staffRole || S.visit.role, who = normTxt(draft.staffName);
@@ -4447,7 +4471,7 @@ function renderReport(){
     return `<b>${esc(v)}</b>`; };
   const tbl = it => { const rl = lines(it.rows), cols = lines(it.cols); const rows = tableValue(it).map((row,ri)=>({row,ri})).filter(x=>rl.length || x.row.some(c=>String(c).trim()));
     return rows.length ? `<div style="overflow-x:auto;margin-top:6px"><table class="t grid-in"><thead><tr>${rl.length?"<th></th>":""}${cols.map(c=>`<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(({row,ri})=>`<tr>${rl.length?`<th scope="row">${esc(rl[ri])}</th>`:""}${cols.map((c,ci)=>`<td data-l="${esc(c)}">${esc(row[ci]||"")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="small muted">No entries.</div>`; };
-  return `<div class="pagehead"><div><h1>${esc(r.storeName)}${r.staffName?" — "+esc(r.staffName):""}</h1><p>${esc(r.clientName)} · ${esc(r.questionnaireName)} · ${r.status==="submitted"?"Submitted "+fmtDT(r.submittedAt):"In progress"}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${S.me.role==="admin"?`<button class="btn danger" id="delRep">Delete report</button>`:""}<button class="btn ghost" id="back">← Back</button></div></div>
+  return `<div class="pagehead"><div><h1>${esc(r.storeName)}${r.staffName?" — "+esc(r.staffName):""}</h1><p>${esc(r.clientName)} · ${esc(r.questionnaireName)} · ${r.status==="submitted"?"Submitted "+fmtDT(r.submittedAt)+(r.submittedByAdmin?` by ${esc(r.submittedBy)} (admin) on behalf of ${esc(r.observerName)}`:""):"In progress"}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${S.me.role==="admin"?`<button class="btn danger" id="delRep">Delete report</button>`:""}<button class="btn ghost" id="back">← Back</button></div></div>
   <div class="kpis"><div class="kpi"><div class="k">Overall score</div><div class="v" style="color:var(--${rag(sc.pct)||"ink"})">${pctTxt(sc.pct)}</div><div class="s">${sc.score} of ${sc.max} points</div></div>
   <div class="kpi"><div class="k">Observer</div><div class="v" style="font-size:20px">${esc(r.observerName)}</div></div>
   ${r.staffName?`<div class="kpi"><div class="k">Team member(s)</div><div class="v" style="font-size:20px">${esc(r.staffName)}</div><div class="s">${esc(r.staffRole||"")}</div></div>`:""}
