@@ -225,7 +225,7 @@ table.t{table-layout:auto;border-radius:14px;box-shadow:0 1px 2px rgba(11,30,91,
 .t .pill{white-space:nowrap}
 .t td.act{white-space:normal;text-align:right;min-width:96px}
 .t td.act .btn{margin:2px 0 2px 2px}
-@media (max-width:1100px){
+@media (max-width:1340px){
   .t,.t tbody,.t tr,.t td{display:block;width:100%}
   .t thead{display:none}
   .t tr{border-bottom:1px solid var(--line);padding:10px 4px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 0}
@@ -267,13 +267,13 @@ img,canvas,svg,video{max-width:100%}
 .acts .btn,.acts .btn.sm{width:112px;height:30px;min-height:30px;padding:0 8px;font-size:12px;white-space:nowrap;margin:0!important;box-shadow:none}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
 .chip{display:inline-block;background:var(--tint);border:1px solid #cfdcf3;color:var(--ink);border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:600;white-space:nowrap}
-@media (max-width:1100px){ .t td.act{width:auto} .acts{justify-content:start;grid-template-columns:repeat(auto-fill,112px)} }
+@media (max-width:1340px){ .t td.act{width:auto} .acts{justify-content:start;grid-template-columns:repeat(auto-fill,112px)} }
 
 .selbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 14px;margin:0 0 10px}
 .selbar .btn{margin-left:auto}
 .selcell{width:34px;text-align:center;cursor:default}
 .selcell input{width:18px;height:18px;cursor:pointer}
-@media (max-width:1100px){ .t td.selcell{grid-column:1/-1;text-align:left;padding:2px 12px} }
+@media (max-width:1340px){ .t td.selcell{grid-column:1/-1;text-align:left;padding:2px 12px} }
 
 .att{max-width:520px;margin:0 auto}
 .attfacts{border:1px solid var(--line);border-radius:12px;padding:4px 14px;margin-bottom:6px;background:var(--tint)}
@@ -323,6 +323,11 @@ nav.tabs.side{transition:transform .2s ease}
 .pwwrap input{width:100%;padding-right:46px}
 .pweye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:38px;height:38px;border:0;background:transparent;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;border-radius:8px}
 .pweye:hover{color:var(--ink);background:var(--tint)}
+
+.sticky .sbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.sticky .btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
+.q.jump{box-shadow:0 0 0 3px var(--accent) inset;transition:box-shadow .3s}
+@media (max-width:720px){ .sticky .sbtns{width:100%} .sticky .sbtns .btn{flex:1} }
 </style>
 </head>
 <body>
@@ -2707,7 +2712,7 @@ function confirmBox(title, msg, label="Confirm", cls="danger"){
 /* ---------- answer types & scoring ---------- */
 const QTYPES = [["shorttext","Short answer (not scored)"],["rating","Rating 1–5 (scored)"],["scale","Scale — linear, you set the range, e.g. 1–10 (scored)"],
   ["likert","Likert scale — Strongly disagree to Strongly agree (scored)"],["stars","Stars — 1 to 5 stars (scored)"],
-  ["done","Done / Not done / N/A — Done = 10, Not done = 0 (scored)"],["rating10","Rating 1–10 + N/A (scored)"],
+  ["done","Done / Partially done / Not done / N/A — 100% / 50% / 0 (scored)"],["rating10","Rating 1–10 + N/A (scored)"],
   ["rating5o","Rating 1–5 + N/O + N/A, evidence required (scored)"],["ynp","Yes / Partly / No (scored)"],["rating","Rating 1–5 (scored)"],["yesno","Yes / No + N/A (scored)"],
   ["tick","Seen tick-box (not scored)"],["choice","Single choice (not scored)"],["multi","Multi-select (not scored)"],["number","Number (not scored)"],
   ["date","Date (not scored)"],["time","Time (not scored)"],["text","Notes / comment (not scored)"],["table","Table (not scored)"]];
@@ -2722,7 +2727,7 @@ function itemPoints(it){ // [points, max] or null when not counted
   const v = it.value; if (!isScored(it) || v === null || v === undefined || v === "" || v === "na" || v === "nobs") return null;
   if (it.qtype === "yesno") return [v==="yes"?1:0, 1];
   if (it.qtype === "ynp") return [v==="yes"?2:v==="partly"?1:0, 2];
-  if (it.qtype === "done") return [v==="done"?10:0, 10];
+  if (it.qtype === "done") return [v==="done"?10:v==="partly"?5:0, 10];
   if (it.qtype === "likert") { const n = likertLabels(it).length; return [+v - 1, n - 1]; }
   if (it.qtype === "scale") { const [a,b] = scaleRange(it); return [+v - a, b - a]; }
   return [+v, SCORED[it.qtype]];
@@ -3805,20 +3810,37 @@ function resetPw(u){
 
 /* ---------- observer home: assigned stores ---------- */
 function myStores(){ return DB.stores.filter(s => (s.observerIds||[]).includes(S.me.obsId)).sort(sortName); }
-function myDrafts(){ return DB.reports.filter(r => r.observerId===S.me.obsId && r.status==="draft"); }
+function myDrafts(){ return DB.reports.filter(r => r.status==="draft" && (S.me.role === "admin" || r.observerId===S.me.obsId)); }
+const draftProgress = r => { const its = (r.items||[]).filter(it => it.qtype !== "tick"), f = its.filter(filledItem).length; return [f, its.length]; };
+function draftListHTML(){
+  const ds = myDrafts().sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)), isAdmin = S.me.role === "admin";
+  if (!ds.length) return isAdmin ? "" : "";
+  return `<div class="card" style="margin-bottom:18px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="flex:1">Drafts <span class="pill draft" style="vertical-align:middle">${ds.length}</span></h3><span class="small muted">Saved, not submitted — Continue picks up at the first unanswered question.</span></div>
+    <table class="t" style="border:0;box-shadow:none;margin-top:8px"><thead><tr><th>Last saved</th><th>Store</th><th>Participant</th><th>Questionnaire</th>${isAdmin?"<th>Observer</th>":""}<th>Progress</th><th></th></tr></thead><tbody>
+    ${ds.map(r => { const [f,t] = draftProgress(r); return `<tr><td data-l="Last saved">${fmtDT(r.updatedAt||r.startedAt)}</td><td data-l="Store"><b>${esc(r.storeName)}</b></td><td data-l="Participant">${esc(r.staffName||"Store level")}${r.staffRole?`<div class="small muted">${esc(r.staffRole)}</div>`:""}</td>
+      <td data-l="Questionnaire">${esc(r.questionnaireName.split(" · ")[0])}</td>${isAdmin?`<td data-l="Observer">${esc(r.observerName)}</td>`:""}<td data-l="Progress"><span class="pill ${f>=t?"good":"draft"}">${f}/${t} answered</span></td>
+      <td class="act"><div class="acts"><button class="btn sm" data-dcont="${esc(r.id)}">Continue</button><button class="btn danger sm" data-ddel="${esc(r.id)}">${isAdmin?"Delete":"Discard"}</button></div></td></tr>`; }).join("")}</tbody></table></div>`;
+}
+function bindDraftList(){
+  document.querySelectorAll("[data-dcont]").forEach(b => b.onclick = () => { const r = byId("reports", b.dataset.dcont); if (!r) return;
+    if (r.visitId) S.visit = {id:r.visitId, storeId:r.storeId, startedAt:r.startedAt||Date.now(), staff:r.staffName||"", role:r.staffRole||""};
+    S.jumpFirst = true; go("form", {reportId:r.id}); });
+  document.querySelectorAll("[data-ddel]").forEach(b => b.onclick = async () => { const r = byId("reports", b.dataset.ddel); if (!r) return;
+    if (await confirmBox(S.me.role==="admin" ? "Delete draft" : "Discard draft", esc(`${S.me.role==="admin"?"Delete":"Discard"} the unfinished ${r.questionnaireName.split(" · ")[0]} for ${r.staffName||"store level"} at ${r.storeName}? This cannot be undone.`), S.me.role==="admin" ? "Delete" : "Discard")) { await B.remove("reports", r.id); toast("Draft removed."); } });
+}
 function renderObserve(){
   const stores = myStores(), drafts = myDrafts(), visits = {}, loose = [];
   drafts.forEach(r => r.visitId ? (visits[r.visitId] ||= []).push(r) : loose.push(r));
   const vlist = Object.entries(visits).map(([id, rs]) => ({id, rs, storeId:rs[0].storeId, storeName:rs[0].storeName, started:Math.min(...rs.map(r=>r.startedAt||0)), last:Math.max(...rs.map(r=>r.updatedAt||0))})).sort((a,b)=>b.last-a.last);
   return `<div class="pagehead"><div><h1>My stores</h1><p>Start a visit at a store: every questionnaire assigned to you is available in it, store-level and individual. Answers save as you go; nothing is final until you submit.</p></div></div>
-  ${vlist.length || loose.length ? `<h3 style="margin:4px 0 10px">Visits with pending forms</h3><div class="grid g3" style="margin-bottom:22px">
-    ${vlist.map(v=>`<div class="card store"><h3>${esc(v.storeName)}</h3><div class="meta">Started ${fmtDT(v.started)} · ${v.rs.length} pending form(s)<br>${v.rs.map(r=>esc(r.questionnaireName.split(" · ")[0])+(r.staffName?" ("+esc(r.staffName)+")":"")).join(", ")}</div><div class="btnrow"><button class="btn sm" data-visit="${esc(v.id)}" data-store="${esc(v.storeId)}" data-started="${v.started}">Continue visit</button><button class="btn danger sm" data-vdiscard="${esc(v.id)}">Discard</button></div></div>`).join("")}
-    ${loose.map(r=>`<div class="card store"><h3>${esc(r.storeName)}</h3><div class="meta">${esc(r.staffName)} · ${esc(r.questionnaireName)}<br>Last saved ${fmtDT(r.updatedAt)}</div><div class="btnrow"><button class="btn sm" data-cont="${esc(r.id)}">Continue</button><button class="btn danger sm" data-discard="${esc(r.id)}">Discard</button></div></div>`).join("")}</div>` : ""}
+  ${draftListHTML()}
+  ${stores.length ? `<h3 style="margin:4px 0 10px">My stores</h3>` : ""}
   ${stores.length?`<div class="grid g3">${stores.map(s=>{ const n = qnsForObserver(byId("users", S.me.id) || S.me, s.clientId).length;
     return `<div class="card store"><h3>${esc(s.name)}</h3><div class="meta">${esc(nameOf("clients",s.clientId))} · ${esc(nameOf("locations",s.locationId))}<br>${n} questionnaire(s) available · ${DB.reports.filter(r=>r.storeId===s.id&&r.status==="submitted").length} submitted report(s)</div><button class="btn" data-start="${esc(s.id)}">Start visit</button></div>`; }).join("")}</div>`
     : `<div class="card empty">No stores are assigned to you yet. Please ask your admin to assign stores.</div>`}`;
 }
 AFTER.observe = () => {
+  bindDraftList();
   document.querySelectorAll("[data-start]").forEach(b => b.onclick = () => startObs(byId("stores", b.dataset.start)));
   document.querySelectorAll("[data-visit]").forEach(b => b.onclick = () => { const last = myDrafts().filter(r => r.visitId === b.dataset.visit).sort((x,y)=>(y.updatedAt||0)-(x.updatedAt||0))[0];
     go("visit", {visit:{id:b.dataset.visit, storeId:b.dataset.store, startedAt:+b.dataset.started, staff:last?.staffName||"", role:last?.staffRole||""}}); });
@@ -3856,7 +3878,7 @@ const filledItem = it => it.qtype === "tick" ? it.value === true : (it.value !==
 function formProgress(r){ const its = (r.items||[]).filter(it => it.qtype !== "tick"); return [its.filter(filledItem).length, its.length]; }
 
 /* ---------- a visit: every assigned questionnaire in one place, one submission per person ---------- */
-function visitReports(){ return DB.reports.filter(r => r.visitId === S.visit?.id && r.observerId === S.me.obsId); }
+function visitReports(){ return DB.reports.filter(r => r.visitId === S.visit?.id && (S.me.role === "admin" || r.observerId === S.me.obsId)); }
 const pKey = n => normTxt(n);
 const formComplete = r => r.status === "submitted" || (!missingItems(r.items||[]).length && formProgress(r)[0] > 0);
 function personReports(key){ return visitReports().filter(r => pKey(r.staffName) === key); }
@@ -4160,7 +4182,7 @@ function renderForm(v){
   let st = document.body.querySelector(".sticky"); if (!st) { st = document.createElement("div"); st.className = "sticky"; document.body.appendChild(st); }
   st.innerHTML = `<div class="in"><div><div class="small" style="color:var(--night-muted)">Live score</div><div class="score" id="lsc">—</div></div>
     <div class="prog"><div class="small">${draft.visitId ? `<span id="lperson"></span> · ` : ""}<span id="lans">0/0 answered</span> · <span class="saved" id="lsv">Saved</span></div><div class="track"><div class="fill" id="lpb" style="width:0"></div></div></div>
-    <button class="btn" id="submitR">${draft.visitId ? `Submit for ${esc(draft.staffName || "store level")}` : "Submit report"}</button></div>`;
+    <div class="sbtns"><button class="btn ghost" id="saveExit" title="Save everything so far as a draft and return to the home screen">Save and exit</button><button class="btn" id="submitR">${draft.visitId ? `Submit for ${esc(draft.staffName || "store level")}` : "Submit report"}</button></div></div>`;
   v.querySelectorAll(".rate button").forEach(b => b.onclick = () => { const i=+b.dataset.i; const it=draft.items[i]; const val = b.dataset.v;
     if (it.qtype === "multi") { if (val === "na") it.value = it.value === "na" ? null : "na"; else { const a = Array.isArray(it.value) ? [...it.value] : []; const k = a.indexOf(val); k>=0 ? a.splice(k,1) : a.push(val); it.value = a.length ? a : null; }
       b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", Array.isArray(it.value) ? it.value.includes(x.dataset.v) : it.value === x.dataset.v));
@@ -4191,6 +4213,15 @@ function renderForm(v){
   $("#back").onclick = async () => { await flushDraft(); const vid = draft?.visitId; document.body.querySelector(".sticky")?.remove(); draft = null;
     if (vid) { const r = byId("reports", S.reportId); const vis = S.visit?.id === vid ? S.visit : {id:vid, storeId:r?.storeId, startedAt:r?.startedAt||Date.now(), staff:"", role:""};
       if (r) { vis.staff = r.staffName || ""; vis.role = r.staffRole || vis.role; } go("visit", {visit: vis}); } else go("observe"); };
+  $("#saveExit").onclick = async e => { e.target.disabled = true; e.target.textContent = "Saving…";
+    dirty = true; await flushDraft();
+    if (dirty) { e.target.disabled = false; e.target.textContent = "Save and exit"; return toast("Not saved — check your connection and try again.", 5000); }
+    document.body.querySelector(".sticky")?.remove(); draft = null; toast("Saved as a draft. Continue any time from your home screen.", 4000);
+    go(S.me.role === "admin" ? "dashboard" : "observe"); };
+  if (S.jumpFirst) { S.jumpFirst = false; // reopen at the first unanswered question
+    const i = draft.items.findIndex(it => it.qtype !== "tick" && !filledItem(it));
+    if (i >= 0) setTimeout(() => { const q = $("#q"+i), sec = q?.closest(".module"); if (sec?.classList.contains("closed")) setOpen(+sec.id.slice(3), true);
+      q?.scrollIntoView({behavior:"smooth", block:"center"}); q?.classList.add("jump"); setTimeout(() => q?.classList.remove("jump"), 2200); }, 150); }
   $("#submitR").onclick = async () => {
     if (!draft.visitId) return submitReport(groups);
     const miss = missingItems(draft.items);
@@ -4219,7 +4250,7 @@ function legendHTML(items){
   if (has("scale03")) out.push(`<b>Scoring 0–3:</b> 3 = Done well and consistently; a model for others · 2 = Done, with small gaps · 1 = Attempted, with clear gaps · 0 = Not done · N/A = Did not apply in this interaction`);
   if (has("rating5o")) out.push(`<b>Rating 1–5</b> (1 = lowest, 5 = highest) · <b>N/O</b> = not observed · <b>N/A</b> = not applicable — N/O and N/A don’t count towards the score. Evidence is required for every 1 or 2; a context / reason is required for every N/O or N/A.`);
   if (has("scale03o")) out.push(`<b>Rating 0–3</b> (3 = highest) · <b>N/O</b> = not observed · <b>N/A</b> = not applicable — N/O and N/A don’t count towards the score. Evidence is required for every 0 or 1; a context / reason for every N/O or N/A.`);
-  if (has("done") || has("rating10")) out.push(`<b>Done / Not done / N/A:</b> Done = 10 · Not done = 0 · N/A = excluded from total. <b>Rating 1–10:</b> 1 = very poor, 10 = excellent; N/A = excluded from total.`);
+  if (has("done") || has("rating10")) out.push(`<b>Done / Partially done / Not done / N/A:</b> Done = 100% · Partially done = 50% · Not done = 0 · N/A = excluded from total. <b>Rating 1–10:</b> 1 = very poor, 10 = excellent; N/A = excluded from total.`);
   if (has("ynp")) out.push(`<b>Yes / Partly / No</b> count as 2 / 1 / 0 points towards the score.`);
   if (has("rating")) out.push(`<b>Rating 1–5:</b> 1 = weak · 5 = strong.`);
   return out.length ? `<div class="banner" style="background:var(--tint);border-color:var(--line);color:var(--ink)">${out.join("<br>")}</div>` : "";
@@ -4252,7 +4283,7 @@ function qHTML(it, i){
     case "scale03o": return `<div class="q" id="q${i}" style="background:#f8fbff">${head}<div class="rate" role="group">${[0,1,2,3].map(n=>btn(n,n)).join("")}${btn("nobs","N/O","na","Not observed")}${btn("na","N/A","na","Not applicable")}</div>
       <textarea data-c="${i}" placeholder="Evidence: words or actions observed (required for 0 or 1)">${esc(it.comment||"")}</textarea>
       <textarea data-ctx="${i}" placeholder="Context / reason if N/O or N/A" style="margin-top:6px;min-height:38px">${esc(it.context||"")}</textarea></div>`;
-    case "done": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${btn("done","Done","yes")}${btn("notdone","Not done","no")}${btn("na","N/A","na")}</div>${comment("Auditor remarks (optional)")}</div>`;
+    case "done": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${btn("done","Done","yes")}${btn("partly","Partially done")}${btn("notdone","Not done","no")}${btn("na","N/A","na")}</div>${comment("Auditor remarks (optional)")}</div>`;
     case "rating10": return `<div class="q" id="q${i}">${head}<div class="rate r10" role="group">${[1,2,3,4,5,6,7,8,9,10].map(n=>btn(n,n)).join("")}${btn("na","N/A","na")}</div><div class="scale-ends"><span>1 = very poor</span><span>10 = excellent</span></div>${comment(it.noScore ? "Comments (optional)" : "Auditor remarks (optional)")}</div>`;
     case "ynp": return `<div class="q" id="q${i}">${head}<div class="rate" role="group">${btn("yes","Yes","yes")}${btn("partly","Partly")}${btn("no","No","no")}${naKept()}</div>${comment("Comment (optional)")}</div>`;
     case "stars": return `<div class="q" id="q${i}">${head}<div class="rate stars" role="group" aria-label="Stars">${[1,2,3,4,5].map(n=>`<button type="button" class="star ${it.value!=null&&+it.value>=n?"on":""}" data-i="${i}" data-v="${n}" aria-label="${n} star${n>1?"s":""}">★</button>`).join("")}${naKept()}</div>${comment("Comment (optional)")}</div>`;
@@ -4341,7 +4372,7 @@ function pendingHTML(){
 }
 function renderReports(){
   const isAdmin = S.me.role === "admin", f = S.rf;
-  let rs = DB.reports.filter(r => isAdmin || r.observerId === S.me.obsId);
+  let rs = DB.reports.filter(r => r.status === "submitted" && (isAdmin || r.observerId === S.me.obsId)); // drafts live on the home screen, not in reports
   if (f.client) rs = rs.filter(r=>r.clientId===f.client);
   if (f.store) rs = rs.filter(r=>r.storeId===f.store);
   if (f.observer) rs = rs.filter(r=>r.observerId===f.observer);
@@ -4355,7 +4386,7 @@ function renderReports(){
   return `<div class="pagehead"><div><h1>${isAdmin?"Observation reports":"My reports"}</h1><p>${rs.length} report(s). Click a row to open it.</p></div>
     ${isAdmin ? `<button class="btn" id="xlsx" ${rs.length?"":"disabled"}>⬇ Export to Excel</button>` : ""}</div>
   <div class="filters"><select id="rfc"><option value="">All clients</option>${opt(clients,f.client)}</select><select id="rfs"><option value="">All stores</option>${opt(stores,f.store)}</select>
-  ${isAdmin?`<select id="rfo"><option value="">All observers</option>${opt(obs,f.observer)}</select>`:""}<select id="rft"><option value="">Any status</option><option value="submitted" ${f.status==="submitted"?"selected":""}>Submitted</option><option value="draft" ${f.status==="draft"?"selected":""}>In progress</option></select></div>
+  ${isAdmin?`<select id="rfo"><option value="">All observers</option>${opt(obs,f.observer)}</select>`:""}</div>
   ${isAdmin ? "" : pendingHTML()}
   ${isAdmin && rs.length ? `<div class="selbar"><label class="small" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="selAll"> Select all ${rs.length} shown</label><span class="small muted" id="selCount">0 selected</span><button class="btn danger sm" id="delSel" disabled>Delete selected</button></div>` : ""}
   ${rs.length?`<table class="t"><thead><tr>${isAdmin?`<th style="width:34px"></th>`:""}<th>Date</th><th>Client / store</th><th>Staff observed</th>${isAdmin?"<th>Observer</th>":""}<th>Questionnaire</th><th>Score</th><th>Status</th></tr></thead><tbody>
@@ -4407,7 +4438,7 @@ function renderReport(){
     if (it.qtype==="scale03") return `<span class="pill ${rag(v/3*100)}">${esc(v)} / 3</span>`;
     if (it.qtype==="rating") return `<span class="ans">${esc(v)} / 5</span>`;
     if (it.qtype==="date") return `<span class="ans">${esc(fmtDate(new Date(v + "T00:00")))}</span>`;
-    if (it.qtype==="done") return `<span class="pill ${v==="done"?"good":"low"}">${v==="done"?"Done":"Not done"}</span>`;
+    if (it.qtype==="done") return `<span class="pill ${v==="done"?"good":v==="partly"?"ok":"low"}">${v==="done"?"Done":v==="partly"?"Partially done":"Not done"}</span>`;
     if (it.qtype==="rating10") return `<span class="pill ${it.noScore?"":rag(v*10)}">${esc(v)} / 10</span>`;
     if (it.qtype==="stars") return `<span class="ans" style="color:#f59e0b;letter-spacing:2px">${"★".repeat(+v)}<span style="color:#c4cde0">${"★".repeat(5-+v)}</span></span> <span class="small muted">${esc(v)}/5</span>`;
     if (it.qtype==="likert") return `<span class="pill ${rag((+v-1)/(likertLabels(it).length-1)*100)}">${esc(likertLabels(it)[+v-1]||v)}</span>`;
@@ -4441,7 +4472,7 @@ function answerText(it){
   if (it.qtype === "ynp") return v === "yes" ? "Yes" : v === "partly" ? "Partly" : "No";
   if (it.qtype === "yesno") return v === "yes" ? "Yes" : "No";
   if (it.qtype === "date") return fmtDate(new Date(v + "T00:00"));
-  if (it.qtype === "done") return v === "done" ? "Done" : "Not done";
+  if (it.qtype === "done") return v === "done" ? "Done" : v === "partly" ? "Partially done" : "Not done";
   if (it.qtype === "rating10") return `${v} / 10`;
   if (it.qtype === "likert") return likertLabels(it)[+v-1] || String(v);
   if (it.qtype === "scale03" || it.qtype === "scale03o") return `${v} / 3`;
@@ -4507,8 +4538,9 @@ function renderDashboard(){
     <select id="scf"><option value="">All questionnaires</option>${forms.map(f=>`<option value="${esc(f)}" ${f===S.scForm?"selected":""}>${esc(f)}</option>`).join("")}</select>
     <select id="scr">${[["all","All time"],["30","Last 30 days"],["90","Last 90 days"],["365","Last 12 months"]].map(([k,l])=>`<option value="${k}" ${k===S.scRange?"selected":""}>${l}</option>`).join("")}</select>
     ${S.scMode==="person" ? personSelect(rsAll) : ""}</div>`;
-  if (!(S.scMode==="person" ? rsAll : rs).length) return head + `<div class="card empty">No submitted observations for this selection yet.</div>`;
-  return head + (S.scMode==="client" ? clientCard(rs) : personCard(rs, rsAll));
+  const dl = S.me.role === "admin" ? draftListHTML() : "";
+  if (!(S.scMode==="person" ? rsAll : rs).length) return dl + head + `<div class="card empty">No submitted observations for this selection yet.</div>`;
+  return dl + head + (S.scMode==="client" ? clientCard(rs) : personCard(rs, rsAll));
 }
 function personSelect(rs){
   const people = [...new Map(rs.filter(r=>r.staffName).map(r=>[personKey(r), `${r.staffName} — ${r.storeName}`])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
@@ -4563,6 +4595,7 @@ function personCard(all, allWithUnscored){
   <script type="application/json" id="cdata">${JSON.stringify({radar:true, c2:mods, c3:rs.map(r=>[fmtDate(r.submittedAt), r.pct])}).replace(/</g,"\\u003c")}<\/script>`;
 }
 AFTER.dashboard = () => {
+  bindDraftList();
   document.querySelectorAll(".seg button").forEach(b => b.onclick = () => { S.scMode = b.dataset.m; render(); });
   $("#scc") && ($("#scc").onchange = e => { S.scClient = e.target.value; render(); });
   $("#scf") && ($("#scf").onchange = e => { S.scForm = e.target.value; render(); });
