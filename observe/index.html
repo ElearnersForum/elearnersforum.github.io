@@ -304,6 +304,20 @@ body.has-side .sticky{left:var(--sidew)}
   body.has-side main{margin-left:0;padding-left:14px;padding-right:14px}
   body.has-side .sticky{left:0}
 }
+
+/* collapsible menu: hide the whole menu (☰) and fold each group */
+.menubtn:not([hidden]){display:flex}
+nav.tabs.side .sidehead{display:flex;align-items:center;width:100%;background:transparent;border:0;cursor:pointer;text-align:left;margin:0;border-radius:8px}
+nav.tabs.side .sidehead:hover{background:rgba(255,255,255,.06);color:#c9d6f5}
+nav.tabs.side .sidehead .chev{margin-left:auto;font-size:11px;transition:transform .15s}
+nav.tabs.side .sidegroup.closed .chev{transform:rotate(-90deg)}
+nav.tabs.side .sidegroup.closed .sideitems{display:none}
+nav.tabs.side{transition:transform .2s ease}
+@media (min-width:901px){
+  body.side-hidden nav.tabs.side{transform:translateX(-105%)}
+  body.side-hidden.has-side main{margin-left:0}
+  body.side-hidden .sticky{left:0}
+}
 </style>
 </head>
 <body>
@@ -3072,8 +3086,12 @@ const NAV = {
 };
 function go(v, extra={}){ Object.assign(S, extra); S.view = v; S.formReady = false; S.shareReady = false; render(); window.scrollTo(0,0); }
 
+const sideShut = () => { try { return JSON.parse(localStorage.getItem("ef-side-shut") || "[]"); } catch(e){ return []; } };
+const wide = () => window.matchMedia("(min-width:901px)").matches;
+function setSideHidden(h){ document.body.classList.toggle("side-hidden", !!h); try { localStorage.setItem("ef-side-hidden", h ? "1" : ""); } catch(e){} $("#menuBtn")?.setAttribute("aria-expanded", String(!h)); }
+try { if (localStorage.getItem("ef-side-hidden")) document.body.classList.add("side-hidden"); } catch(e){}
 function setMenu(open){ document.body.classList.toggle("menu-open", !!open); $("#sideShade").hidden = !open; $("#menuBtn")?.setAttribute("aria-expanded", String(!!open)); }
-document.addEventListener("click", e => { if (e.target.closest("#menuBtn")) setMenu(!document.body.classList.contains("menu-open")); else if (e.target.id === "sideShade") setMenu(false); });
+document.addEventListener("click", e => { if (e.target.closest("#menuBtn")) { if (wide()) setSideHidden(!document.body.classList.contains("side-hidden")); else setMenu(!document.body.classList.contains("menu-open")); } else if (e.target.id === "sideShade") setMenu(false); });
 document.addEventListener("keydown", e => { if (e.key === "Escape") setMenu(false); });
 function renderChrome(){
   const tabs = $("#tabs"), chip = $("#userchip");
@@ -3082,8 +3100,13 @@ function renderChrome(){
   tabs.hidden = false; document.body.classList.add("has-side"); $("#menuBtn").hidden = false;
   document.documentElement.style.setProperty("--toph", $(".top").offsetHeight + "px");
   const item = ([k,l]) => `<button type="button" data-v="${k}" class="${S.view===k || (S.view==="preview"&&k===(S.pv?.from||"observers")) || ((S.view==="form"||S.view==="visit")&&k==="observe") || (S.view==="report"&&(k==="reports"||k==="myreports")) ? "on":""}">${esc(l)}</button>`;
-  tabs.innerHTML = groups.map(([g, items]) => `<div class="sidegroup"><div class="sidehead">${esc(g)}</div>${items.map(item).join("")}</div>`).join("");
-  tabs.querySelectorAll("button").forEach(b => b.onclick = () => { setMenu(false); go(b.dataset.v); });
+  const shut = sideShut();
+  tabs.innerHTML = groups.map(([g, items]) => { const closed = shut.includes(g) && !items.some(([k]) => k === S.view);
+    return `<div class="sidegroup${closed?" closed":""}"><button type="button" class="sidehead" data-g="${esc(g)}" aria-expanded="${!closed}">${esc(g)}<span class="chev" aria-hidden="true">▾</span></button><div class="sideitems">${items.map(item).join("")}</div></div>`; }).join("");
+  tabs.querySelectorAll(".sidehead").forEach(h => h.onclick = () => { const grp = h.parentElement, closed = !grp.classList.contains("closed");
+    grp.classList.toggle("closed", closed); h.setAttribute("aria-expanded", String(!closed));
+    const l = sideShut().filter(x => x !== h.dataset.g); if (closed) l.push(h.dataset.g); try { localStorage.setItem("ef-side-shut", JSON.stringify(l)); } catch(e){} });
+  tabs.querySelectorAll("button[data-v]").forEach(b => b.onclick = () => { setMenu(false); go(b.dataset.v); });
   chip.hidden = false;
   chip.innerHTML = `<span class="who"><strong>${esc(S.me.name)}</strong> · ${S.me.role==="admin"?"Admin":"Observer"}</span><button type="button" id="logout">Sign out</button>`;
   $("#logout").onclick = async () => { if (S.view === "form") await flushDraft(); await B.logout(); };
