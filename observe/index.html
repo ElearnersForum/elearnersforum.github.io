@@ -330,6 +330,8 @@ nav.tabs.side{transition:transform .2s ease}
 @media (max-width:720px){ .sticky .sbtns{width:100%} .sticky .sbtns .btn{flex:1} }
 
 .banner.warn{background:#fdecec;border-color:#f3b4b4;color:#8a1c1c}
+
+.prevans{margin:6px 0 2px;padding:6px 10px;border-radius:8px;background:#fff6e0;border:1px solid #f1d58a;color:#6b4e00;font-size:12.5px}
 </style>
 </head>
 <body>
@@ -3266,6 +3268,67 @@ async function convertNatraj(){
     try { await B.update("reports", r.id, {items, instructions: fix1to5(r.instructions), updatedAt: Date.now()}); } catch(e){ natrajBusy.delete(r.id); }
   }
 }
+/* ---------- keep unfinished forms in step with the question library ----------
+   A draft keeps its answers; question wording, answer type, options and order follow the current questions.
+   An answer that no longer fits the changed question is cleared and shown as "earlier answer". Submitted reports are never changed. */
+function answerFits(it, v){
+  if (v === null || v === undefined || v === "") return false;
+  const num = x => typeof x === "number" ? x : (x !== "" && !isNaN(+x) ? +x : NaN), n = num(v), int = (a,b) => Number.isInteger(n) && n >= a && n <= b;
+  const opts = () => lines(it.options);
+  switch (it.qtype) {
+    case "done": return ["done","partly","notdone","na"].includes(v);
+    case "rating": case "stars": return v === "na" || int(1,5);
+    case "rating5o": return v === "na" || v === "nobs" || int(1,5);
+    case "rating10": return v === "na" || int(1,10);
+    case "scale03": return v === "na" || int(0,3);
+    case "scale03o": return v === "na" || v === "nobs" || int(0,3);
+    case "likert": return v === "na" || int(1, likertLabels(it).length);
+    case "scale": { const lo = +(it.scaleMin ?? 1) || 0, hi = +(it.scaleMax ?? 10) || 10; return v === "na" || (Number.isFinite(n) && n >= lo && n <= hi); }
+    case "ynp": return ["yes","partly","no","na"].includes(v);
+    case "yesno": return ["yes","no","na"].includes(v);
+    case "choice": return v === "na" || opts().includes(v);
+    case "multi": return v === "na" || (Array.isArray(v) && v.length > 0 && v.every(x => opts().includes(x)));
+    case "tick": return v === true || v === false || v === "na";
+    case "number": return Number.isFinite(n);
+    case "table": return Array.isArray(v);
+    default: return typeof v === "string" || typeof v === "number";
+  }
+}
+const MAP03TO5 = {0:1, 1:2, 2:4, 3:5};
+const stableStr = x => JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, key) => (o[key] = v[key], o), {}) : v);
+function syncedItems(r){
+  const qn = byId("questionnaires", r.questionnaireId); if (!qn || r.status !== "draft") return null;
+  const fresh = snapshotItems(qn); if (!fresh.length) return null;
+  const old = new Map((r.items||[]).map(it => [it.qid, it]));
+  const out = fresh.map(f => { const o = old.get(f.qid); if (!o) return f;
+    let v = o.value;
+    if (["scale03","scale03o"].includes(o.qtype) && ["rating","rating5o"].includes(f.qtype) && typeof v === "number") v = MAP03TO5[v] ?? v; // same 0–3 → 1–5 mapping as agreed for Natraj
+    if (f.qtype === "multi" && Array.isArray(v)) { const ok = v.filter(x => lines(f.options).includes(x)); v = ok.length ? ok : null; }
+    const keep = answerFits(f, v);
+    const it = {...f, value: keep ? v : null, comment: o.comment || "", ...(o.context ? {context:o.context} : {})};
+    if (!keep && o.value !== null && o.value !== undefined && o.value !== "") it.prevAnswer = o.prevAnswer || answerText({...o});
+    else if (o.prevAnswer && it.value === null) it.prevAnswer = o.prevAnswer;
+    return it; });
+  for (const o of r.items||[]) if (!fresh.some(f => f.qid === o.qid) && filledItem(o)) out.push({...o, removedQ:true}); // question taken out of the form: keep the answer, don't lose it
+  return stableStr(out) === stableStr(r.items) ? null : out;
+}
+let syncBusy = false;
+async function syncDrafts(){
+  if (syncBusy || !DB.questions.length) return; syncBusy = true;
+  try {
+    for (const r of DB.reports.filter(x => x.status === "draft" && (S.me.role === "admin" || x.observerId === S.me.obsId))) {
+      if (S.view === "form" && draft && draft.id === r.id) continue; // the open form is handled below
+      const items = syncedItems(r); if (!items) continue;
+      const sc = scoreItems(items);
+      await B.update("reports", r.id, {items, score:sc.score, max:sc.max, pct:sc.pct, questionsSyncedAt:Date.now()}).catch(()=>{});
+    }
+    if (S.view === "form" && draft) { const items = syncedItems(draft);
+      if (items) { draft.items = items; dirty = true; await flushDraft(); S.keepDraft = true;
+        const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+        toast("This form was updated with the latest question changes. Your answers are kept.", 4500);
+        if (!typing) { S.formReady = false; S.forceRender = true; try { render(); } finally { S.forceRender = false; } } } }
+  } finally { syncBusy = false; }
+}
 let scaleFixed = false;
 async function moveTo1to5(){
   if (scaleFixed) return; const old = DB.questions.filter(q => q.qtype === "scale03" || q.qtype === "scale03o");
@@ -4212,7 +4275,8 @@ function renderForm(v){
   if (!r) { v.innerHTML = `<div class="empty">Loading observation…</div>`; return; }
   if (r.status !== "draft") return go("report", {reportId:r.id});
   S.formReady = true;
-  draft = JSON.parse(JSON.stringify(r));
+  draft = S.keepDraft && draft && draft.id === r.id ? draft : JSON.parse(JSON.stringify(r)); S.keepDraft = false;
+  { const synced = syncedItems(draft); if (synced) { draft.items = synced; dirty = true; setTimeout(() => flushDraft(), 0); } } // latest question changes
   const groups = []; draft.items.forEach((it,i) => { let g = groups.find(x=>x.name===it.moduleName); if (!g) groups.push(g={name:it.moduleName, idx:[]}); g.idx.push(i); });
   v.innerHTML = (B.mode==="demo"?`<div class="banner"><b>Demo mode</b> — data is kept only in this browser.</div>`:"") + `
   ${visitTabs()}
@@ -4323,7 +4387,7 @@ function qHTML(it, i){
   const naKept = () => it.value === "na" ? btn("na","N/A","na") : ""; // N/A only where it was already answered before the option was removed
   const btn = (v,l,c="",tip="") => `<button type="button" class="${c} ${on(v)?"on":""}" data-i="${i}" data-v="${esc(v)}"${tip?` title="${esc(tip)}"`:""}>${esc(l)}</button>`;
   const comment = ph => `<textarea data-c="${i}" placeholder="${ph}">${esc(it.comment||"")}</textarea>`;
-  const head = `<div class="qt">${esc(it.text)}</div>${it.guidance?`<div class="qg">${esc(it.guidance)}</div>`:""}`;
+  const head = `<div class="qt">${esc(it.text)}</div>${it.guidance?`<div class="qg">${esc(it.guidance)}</div>`:""}${it.prevAnswer && (it.value === null || it.value === undefined) ? `<div class="prevans">This question was changed. Earlier answer: <b>${esc(it.prevAnswer)}</b> — please answer again.</div>` : ""}${it.removedQ ? `<div class="prevans">This question has been removed from the form; your answer is kept for the record.</div>` : ""}`;
   switch (it.qtype) {
     case "tick": return `<div class="q" id="q${i}" style="padding:10px 18px"><label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-tick="${i}" ${it.value===true?"checked":""} style="width:22px;height:22px;flex:none;margin-top:1px"><span style="flex:1">${esc(it.text)} <span class="muted small">· Seen</span></span></label>${it.value==="na" ? `<div class="rate" role="group" style="margin-top:6px">${naKept()}</div>` : ""}</div>`;
     case "scale03": return `<div class="q" id="q${i}" style="background:#f8fbff">${head}<div class="rate" role="group">${[0,1,2,3].map(n=>btn(n,n,"",S03_TIPS[n])).join("")}${btn("na","N/A","na",S03_TIPS.na)}</div>${comment("Comment / evidence (optional)")}</div>`;
@@ -4766,7 +4830,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   if (S.attendId) { render(); return; } // participant attendance page: no sign-in
   await B.start((me, msg) => {
     S.me = me; S.loginMsg = msg || "";
-    if (me) { B.subscribe(me, () => { if (me.role === "admin") tagLibraryRoles(); convertNatraj(); render(); }); S.view = me.role === "admin" ? "dashboard" : "observe"; S.formReady = false; }
+    if (me) { B.subscribe(me, () => { if (me.role === "admin") tagLibraryRoles(); convertNatraj(); syncDrafts(); render(); }); S.view = me.role === "admin" ? "dashboard" : "observe"; S.formReady = false; }
     else { S.view = null; COLS.forEach(c => DB[c] = []); }
     render();
   });
