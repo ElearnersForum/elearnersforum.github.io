@@ -4102,6 +4102,21 @@ function attRows(){
       && (!f.find || [a.name, a.designation, a.location].join(" ").toLowerCase().includes(f.find.toLowerCase())))
     .sort((a,b) => (b.date||"").localeCompare(a.date||"") || (b.at||0)-(a.at||0));
 }
+/* a shareable picture: heading, QR code, link; logo at the top right */
+async function attQrPng(){
+  const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H); g.fillStyle = "#0b1a46"; g.fillRect(0, 0, W, 190);
+  g.fillStyle = "#ffffff"; g.font = "700 54px system-ui, -apple-system, Segoe UI, Roboto, sans-serif"; g.fillText("Mark your attendance", 70, 112);
+  g.font = "400 30px system-ui, -apple-system, Segoe UI, Roboto, sans-serif"; g.fillStyle = "#c9d6f5"; g.fillText("Scan with your phone camera", 70, 160);
+  const logo = document.querySelector(".brand img"); if (logo && logo.complete) { try { g.drawImage(logo, W - 70 - 110, 40, 110, 110); } catch(e){} }
+  const q = qrcode(0, "M"); q.addData(attLink()); q.make(); const n = q.getModuleCount(), size = 760, cell = Math.floor(size / (n + 8)), qs = cell * (n + 8), ox = (W - qs) / 2, oy = 260;
+  g.fillStyle = "#ffffff"; g.fillRect(ox, oy, qs, qs); g.fillStyle = "#000000";
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect(ox + (k + 4) * cell, oy + (r + 4) * cell, cell, cell);
+  g.fillStyle = "#0b1a46"; g.textAlign = "center"; g.font = "700 40px system-ui, -apple-system, Segoe UI, Roboto, sans-serif"; g.fillText("ElearnersForum", W / 2, oy + qs + 90);
+  g.font = "400 28px system-ui, -apple-system, Segoe UI, Roboto, sans-serif"; g.fillStyle = "#475569"; g.fillText(attLink().replace(/^https?:\/\//, ""), W / 2, oy + qs + 140);
+  g.fillText("www.elearnersforum.com", W / 2, H - 60);
+  return await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error("image failed")), "image/png"));
+}
 function renderAttendance(){
   const isAdmin = S.me.role === "admin", f = S.af ||= {from:"", to:"", clientName:"", trainerName:"", program:"", find:""}, rows = attRows();
   const uniq = k => [...new Set(DB.attendance.map(a => String(a[k]||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
@@ -4111,7 +4126,7 @@ function renderAttendance(){
   <div class="grid g2" style="align-items:start;margin-bottom:16px">
     <div class="card" style="text-align:center"><div class="small" style="font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)">Scan to mark attendance</div>
       <div id="atQR" style="margin:12px auto">${qrSVG(link, 240)}</div>
-      <div class="btnrow" style="justify-content:center"><button class="btn" id="atFull">Show full screen</button><button class="btn ghost" id="atCopy">Copy link</button></div>
+      <div class="btnrow" style="justify-content:center"><button class="btn" id="atFull">Show full screen</button><button class="btn" id="atShare">Share QR</button><button class="btn ghost" id="atPng">Download QR</button><button class="btn ghost" id="atCopy">Copy link</button></div>
       <p class="hint" style="margin-top:8px;word-break:break-all">${esc(link)}</p></div>
     <div class="card"><h3>What participants fill in</h3><ol class="small" style="margin:10px 0 0 18px;line-height:1.9"><li>Date</li><li>Their name</li><li>Client name</li><li>Trainer name</li><li>Programme they are attending</li><li>Location</li><li>Designation</li></ol>
       <p class="hint" style="margin-top:8px">The date is filled in with today’s date; participants can change it if needed.</p></div></div>
@@ -4130,6 +4145,15 @@ AFTER.attendance = () => {
   const f = S.af, refresh = () => { S.forceRender = true; try { render(); } finally { S.forceRender = false; } };
   [["afFrom","from"],["afTo","to"],["afClient","clientName"],["afTrainer","trainerName"],["afProg","program"]].forEach(([id,k]) => { const el = $("#"+id); if (el) el.onchange = () => { f[k] = el.value; refresh(); }; });
   let t; $("#afFind").oninput = e => { clearTimeout(t); t = setTimeout(() => { f.find = e.target.value; refresh(); $("#afFind").focus(); const n = $("#afFind").value.length; $("#afFind").setSelectionRange(n, n); }, 350); };
+  $("#atPng").onclick = async () => { try { const blob = await attQrPng(); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "ElearnersForum Attendance QR.png"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast("QR code downloaded."); } catch(e){ toast("Could not create the image: " + e.message, 5000); } };
+  $("#atShare").onclick = async () => {
+    const text = "Mark your attendance for today's ElearnersForum session — scan the QR code or open: " + attLink();
+    try { const blob = await attQrPng(), file = new File([blob], "ElearnersForum Attendance QR.png", {type:"image/png"});
+      if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({files:[file], title:"ElearnersForum attendance", text}); return; }
+      if (navigator.share) { await navigator.share({title:"ElearnersForum attendance", text, url:attLink()}); return; }
+      try { await navigator.clipboard.writeText(text); toast("Sharing isn’t available in this browser — the message and link are copied. Paste them into WhatsApp or email, or use Download QR.", 6000); }
+      catch(x){ openModal("Share attendance", `<p class="small muted">Copy this message into WhatsApp or email, or use <b>Download QR</b> to send the picture.</p><textarea readonly style="margin-top:8px;min-height:90px" onclick="this.select()">${esc(text)}</textarea>`, [{label:"Close", cls:"ghost"}]); }
+    } catch(e){ if (e.name !== "AbortError") toast("Could not share: " + e.message, 5000); } };
   $("#atCopy").onclick = async () => { try { await navigator.clipboard.writeText(attLink()); toast("Link copied."); } catch(e){ toast(attLink(), 6000); } };
   $("#atFull").onclick = () => openModal("Attendance", `<div style="text-align:center">${qrSVG(attLink(), Math.min(560, window.innerWidth - 80, window.innerHeight - 240))}<p style="margin-top:10px;font-size:18px"><b>Scan to mark your attendance</b></p><p class="small muted">ElearnersForum · www.elearnersforum.com</p></div>`, [{label:"Close", cls:"ghost", fn:()=>{}}]);
   document.querySelectorAll("[data-atrm]").forEach(b => b.onclick = async () => { const a = byId("attendance", b.dataset.atrm); if (!a || S.me.role !== "admin") return;
