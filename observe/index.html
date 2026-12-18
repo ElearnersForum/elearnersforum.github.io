@@ -332,6 +332,9 @@ nav.tabs.side{transition:transform .2s ease}
 .banner.warn{background:#fdecec;border-color:#f3b4b4;color:#8a1c1c}
 
 .prevans{margin:6px 0 2px;padding:6px 10px;border-radius:8px;background:#fff6e0;border:1px solid #f1d58a;color:#6b4e00;font-size:12.5px}
+
+.sticky.editing #saveExit,.sticky.editing #submitR{display:none}
+.qtedit{width:100%;font-weight:600;font-size:13.5px;min-height:44px;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -4297,7 +4300,8 @@ let draft = null, saveTimer = null, dirty = false;
 function renderForm(v){
   const r = byId("reports", S.reportId);
   if (!r) { v.innerHTML = `<div class="empty">Loading observation…</div>`; return; }
-  if (r.status !== "draft") return go("report", {reportId:r.id});
+  const editing = S.me.role === "admin" && S.editRid === r.id && r.status === "submitted"; // admin editing a submitted report
+  if (r.status !== "draft" && !editing) return go("report", {reportId:r.id});
   S.formReady = true;
   draft = S.keepDraft && draft && draft.id === r.id ? draft : JSON.parse(JSON.stringify(r)); S.keepDraft = false;
   { const synced = syncedItems(draft); if (synced) { draft.items = synced; dirty = true; setTimeout(() => flushDraft(), 0); } } // latest question changes
@@ -4344,7 +4348,28 @@ function renderForm(v){
   $("#collapseAll") && ($("#collapseAll").onclick = () => groups.forEach((g,gi) => setOpen(gi, false)));
   $("#expandAll") && ($("#expandAll").onclick = () => groups.forEach((g,gi) => setOpen(gi, true)));
   S.openSection = setOpen;
-  $("#back").onclick = async () => { await flushDraft();
+  if (editing) { // edit mode for a submitted report
+    st.classList.add("editing"); $("#lsv").textContent = "Editing a submitted report";
+    st.querySelector(".sbtns").insertAdjacentHTML("beforeend", `<button class="btn ghost" id="edCancel">Cancel</button><button class="btn" id="edSave">Save changes</button>`);
+    v.querySelector(".pagehead p").insertAdjacentHTML("beforeend", ` · <b>editing the submitted report</b>`);
+    draft.items.forEach((it, i) => { const qt = v.querySelector(`#q${i} .qt`); if (!qt) return;
+      qt.outerHTML = `<label class="small muted" for="qtx${i}" style="display:block;margin-bottom:2px">Question (editable for this report)</label><textarea class="qtedit" id="qtx${i}" data-qtext="${i}" rows="2">${esc(it.text)}</textarea>`; });
+    v.querySelectorAll("[data-qtext]").forEach(t => t.oninput = () => { draft.items[+t.dataset.qtext].text = t.value; changed(groups); });
+    const leave = () => { S.editRid = null; document.body.querySelector(".sticky")?.remove(); const id = draft.id; draft = null; dirty = false; go("report", {reportId:id}); };
+    $("#back").textContent = "← Back to report";
+    $("#back").onclick = $("#edCancel").onclick = async () => { if (dirty && !await confirmBox("Discard changes?", "Your edits to this report have not been saved.", "Discard")) return; leave(); };
+    $("#edSave").onclick = async e => {
+      const r0 = byId("reports", draft.id); if (!r0) return;
+      if (draft.items.some(it => !String(it.text||"").trim())) return toast("A question can’t be left blank.");
+      const miss = missingItems(draft.items);
+      if (miss.length && !await confirmBox("Some answers are missing", `${miss.length} rated question(s) have no answer or are missing evidence. Save anyway?`, "Save anyway")) return;
+      e.target.disabled = true; const sc = scoreItems(draft.items), now = Date.now();
+      try { await B.update("reports", draft.id, {items:draft.items, remarks:draft.remarks||"", staffName:draft.staffName||"", staffRole:draft.staffRole||"", score:sc.score, max:sc.max, pct:sc.pct, updatedAt:now,
+          editedAt:now, editedBy:S.me.name, originalItems: r0.originalItems || r0.items, editLog:[...(r0.editLog||[]), {at:now, by:S.me.name, prevPct: r0.pct ?? null, newPct: sc.pct ?? null}]});
+        toast("Report updated. Scores and scorecards now use the edited answers."); leave(); }
+      catch(x){ e.target.disabled = false; toast("Could not save: " + x.message, 5000); } };
+  }
+  if (!editing) $("#back").onclick = async () => { await flushDraft();
     if (S.me.role === "admin" && draft && draft.observerId !== S.me.obsId) { document.body.querySelector(".sticky")?.remove(); draft = null; return go("dashboard"); }
     const vid = draft?.visitId; document.body.querySelector(".sticky")?.remove(); draft = null;
     if (vid) { const r = byId("reports", S.reportId); const vis = S.visit?.id === vid ? S.visit : {id:vid, storeId:r?.storeId, startedAt:r?.startedAt||Date.now(), staff:"", role:""};
@@ -4440,7 +4465,9 @@ function qHTML(it, i){
     default: return `<div class="q" id="q${i}">${head}${comment("Notes (in their words)")}</div>`;
   }
 }
-function changed(groups){ dirty = true; $("#lsv").textContent = "Saving…"; updateLive(groups); clearTimeout(saveTimer); saveTimer = setTimeout(flushDraft, 1200); }
+function changed(groups){ dirty = true;
+  if (draft?.status === "submitted") { $("#lsv").textContent = "Unsaved changes — press Save changes"; updateLive(groups); return; }
+  $("#lsv").textContent = "Saving…"; updateLive(groups); clearTimeout(saveTimer); saveTimer = setTimeout(flushDraft, 1200); }
 function updateLive(groups){
   const sc = scoreItems(draft.items);
   if (draft.visitId && S.visit) { const k = pKey(draft.staffName), ps = personStatus(k, draft.staffRole || S.visit.role); const el = $("#lperson");
@@ -4453,7 +4480,8 @@ function updateLive(groups){
     const m = sc.mods[g.name]; const el = $("#mp"+gi); if (!el) return; const p = m && m.m ? m.s/m.m*100 : null; el.textContent = pctTxt(p); el.className = "pill " + rag(p); });
 }
 async function flushDraft(){
-  clearTimeout(saveTimer); if (!draft || !dirty) return; dirty = false;
+  clearTimeout(saveTimer); if (!draft || !dirty) return; if (draft.status === "submitted") return; // submitted reports change only through "Save changes"
+  dirty = false;
   const sc = scoreItems(draft.items);
   try { await B.update("reports", draft.id, {items:draft.items, remarks:draft.remarks||"", staffName:draft.staffName||"", staffRole:draft.staffRole||"", score:sc.score, max:sc.max, pct:sc.pct, updatedAt:Date.now()}); const s=$("#lsv"); if (s) s.textContent = "Saved " + new Date().toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}); }
   catch(e){ dirty = true; const s=$("#lsv"); if (s) s.textContent = "Not saved — check connection"; toast(e.message); }
@@ -4585,7 +4613,7 @@ function renderReport(){
     return `<b>${esc(v)}</b>`; };
   const tbl = it => { const rl = lines(it.rows), cols = lines(it.cols); const rows = tableValue(it).map((row,ri)=>({row,ri})).filter(x=>rl.length || x.row.some(c=>String(c).trim()));
     return rows.length ? `<div style="overflow-x:auto;margin-top:6px"><table class="t grid-in"><thead><tr>${rl.length?"<th></th>":""}${cols.map(c=>`<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(({row,ri})=>`<tr>${rl.length?`<th scope="row">${esc(rl[ri])}</th>`:""}${cols.map((c,ci)=>`<td data-l="${esc(c)}">${esc(row[ci]||"")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="small muted">No entries.</div>`; };
-  return `<div class="pagehead"><div><h1>${esc(r.storeName)}${r.staffName?" — "+esc(r.staffName):""}</h1><p>${esc(r.clientName)} · ${esc(r.questionnaireName)} · ${r.status==="submitted"?"Submitted "+fmtDT(r.submittedAt)+(r.submittedByAdmin?` by ${esc(r.submittedBy)} (admin) on behalf of ${esc(r.observerName)}`:""):"In progress"}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${S.me.role==="admin"?`<button class="btn danger" id="delRep">Delete report</button>`:""}<button class="btn ghost" id="back">← Back</button></div></div>
+  return `<div class="pagehead"><div><h1>${esc(r.storeName)}${r.staffName?" — "+esc(r.staffName):""}</h1><p>${esc(r.clientName)} · ${esc(r.questionnaireName)} · ${r.status==="submitted"?"Submitted "+fmtDT(r.submittedAt)+(r.submittedByAdmin?` by ${esc(r.submittedBy)} (admin) on behalf of ${esc(r.observerName)}`:"")+(r.editedAt?` · edited by ${esc(r.editedBy)} on ${fmtDT(r.editedAt)}`:""):"In progress"}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${S.me.role==="admin" && r.status==="submitted"?`<button class="btn" id="editRep">Edit report</button>`:""}${S.me.role==="admin"?`<button class="btn danger" id="delRep">Delete report</button>`:""}<button class="btn ghost" id="back">← Back</button></div></div>
   <div class="kpis"><div class="kpi"><div class="k">Overall score</div><div class="v" style="color:var(--${rag(sc.pct)||"ink"})">${pctTxt(sc.pct)}</div><div class="s">${sc.score} of ${sc.max} points</div></div>
   <div class="kpi"><div class="k">Observer</div><div class="v" style="font-size:20px">${esc(r.observerName)}</div></div>
   ${r.staffName?`<div class="kpi"><div class="k">Team member(s)</div><div class="v" style="font-size:20px">${esc(r.staffName)}</div><div class="s">${esc(r.staffRole||"")}</div></div>`:""}
@@ -4594,7 +4622,8 @@ function renderReport(){
   ${Object.entries(groups).map(([m,its])=>`<div class="card" style="margin-bottom:14px"><h3>${esc(m)}</h3><div class="report-items">${its.map(it=>`<div class="q"><div style="display:flex;justify-content:space-between;gap:10px"><div class="qt" style="font-weight:${it.qtype==="tick"?400:700}">${esc(it.text)}</div><div style="flex:none;max-width:45%;text-align:right">${ans(it)}</div></div>${it.qtype==="table"?tbl(it):""}${it.comment?`<div class="small muted" style="white-space:pre-wrap">${it.qtype==="scale03o"?"<b>Evidence:</b> ":""}${esc(it.comment)}</div>`:""}${it.context?`<div class="small muted" style="white-space:pre-wrap"><b>Context:</b> ${esc(it.context)}</div>`:""}</div>`).join("")}</div></div>`).join("")}
   ${r.remarks?`<div class="card"><h3>Overall remarks</h3><p style="white-space:pre-wrap">${esc(r.remarks)}</p></div>`:""}`;
 }
-AFTER.report = () => { $("#back")?.addEventListener("click", () => { const to = S.backTo; S.backTo = null; go(to === "visit" && S.visit ? "visit" : S.me.role==="admin"?"reports":"myreports"); });
+AFTER.report = () => {
+  $("#editRep") && ($("#editRep").onclick = () => { if (S.me.role !== "admin") return; S.editRid = S.reportId; go("form", {reportId:S.reportId}); }); $("#back")?.addEventListener("click", () => { const to = S.backTo; S.backTo = null; go(to === "visit" && S.visit ? "visit" : S.me.role==="admin"?"reports":"myreports"); });
   $("#delRep") && ($("#delRep").onclick = async () => { const r = byId("reports", S.reportId); if (!r || S.me.role !== "admin") return;
     if (!await confirmBox("Delete report", esc(`Delete this report?\n\n${r.storeName} · ${r.staffName||"Store level"} · ${r.questionnaireName} · by ${r.observerName} · ${fmtDate(r.submittedAt||r.updatedAt)}\n\nIt is removed from Reports, scorecards and the Excel export, and cannot be undone.`).replace(/\n/g,"<br>"), "Delete report")) return;
     try { await B.remove("reports", r.id); toast("Report deleted."); go("reports"); } catch(x){ toast("Delete failed: " + x.message, 5000); } }); };
