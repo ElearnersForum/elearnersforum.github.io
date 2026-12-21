@@ -5785,7 +5785,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   await B.start((me, msg) => {
     S.me = me; S.loginMsg = msg || "";
     if (me) { B.subscribe(me, () => { if (me.role === "admin") tagLibraryRoles(); if (!isIeltsRole(me)) { convertNatraj(); syncDrafts(); } if (me.role === "admin" || me.role === "coach") autoMarkAll(); render(); });
-      S.view = me.role === "admin" ? "dashboard" : me.role === "coach" ? "ibatches" : me.role === "student" ? "itests" : "observe"; S.formReady = false; }
+      S.view = me.role === "admin" ? "dashboard" : me.role === "coach" ? "ibatches" : me.role === "student" ? "iprog" : "observe"; S.formReady = false; }
     else { S.view = null; ALLCOLS.forEach(c => DB[c] = []); }
     render();
   });
