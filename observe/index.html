@@ -5397,6 +5397,9 @@ function renderIProg(){
   .stu .chev{color:var(--muted);transition:transform .2s}.stu .srow[open] .chev{transform:rotate(180deg)}
   .stu .sdet{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;padding:4px 18px 18px}
   .stu .mini .btn{min-height:30px;padding:4px 12px}
+  @media(max-width:600px){.stu .cstats{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px}.stu .cstats .tile{padding:12px}.stu .cstats h3{font-size:22px!important}.stu .cstats .small{font-size:11.5px}
+    .stu .csegs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stu .csegs .tile{padding:12px;gap:10px}.stu .csegs .ring{width:46px;height:46px}.stu .csegs .ring span{width:36px;height:36px;font-size:11px}.stu .csegs h3{font-size:15px}.stu .hidem{display:none}
+    .stu .chips .tab{padding:6px 12px;font-size:13px}#pq{max-width:none!important;margin-left:0!important;width:100%}}
   @media(max-width:1100px){.stu .srow summary{grid-template-columns:auto minmax(0,1fr) auto}.stu .bars{grid-column:1/-1;grid-row:2;grid-template-columns:repeat(2,minmax(0,1fr))}.stu .facts{grid-column:2/4;grid-row:3;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:10px}.stu .chev{grid-column:3;grid-row:1}}
   </style><div class="stu">
   <div class="pagehead"><div><h1>Progress</h1><p>How each student is moving through the course. Tap a student to see every test and module.</p></div></div>
@@ -5404,12 +5407,12 @@ function renderIProg(){
     <div class="chips"><button type="button" class="tab" style="--c:#0b2a6f" data-pb="" aria-pressed="${!f.batch}">All ${S.me.role === "admin" ? "students" : "my batches"}</button>${bs.map(x => `<button type="button" class="tab" style="--c:#0b2a6f" data-pb="${esc(x.id)}" aria-pressed="${x.id === f.batch}">${esc(x.name)}</button>`).join("")}</div>
     <input type="search" id="pq" placeholder="Find a student" value="${esc(f.q)}" style="max-width:240px;margin-left:auto"></div>
   ${!studs.length ? `<div class="empty2" style="margin-top:14px"><div style="font-size:40px">👥</div><h2>No students yet</h2><p>Add students to a batch under Batches & access.</p></div>` : `
-  <div class="tiles" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))">
+  <div class="tiles cstats" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))">
     <div class="tile" style="cursor:default"><div><div class="kicker" style="--c:#0b2a6f">Students</div><h3 style="font-size:28px">${studs.length}</h3><div class="small muted">${active} active this week</div></div></div>
     <div class="tile" style="cursor:default"><div><div class="kicker" style="--c:var(--accent)">Tests submitted</div><h3 style="font-size:28px">${allSubs.length}</h3><div class="small muted">all attempts</div></div></div>
     <div class="tile" data-v3="isubs"><div><div class="kicker" style="--c:var(--ok)">Waiting for you</div><h3 style="font-size:28px">${toMark}</h3><div class="small muted">${toMark ? "Writing & Speaking to mark →" : "Nothing to mark"}</div></div></div>
   </div>
-  <div class="tiles">${I_SEGS.map(([k, l]) => { const st = segStat(k); return `<div class="tile" style="cursor:default"><div class="ring" style="--p:${st.pct};--c:${SEGC[k]}"><span>${st.pct}%</span></div><div><div class="kicker" style="--c:${SEGC[k]}">${SEGI[k]} ${esc(l)}</div><h3>${st.c} of ${st.t}</h3><div class="small muted">tests completed across ${f.batch ? "the batch" : "all students"}</div></div></div>`; }).join("")}</div>
+  <div class="tiles csegs">${I_SEGS.map(([k, l]) => { const st = segStat(k); return `<div class="tile" style="cursor:default"><div class="ring" style="--p:${st.pct};--c:${SEGC[k]}"><span>${st.pct}%</span></div><div><div class="kicker" style="--c:${SEGC[k]}">${SEGI[k]} ${esc(l)}</div><h3>${st.c} of ${st.t}</h3><div class="small muted hidem">tests completed across ${f.batch ? "the batch" : "all students"}</div></div></div>`; }).join("")}</div>
   <div class="sec-title"><h2>Students</h2><span class="small muted">${shown.length} shown</span></div>
   ${shown.map(row).join("") || `<div class="empty2">No student matches “${esc(f.q)}”.</div>`}`}
   </div>`;
