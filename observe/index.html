@@ -2710,7 +2710,7 @@ const ALERT_EMAIL = "info@elearnersforum.com";
 /* ===================================================================== */
 
 const COLS = ["clientTypes","locations","clients","stores","modules","questions","questionnaires","users","reports","settings","attendance"];
-const ICOLS = ["ieltsConfig","ieltsBatches","ieltsModules","ieltsTests","ieltsKeys","ieltsSubmissions","ieltsUploads","ieltsViews"]; // IELTS app
+const ICOLS = ["ieltsConfig","ieltsBatches","ieltsModules","ieltsTests","ieltsKeys","ieltsSubmissions","ieltsUploads","ieltsViews","ieltsKeyHash"]; // IELTS app
 const ALLCOLS = [...COLS, ...ICOLS];
 const DB = {}; ALLCOLS.forEach(c => DB[c] = []);
 const S = { me:null, view:null, reportId:null, scMode:"client", scClient:"", scForm:"", scRange:"all", qMod:"", qFind:"", qQn:"", qSel:new Set(), scPerson:"", rf:{client:"",store:"",observer:"",status:""} };
@@ -3056,7 +3056,7 @@ async function FirebaseBackend(cfg){
         DB.users = [me];
         unsubs.push(F.onSnapshot(F.doc(fs,"users",me.id), d => { if (d.exists()) { mine = {...d.data(), id:d.id}; Object.assign(S.me, mine); setUsers(); fn(); } }, () => {}));
         if (me.role === "coach") unsubs.push(F.onSnapshot(F.query(F.collection(fs,"users"), F.where("role","==","student")), snap => { others = toRows(snap); setUsers(); fn(); }, snapErr("students")));
-        const cols = me.role === "coach" ? ICOLS : ["ieltsConfig","ieltsModules","ieltsTests","ieltsSubmissions","ieltsUploads","ieltsViews"];
+        const cols = me.role === "coach" ? ICOLS : ["ieltsConfig","ieltsModules","ieltsTests","ieltsKeyHash","ieltsSubmissions","ieltsUploads","ieltsViews"];
         for (const c of cols) {
           const q = me.role === "student" && (c === "ieltsSubmissions" || c === "ieltsUploads" || c === "ieltsViews") ? F.query(F.collection(fs,c), F.where("studentPid","==",me.obsId)) : F.collection(fs,c);
           unsubs.push(F.onSnapshot(q, snap => { DB[c] = toRows(snap); fn(); }, snapErr(c)));
@@ -4980,18 +4980,33 @@ const attemptsOf = (testId, pid) => DB.ieltsSubmissions.filter(x => x.testId ===
 const attemptNo = x => x.attempt || (attemptsOf(x.testId, x.studentPid).findIndex(y => y.id === x.id) + 1) || 1;
 const attTxt = x => `Attempt ${attemptNo(x)}`;
 const activeSub = (testId, pid) => DB.ieltsSubmissions.filter(x => x.testId === testId && x.studentPid === pid && x.status !== "retake").sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0))[0];
-const subState = x => !x ? "Not started" : x.status === "draft" ? "In progress" : x.released ? "Result shared" : (x.band !== undefined && x.band !== null && x.band !== "") ? "Marked, not shared" : "Awaiting marking";
-const statePill = st => `<span class="pill ${st === "Result shared" ? "good" : st === "Awaiting marking" ? "low" : st === "In progress" || st === "Marked, not shared" ? "ok" : ""}">${esc(st)}</span>`;
+const subState = x => !x ? "Not started" : x.status === "draft" ? "In progress" : x.released ? "Result shared" : (x.band !== undefined && x.band !== null && x.band !== "") ? "Marked, not shared" : (isLR(x.segment) && x.autoMarked) ? "Auto-marked" : "Awaiting marking";
+const statePill = st => `<span class="pill ${st === "Result shared" || st === "Auto-marked" ? "good" : st === "Awaiting marking" ? "low" : st === "In progress" || st === "Marked, not shared" ? "ok" : ""}">${esc(st)}</span>`;
 
 /* ---------- marking ---------- */
 const normAns = s => String(s ?? "").toLowerCase().replace(/[’‘`]/g, "'").replace(/[^a-z0-9'.\- ]+/g, " ").replace(/\s+/g, " ").trim();
 const canonTF = s => { const n = normAns(s).replace(/\./g, ""); return ({t:"TRUE", true:"TRUE", f:"FALSE", false:"FALSE", y:"YES", yes:"YES", n:"NO", no:"NO", ng:"NOT GIVEN", "not given":"NOT GIVEN", notgiven:"NOT GIVEN"})[n] || n.toUpperCase(); };
+const canonFor = (q, v) => q.type === "mcq" ? String(v ?? "").trim().toUpperCase() : (q.type === "tfng" || q.type === "ynng") ? canonTF(v) : normAns(v);
+const keyAlts = k => String(k ?? "").split("/").map(x => x.trim()).filter(Boolean);
 function isRight(q, a, k){
   if (a === undefined || a === null || String(a).trim() === "") return false;
-  const alts = String(k).split("/").map(x => x.trim()).filter(Boolean);
-  if (q.type === "mcq") return alts.some(x => x.toUpperCase() === String(a).trim().toUpperCase());
-  if (q.type === "tfng" || q.type === "ynng") return alts.some(x => canonTF(x) === canonTF(a));
-  return alts.some(x => normAns(x) === normAns(a));
+  const c = canonFor(q, a); return keyAlts(k).some(x => canonFor(q, x) === c);
+}
+/* Students never receive the answer key. They get one-way fingerprints of the accepted answers,
+   so their own answers can be marked the moment they submit. */
+async function sha(txt){ const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
+const fp = (tid, qid, canon) => sha(`ef|${tid}|${qid}|${canon}`);
+async function buildKeyHash(t, key){ const out = {};
+  for (const q of allQs(t)) { const alts = keyAlts(key?.[q.id]); if (alts.length) out[q.id] = await Promise.all([...new Set(alts.map(a => canonFor(q, a)))].map(c => fp(t.id, q.id, c))); }
+  return out; }
+async function markInstant(t, answers){ // used on the student's device at submission
+  const plain = byId("ieltsKeys", t.id)?.answers; if (plain) return markLR(t, plain, answers);
+  const h = byId("ieltsKeyHash", t.id)?.hashes; if (!h) return null;
+  let raw = 0, total = 0; const marks = {};
+  for (const q of allQs(t)) { total++; const a = answers?.[q.id]; let ok = false;
+    if (a !== undefined && a !== null && String(a).trim() !== "" && h[q.id]) ok = h[q.id].includes(await fp(t.id, q.id, canonFor(q, a)));
+    marks[q.id] = ok; if (ok) raw++; }
+  return {raw, total, marks};
 }
 function markLR(test, key, answers){
   let raw = 0, total = 0; const marks = {};
@@ -5010,11 +5025,14 @@ function suggestBand(seg, track, raw, total){
 }
 const autoBusy = new Set();
 async function autoMarkAll(){
-  for (const x of DB.ieltsSubmissions) {
-    if (x.status !== "submitted" || !isLR(x.segment) || x.autoMarked || autoBusy.has(x.id)) continue;
+  for (const t of DB.ieltsTests) { const k = byId("ieltsKeys", t.id), h = byId("ieltsKeyHash", t.id); if (!isLR(t.segment) || !k || autoBusy.has("h" + t.id)) continue;
+    if (!h || (h.updatedAt || 0) < (k.updatedAt || 0) || (t.updatedAt || 0) > (h.updatedAt || 0)) { autoBusy.add("h" + t.id);
+      buildKeyHash(t, k.answers).then(hashes => B.set("ieltsKeyHash", t.id, {hashes, updatedAt: Date.now()})).catch(e => console.warn(e)).finally(() => setTimeout(() => autoBusy.delete("h" + t.id), 5000)); } }
+  for (const x of DB.ieltsSubmissions) { // re-check every score against the real key
+    if (x.status !== "submitted" || !isLR(x.segment) || x.verified || autoBusy.has(x.id)) continue;
     const t = byId("ieltsTests", x.testId), k = byId("ieltsKeys", x.testId); if (!t || !k) continue;
     autoBusy.add(x.id); const m = markLR(t, k.answers, x.answers);
-    B.update("ieltsSubmissions", x.id, {...m, autoBand: suggestBand(t.segment, t.track, m.raw, m.total), autoMarked:true, autoMarkedAt:Date.now()}).catch(e => { console.warn(e); autoBusy.delete(x.id); });
+    B.update("ieltsSubmissions", x.id, {...m, autoBand: suggestBand(t.segment, t.track, m.raw, m.total), autoMarked:true, verified:true, autoMarkedAt:Date.now()}).catch(e => { console.warn(e); autoBusy.delete(x.id); });
   }
 }
 
@@ -5044,6 +5062,7 @@ function mediaEmbed(url, kind){
   if (kind === "paper") return `<iframe src="${esc(u)}" style="width:100%;height:75vh;border:1px solid var(--line);border-radius:12px;background:#fff" title="Question paper"></iframe>`;
   return `<audio controls preload="metadata" src="${esc(u)}" style="width:100%"></audio>`;
 }
+const audioSrc = u => { const s = String(u || "").trim(); if (/^[\w.-]+\.(mp3|m4a|wav|ogg)$/i.test(s)) return s; const d = driveId(s); return d ? `https://drive.google.com/uc?export=download&id=${d}` : safeUrl(s); };
 const imgTag = u => safeUrl(u) ? (driveId(u) ? `<img src="https://drive.google.com/thumbnail?id=${esc(driveId(u))}&sz=w1600" alt="Task visual" style="max-width:100%;border-radius:10px;margin:8px 0;border:1px solid var(--line)">` : `<img src="${esc(u)}" alt="Task visual" style="max-width:100%;border-radius:10px;margin:8px 0;border:1px solid var(--line)">`) : "";
 
 /* =================== ADMIN: coaches & students =================== */
@@ -5244,8 +5263,8 @@ function renderIProg(){
     const segTot = I_SEGS.map(([k, l]) => [l, DB.ieltsSubmissions.filter(y => y.studentPid === pid && y.segment === k && y.status !== "draft").length]);
     return `<div class="pagehead"><div><h1>My progress</h1><p>How many times you have attempted each mock test and opened each module.</p></div></div>
     <div class="grid g2" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">${segTot.map(([l, n]) => `<div class="card" style="text-align:center"><div class="small muted">${esc(l)} attempts</div><div style="font-size:30px;font-weight:800">${n}</div></div>`).join("")}</div>
-    <div class="card" style="margin-top:14px"><h3>Mock tests</h3>${ts.length ? `<table class="t" style="margin-top:8px"><thead><tr><th>Test</th><th>Section</th><th>Attempts</th><th>Latest band</th><th>Best band</th></tr></thead><tbody>${ts.map(t => { const xs = doneAttempts(t.id, pid), rel = xs.filter(y => y.released);
-      return `<tr><td data-l="Test"><b>${esc(t.title)}</b></td><td data-l="Section">${esc(segTxt(t.segment))}</td><td data-l="Attempts"><b>${xs.length}</b></td><td data-l="Latest band">${rel.length ? bandTxt(rel.at(-1).band) : "—"}</td><td data-l="Best band">${bandTxt(bestBand(xs))}</td></tr>`; }).join("")}</tbody></table>` : `<p class="muted">No mock tests open yet.</p>`}</div>
+    <div class="card" style="margin-top:14px"><h3>Mock tests</h3>${ts.length ? `<table class="t" style="margin-top:8px"><thead><tr><th>Test</th><th>Section</th><th>Attempts</th><th>Latest result</th><th>Best band</th></tr></thead><tbody>${ts.map(t => { const xs = doneAttempts(t.id, pid), rel = xs.filter(y => y.released);
+      return `<tr><td data-l="Test"><b>${esc(t.title)}</b></td><td data-l="Section">${esc(segTxt(t.segment))}</td><td data-l="Attempts"><b>${xs.length}</b></td><td data-l="Latest result">${(() => { const l = xs.at(-1); return !l ? "—" : l.released ? "Band " + bandTxt(l.band) : isLR(l.segment) && l.autoMarked ? `${esc(l.raw)} / ${esc(l.total)}` : "Awaiting marking"; })()}</td><td data-l="Best band">${bandTxt(bestBand(xs))}</td></tr>`; }).join("")}</tbody></table>` : `<p class="muted">No mock tests open yet.</p>`}</div>
     <div class="card" style="margin-top:14px"><h3>Course modules</h3>${ms.length ? `<table class="t" style="margin-top:8px"><thead><tr><th>Module</th><th>Section</th><th>Times opened</th><th>Last opened</th></tr></thead><tbody>${ms.map(m => { const v = byId("ieltsViews", viewId(pid, m.id));
       return `<tr><td data-l="Module"><b>${esc(m.title)}</b></td><td data-l="Section">${esc(segTxt(m.segment))}</td><td data-l="Times opened"><b>${v?.count || 0}</b></td><td data-l="Last opened">${v?.lastAt ? fmtDT(v.lastAt) : "—"}</td></tr>`; }).join("")}</tbody></table>` : `<p class="muted">No modules unlocked yet.</p>`}</div>`;
   }
@@ -5299,6 +5318,7 @@ AFTER.itestsA = () => {
 const newQ = (type = "text") => ({id: rid(), type, prompt: "", options: ""});
 function newTestDraft(seg){
   const base = {id: null, title: "", track: "academic", segment: seg, minutes: {listening: 30, reading: 60, writing: 60, speaking: 15}[seg], instructions: "", audioUrl: "", paperUrl: "", allowPdf: seg === "writing", keys: {}, sections: [], tasks: [], parts: []};
+  if (seg === "listening") Object.assign(base, {lockAudio: true, instantResult: true}); if (seg === "reading") base.instantResult = true;
   if (isLR(seg)) base.sections = [1, 2, 3, 4].slice(0, seg === "listening" ? 4 : 3).map(n => ({id: rid(), title: `${seg === "listening" ? "Part" : "Passage"} ${n}`, passage: "", imageUrl: "", questions: []}));
   if (seg === "writing") base.tasks = [{id: rid(), title: "Task 1", prompt: "", imageUrl: "", minWords: 150, minutes: 20}, {id: rid(), title: "Task 2", prompt: "", imageUrl: "", minWords: 250, minutes: 40}];
   if (seg === "speaking") base.parts = [{id: rid(), title: "Part 1 · Introduction and interview", prompt: ""}, {id: rid(), title: "Part 2 · Long turn (cue card)", prompt: "Describe …\nYou should say:\n• \n• \n• \nand explain …\n\nYou have 1 minute to prepare and should speak for 1–2 minutes."}, {id: rid(), title: "Part 3 · Discussion", prompt: ""}];
@@ -5322,12 +5342,14 @@ function renderITEdit(){
     <div><label class="f" for="edT" style="margin-top:0">Test title *</label><input type="text" id="edT" data-k="title" value="${esc(e.title)}" placeholder="e.g. Academic Listening · Mock 1"></div>
     <div class="grid g2" style="gap:12px"><div><label class="f" style="margin-top:0" for="edTr">Track</label><select id="edTr" data-k="track">${optList(I_TRACKS, e.track)}</select></div><div><label class="f" style="margin-top:0" for="edM">Time limit (minutes, 0 = none)</label><input type="number" id="edM" min="0" data-k="minutes" value="${esc(e.minutes ?? 0)}"></div></div></div>
     <label class="f" for="edI">Instructions for students</label><textarea id="edI" data-k="instructions" placeholder="Shown before the test starts">${esc(e.instructions)}</textarea>
-    ${e.segment === "listening" ? `<label class="f" for="edA">Audio link *</label><input type="url" id="edA" data-k="audioUrl" value="${esc(e.audioUrl)}" placeholder="Google Drive, YouTube or a direct .mp3 link"><div class="hint">For Google Drive, set the file to “Anyone with the link can view”.</div>` : ""}
+    ${e.segment === "listening" ? `<label class="f" for="edA">Audio link *</label><input type="url" id="edA" data-k="audioUrl" value="${esc(e.audioUrl)}" placeholder="Google Drive link or a direct .mp3 link"><div class="hint">Upload the MP3 to Google Drive and set it to “Anyone with the link can view”. YouTube links can’t be locked to play once, so use Drive or MP3.</div>` : ""}
     ${e.segment !== "speaking" ? `<label class="f" for="edP">Question paper link (optional)</label><input type="url" id="edP" data-k="paperUrl" value="${esc(e.paperUrl)}" placeholder="Link to the question paper PDF (Google Drive)"><div class="hint">${lr ? "Shown beside the answer boxes. With a paper link you only need to enter the answer key below." : "Optional extra material shown with the tasks."}</div>` : ""}
-    <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px"><input type="checkbox" data-k="allowPdf" ${e.allowPdf ? "checked" : ""}> Let students attach a PDF to this test (e.g. handwritten answers)</label>
+    ${e.segment === "listening" ? `<label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px"><input type="checkbox" data-k="lockAudio" ${e.lockAudio !== false ? "checked" : ""}> Keep the answer boxes locked until the recording has finished playing</label>` : ""}
+    ${lr ? `<label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:14px"><input type="checkbox" data-k="instantResult" ${e.instantResult !== false ? "checked" : ""}> Mark automatically and show the score the moment the student submits</label>` : ""}
+    <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:14px"><input type="checkbox" data-k="allowPdf" ${e.allowPdf ? "checked" : ""}> Let students attach a PDF to this test (e.g. handwritten answers)</label>
   </div>
   ${lr ? `${e.sections.map((s, si) => `<div class="card" style="margin-top:14px"><div class="frow" style="border:0;padding:0"><input type="text" data-s="${si}" data-f="title" value="${esc(s.title)}" style="flex:1;font-weight:700"><button type="button" class="btn danger sm" data-sdel="${si}">Remove ${e.segment === "listening" ? "part" : "passage"}</button></div>
-      <label class="f">${e.segment === "reading" ? "Passage text" : "Notes or text shown to students"} (optional)</label><textarea data-s="${si}" data-f="passage" style="min-height:${e.segment === "reading" ? 160 : 70}px">${esc(s.passage)}</textarea>
+      <label class="f">${e.segment === "reading" ? "Passage text" : "Instructions for this set, as in the recording (e.g. Questions 1–5: Choose the correct letter, A, B or C)"}</label><textarea data-s="${si}" data-f="passage" style="min-height:${e.segment === "reading" ? 160 : 70}px">${esc(s.passage)}</textarea>
       <label class="f">Picture link (optional — map, diagram, form)</label><input type="url" data-s="${si}" data-f="imageUrl" value="${esc(s.imageUrl)}">
       ${s.questions.map((q, qi) => qRow(s, si, q, qi)).join("")}
       <div class="btnrow" style="margin-top:8px"><button type="button" class="btn ghost sm" data-qadd="${si}">+ 1 question</button><button type="button" class="btn ghost sm" data-qaddn="${si}">+ several questions</button></div></div>`).join("")}
@@ -5382,7 +5404,9 @@ AFTER.itedit = () => {
     try {
       const {id, keys, createdAt, ...rec} = e; rec.updatedAt = Date.now(); rec.updatedBy = S.me.name;
       const tid = id || await B.add("ieltsTests", {...rec, visibleBatchIds: []}); if (id) await B.update("ieltsTests", id, rec);
-      const live = new Set(qs.map(q => q.id)); await B.set("ieltsKeys", tid, {answers: Object.fromEntries(Object.entries(keys).filter(([k]) => live.has(k))), updatedAt: Date.now()});
+      const live = new Set(qs.map(q => q.id)), ans = Object.fromEntries(Object.entries(keys).filter(([k]) => live.has(k)));
+      await B.set("ieltsKeys", tid, {answers: ans, updatedAt: Date.now()});
+      if (isLR(e.segment)) await B.set("ieltsKeyHash", tid, {hashes: await buildKeyHash({...e, id: tid}, ans), updatedAt: Date.now() + 1});
       S.edDirty = false; S.ed = null; toast(id ? "Test saved" : "Test saved — it is hidden until you show it to a batch", 4000); go("itestsA");
     } catch(x){ er.textContent = x.message; ev.target.disabled = false; }
   };
@@ -5427,8 +5451,11 @@ function renderITake(){
   const a = it.answers || {}; let n = 0;
   const paper = t.paperUrl ? `<div class="card" style="margin-top:14px"><div class="frow" style="border:0;padding:0"><h3 style="flex:1;margin:0">Question paper</h3><a class="btn ghost sm" href="${esc(safeUrl(t.paperUrl))}" target="_blank" rel="noopener">Open in a new tab ↗</a></div><div style="margin-top:10px">${mediaEmbed(t.paperUrl, "paper")}</div></div>` : "";
   let body = "";
-  if (isLR(t.segment)) body = (t.sections || []).map(s => `<div class="card" style="margin-top:14px"><h3>${esc(s.title)}</h3>${s.passage ? `<div style="white-space:pre-wrap;line-height:1.6;margin:10px 0;max-height:60vh;overflow:auto;padding-right:6px">${esc(s.passage)}</div>` : ""}${imgTag(s.imageUrl)}
-    ${(s.questions || []).map(q => { n++; return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="margin-bottom:6px"><b>${n}.</b> ${esc(q.prompt || "")}</div>${answerInput(q, a[q.id], pv && false)}</div>`; }).join("")}</div>`).join("");
+  const locked = t.segment === "listening" && t.lockAudio !== false && !ytId(t.audioUrl) && !(pv ? S.itPvAudio : it.audioDone);
+  if (isLR(t.segment)) body = `<style>#itQs:disabled input,#itQs:disabled label{opacity:.5;cursor:not-allowed}</style><fieldset id="itQs" ${locked ? "disabled" : ""} style="border:0;padding:0;margin:0;min-width:0">${locked ? `<div class="banner" style="margin-top:14px;background:var(--tint);border-color:var(--line);color:var(--ink)">🔒 The questions unlock when the recording has finished. Read them now so you know what to listen for.</div>` : ""}` + (t.sections || []).map((s, si) => { const from = n + 1, qs = s.questions || [], to = n + qs.length, done = qs.filter(q => String(a[q.id] ?? "").trim()).length;
+    return `<details class="card" data-set="${si}" style="margin-top:14px" ${S.itShut?.[si] ? "" : "open"}><summary style="cursor:pointer;list-style-position:outside"><b style="font-size:17px">${qs.length ? `Questions ${from}${to > from ? `–${to}` : ""}` : "Set"} · ${esc(s.title)}</b> <span class="small muted" data-setc="${si}" data-of="${qs.length}">${done} of ${qs.length} answered</span></summary>
+    ${s.passage ? `<div style="white-space:pre-wrap;line-height:1.6;margin:10px 0;${t.segment === "reading" ? "max-height:60vh;overflow:auto;padding-right:6px" : "font-weight:600"}">${esc(s.passage)}</div>` : ""}${imgTag(s.imageUrl)}
+    ${qs.map(q => { n++; return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="margin-bottom:6px"><b>${n}.</b> ${esc(q.prompt || "")}</div>${answerInput(q, a[q.id], false)}</div>`; }).join("")}</details>`; }).join("") + `</fieldset>`;
   if (t.segment === "writing") body = (t.tasks || []).map(k => `<div class="card" style="margin-top:14px"><h3>${esc(k.title)}</h3><div style="white-space:pre-wrap;line-height:1.55;margin:10px 0">${esc(k.prompt)}</div>${imgTag(k.imageUrl)}
     <textarea data-ans="${esc(k.id)}" style="min-height:320px;font-size:15px;line-height:1.6" spellcheck="false" placeholder="Write your answer here">${esc(a[k.id] || "")}</textarea>
     <div class="small muted" style="margin-top:6px"><span data-wc="${esc(k.id)}">${wordCount(a[k.id])}</span> words${k.minWords ? ` · write at least ${esc(k.minWords)}` : ""}</div></div>`).join("");
@@ -5440,7 +5467,11 @@ function renderITake(){
   return `<div class="pagehead"><div><h1>${esc(t.title)}</h1><p>${esc(segTxt(t.segment))} · ${esc(trackTxt(t.track))}${pv ? " · <b>Preview — nothing is saved</b>" : ""}</p></div>${t.minutes && !pv ? `<div class="card" style="padding:8px 14px;text-align:center"><div class="small muted">Time left</div><div id="itTimer" style="font-size:22px;font-weight:800">--:--</div></div>` : ""}</div>
   <form id="itForm" onsubmit="return false">
   ${t.instructions ? `<div class="banner" style="background:var(--tint);border-color:var(--line);color:var(--ink);white-space:pre-wrap">${esc(t.instructions)}</div>` : ""}
-  ${t.segment === "listening" ? `<div class="card"><h3>Audio</h3><div style="margin-top:10px">${mediaEmbed(t.audioUrl, "audio")}</div><div class="hint">Use headphones. In the real test you hear the recording once.</div></div>` : ""}
+  ${t.segment === "listening" ? (ytId(t.audioUrl) ? `<div class="card"><h3>Recording</h3><div style="margin-top:10px">${mediaEmbed(t.audioUrl, "audio")}</div></div>` : (() => { const fin = pv ? S.itPvAudio : it.audioDone;
+    return `<div class="card"><h3>Recording</h3><audio id="itAudio" preload="auto" src="${esc(audioSrc(t.audioUrl))}"></audio>
+    <div class="frow" style="border:0;padding:10px 0 0;gap:12px;align-items:center"><button type="button" class="btn" id="itPlay" ${fin ? "disabled" : ""}>${fin ? "✓ Recording finished" : "▶ Play recording"}</button>
+      <div style="flex:1;min-width:120px;height:10px;background:var(--line);border-radius:6px;overflow:hidden"><div id="itBar" style="height:100%;width:${fin ? 100 : 0}%;background:#2563eb"></div></div><span id="itTime" class="small" style="min-width:90px;text-align:right">${fin ? "Done" : "0:00"}</span></div>
+    <div class="hint">Use headphones. The recording plays once and can’t be skipped or replayed${t.lockAudio !== false ? "; the answer boxes unlock when it ends" : ""}.${pv && !fin ? ` <button type="button" class="btn ghost sm" id="itSkip">Skip (preview only)</button>` : ""}</div><div class="err" id="itAErr"></div></div>`; })()) : ""}
   ${paper}${body}
   ${t.allowPdf ? `<div class="card" style="margin-top:14px"><h3>Attach a PDF</h3><p class="small muted" style="margin:6px 0">For example, a scan of handwritten answers. It is saved to Google Drive for your coach.</p>
     ${files.length ? `<ul class="small">${files.map(f => `<li>${fileLink(f)}</li>`).join("")}</ul>` : ""}<button type="button" class="btn ghost sm" id="itPdf" ${pv ? "disabled" : ""}>${S.itUp ? "Uploading…" : "+ Attach PDF"}</button></div>` : ""}
@@ -5459,8 +5490,10 @@ async function submitIt(auto){
     if (!await confirmBox("Submit test", `${blanks ? `<b>${blanks}</b> ${isLR(t.segment) ? "question(s)" : t.segment === "writing" ? "task(s)" : "part(s)"} still empty. ` : ""}Submit your answers now? You can’t change them afterwards.`, "Submit", "")) return; }
   S.itSubmitting = true;
   try { const now = Date.now(), wc = t.segment === "writing" ? Object.fromEntries((t.tasks || []).map(k => [k.id, wordCount(it.answers[k.id])])) : {};
-    await B.update("ieltsSubmissions", it.id, {answers: it.answers, files: it.files || [], wordCounts: wc, status: "submitted", submittedAt: now, updatedAt: now, autoSubmitted: !!auto});
-    it.status = "submitted"; S.itDirty = false; toast(auto ? "Time is up — your test has been submitted." : "Test submitted ✓", 4000); go("iresult", {res: it.id}); }
+    const patch = {answers: it.answers, files: it.files || [], wordCounts: wc, status: "submitted", submittedAt: now, updatedAt: now, autoSubmitted: !!auto};
+    if (isLR(t.segment) && t.instantResult !== false) { const m = await markInstant(t, it.answers).catch(() => null); if (m) Object.assign(patch, m, {autoBand: suggestBand(t.segment, t.track, m.raw, m.total), autoMarked: true, autoMarkedAt: now}); }
+    await B.update("ieltsSubmissions", it.id, patch);
+    it.status = "submitted"; S.itDirty = false; toast(auto ? "Time is up — your test has been submitted." : patch.autoMarked ? `Submitted — you scored ${patch.raw} / ${patch.total}` : "Test submitted ✓", 4000); go("iresult", {res: it.id}); }
   catch(e){ toast("Could not submit: " + e.message + " — please try again.", 6000); }
   finally { S.itSubmitting = false; }
 }
@@ -5468,7 +5501,18 @@ AFTER.itake = () => {
   document.querySelectorAll("[data-v2]").forEach(x => x.onclick = () => go(x.dataset.v2));
   const f = $("#itForm"); if (!f) return; const pv = !!S.itPreview, it = pv ? {answers: S.itPvAns ||= {}} : S.it;
   const t = byId("ieltsTests", pv ? S.itPreview : it.testId);
-  const setA = el => { it.answers[el.dataset.ans] = el.value; S.itDirty = true; const wc = f.querySelector(`[data-wc="${el.dataset.ans}"]`); if (wc) wc.textContent = wordCount(el.value); };
+  const setA = el => { it.answers[el.dataset.ans] = el.value; S.itDirty = true; const wc = f.querySelector(`[data-wc="${el.dataset.ans}"]`); if (wc) wc.textContent = wordCount(el.value);
+    const d = el.closest("details[data-set]"); if (d) { const c = d.querySelector("[data-setc]"), ids = [...new Set([...d.querySelectorAll("[data-ans]")].map(x => x.dataset.ans))]; c.textContent = `${ids.filter(id => String(it.answers[id] ?? "").trim()).length} of ${c.dataset.of} answered`; } };
+  f.querySelectorAll("details[data-set]").forEach(d => d.addEventListener("toggle", () => { (S.itShut ||= {})[d.dataset.set] = !d.open; }));
+  const au = $("#itAudio");
+  if (au) { const fmt = x => isFinite(x) ? `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}` : "--:--";
+    const finish = async () => { if (pv) S.itPvAudio = true; else { it.audioDone = true; S.itDirty = true; await saveIt(true); } rerender(); };
+    au.addEventListener("timeupdate", () => { const b = $("#itBar"), tt = $("#itTime"); if (b && au.duration) b.style.width = (au.currentTime / au.duration * 100) + "%"; if (tt) tt.textContent = `${fmt(au.currentTime)} / ${fmt(au.duration)}`; });
+    au.addEventListener("ended", finish);
+    au.addEventListener("pause", () => { const b = $("#itPlay"); if (b && !au.ended && !(pv ? S.itPvAudio : it.audioDone)) { b.disabled = false; b.textContent = "▶ Continue recording"; } });
+    au.addEventListener("error", () => { const e = $("#itAErr"); if (e) e.textContent = "The recording couldn’t be loaded. Check your internet connection and reload the page; if it still fails, tell your coach."; });
+    $("#itPlay") && ($("#itPlay").onclick = async e => { e.target.disabled = true; e.target.textContent = "Playing…"; try { await au.play(); } catch(x){ e.target.disabled = false; e.target.textContent = "▶ Play recording"; $("#itAErr").textContent = "The browser blocked playback. Tap Play again."; } });
+    $("#itSkip") && ($("#itSkip").onclick = () => { S.itPvAudio = true; rerender(); }); }
   f.addEventListener("input", e => { if (e.target.dataset.ans) setA(e.target); });
   f.addEventListener("change", e => { if (e.target.dataset.ans) setA(e.target); });
   if (pv) return;
@@ -5506,9 +5550,9 @@ window.addEventListener("beforeunload", () => { if (S.view === "itake" && S.itDi
 function renderIMyRes(){
   const xs = DB.ieltsSubmissions.filter(x => x.studentPid === S.me.obsId && x.status !== "retake").sort((a, b) => (b.submittedAt || b.startedAt || 0) - (a.submittedAt || a.startedAt || 0));
   return `<div class="pagehead"><div><h1>My results</h1><p>Your submitted tests, bands and your coach’s feedback.</p></div></div>
-  ${xs.length ? `<table class="t"><thead><tr><th>Test</th><th>Section</th><th>Date</th><th>Band</th><th>Status</th><th></th></tr></thead><tbody>${xs.map(x => { const st = subState(x);
+  ${xs.length ? `<table class="t"><thead><tr><th>Test</th><th>Section</th><th>Date</th><th>Result</th><th>Status</th><th></th></tr></thead><tbody>${xs.map(x => { const st = subState(x);
     return `<tr><td data-l="Test"><b>${esc(x.testTitle)}</b><div class="small muted">${attTxt(x)}</div></td><td data-l="Section">${esc(segTxt(x.segment))}</td><td data-l="Date">${fmtDate(x.submittedAt || x.startedAt)}</td>
-    <td data-l="Band">${x.released ? `<b style="font-size:18px">${bandTxt(x.band)}</b>` : "—"}</td><td data-l="Status">${statePill(st === "Marked, not shared" ? "Awaiting marking" : st)}</td>
+    <td data-l="Result">${x.released ? `<b style="font-size:18px">${bandTxt(x.band)}</b>` : isLR(x.segment) && x.autoMarked ? `<b>${esc(x.raw)} / ${esc(x.total)}</b>` : "—"}</td><td data-l="Status">${statePill(st === "Marked, not shared" ? "Awaiting marking" : st)}</td>
     <td class="act">${x.status === "draft" ? `<button class="btn sm" data-tcont="${esc(x.id)}">Continue</button>` : `<button class="btn ghost sm" data-tres="${esc(x.id)}">Open</button>`}</td></tr>`; }).join("")}</tbody></table>`
   : `<div class="card empty">No tests taken yet. Open Mock tests to start one.</div>`}`;
 }
@@ -5517,7 +5561,7 @@ AFTER.imyres = () => {
   document.querySelectorAll("[data-tres]").forEach(b => b.onclick = () => go("iresult", {res: b.dataset.tres}));
 };
 function answersView(x, t, opts){ // shared by the student's result and the coach's marking sheet
-  const a = x.answers || {}, key = opts.key || {}, marks = x.marks || {}, showMark = opts.teacher || x.released;
+  const a = x.answers || {}, key = opts.key || {}, marks = x.marks || {}, showMark = opts.teacher || x.released || (isLR(x.segment) && x.autoMarked);
   if (isLR(x.segment)) { let n = 0; const qs = allQs(t);
     if (!qs.length) return `<p class="muted">The test has been changed or deleted, so the questions can’t be shown.</p>`;
     return `<table class="t"><thead><tr><th>#</th><th>Question</th><th>${opts.teacher ? "Student’s answer" : "Your answer"}</th>${showMark ? "<th>Result</th>" : ""}${opts.teacher || (x.released && x.reveal) ? "<th>Correct answer</th>" : ""}</tr></thead><tbody>${qs.map(q => { n++; const ans = a[q.id], ok = opts.teacher ? isRight(q, ans, key[q.id] ?? "") : marks[q.id];
@@ -5538,6 +5582,7 @@ function renderIResult(){
   return `<div class="pagehead"><div><h1>${esc(x.testTitle)}</h1><p>${esc(segTxt(x.segment))} · ${attTxt(x)} · submitted ${fmtDT(x.submittedAt)}</p></div><button class="btn ghost" data-v2="imyres">← My results</button></div>
   ${x.released ? `<div class="card" style="text-align:center"><div class="small muted">Band</div><div style="font-size:44px;font-weight:800;line-height:1.1">${bandTxt(x.band)}</div>${isLR(x.segment) && x.total ? `<div class="small muted">${esc(x.raw)} / ${esc(x.total)} correct</div>` : ""}</div>
     ${x.feedback ? `<div class="card" style="margin-top:14px"><h3>Feedback from your coach</h3><div style="white-space:pre-wrap;line-height:1.6;margin-top:8px">${esc(x.feedback)}</div></div>` : ""}${critView(x) ? `<div class="card" style="margin-top:14px"><h3>Band by criterion</h3>${critView(x)}</div>` : ""}`
+  : isLR(x.segment) && x.autoMarked ? `<div class="card" style="text-align:center"><div class="small muted">Your score</div><div style="font-size:44px;font-weight:800;line-height:1.1">${esc(x.raw)} / ${esc(x.total)}</div>${x.autoBand !== null && x.autoBand !== undefined ? `<div class="small">Estimated band <b>${bandTxt(x.autoBand)}</b></div>` : ""}<div class="small muted" style="margin-top:6px">Marked automatically. Your coach may add feedback later.</div></div>`
   : `<div class="banner" style="background:var(--tint);border-color:var(--line);color:var(--ink)"><b>Submitted.</b> Your coach will review it and share your band and feedback here.</div>`}
   <div class="card" style="margin-top:14px"><h3>Your answers</h3>${answersView(x, t, {})}${filesView(x)}</div>`;
 }
@@ -5552,8 +5597,8 @@ function renderISubs(){
   if (f.seg) xs = xs.filter(x => x.segment === f.seg);
   if (f.state) xs = xs.filter(x => subState(x) === f.state);
   xs.sort((a, b) => (b.submittedAt || b.updatedAt || 0) - (a.submittedAt || a.updatedAt || 0));
-  const states = ["Awaiting marking", "Marked, not shared", "Result shared", "In progress"];
-  return `<div class="pagehead"><div><h1>Submissions</h1><p>Every attempt is listed. Listening and Reading are marked against your answer key automatically. Add bands and feedback, then share the result with the student.</p></div></div>
+  const states = ["Awaiting marking", "Auto-marked", "Marked, not shared", "Result shared", "In progress"];
+  return `<div class="pagehead"><div><h1>Submissions</h1><p>Every attempt is listed. Listening and Reading are marked automatically the moment a student submits, and the student sees their score straight away. Writing and Speaking wait for your band and feedback.</p></div></div>
   <div class="card" style="padding:12px 16px"><div class="grid g2" style="gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
     <div><label class="f" style="margin-top:0" for="sfB">Batch</label><select id="sfB"><option value="">All my batches</option>${bs.map(b => `<option value="${esc(b.id)}" ${b.id === f.batch ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></div>
     <div><label class="f" style="margin-top:0" for="sfS">Section</label><select id="sfS"><option value="">All</option>${optList(I_SEGS, f.seg)}</select></div>
@@ -5681,7 +5726,7 @@ service cloud.firestore {
     function isStudent() { return role() == 'student'; }
     function isMember() { return role() in ['admin', 'observer', 'coach', 'student']; }
     function setupDone() { return exists(/databases/$(database)/documents/meta/setup); }
-    function markingKeys() { return ['band', 'feedback', 'criteria', 'released', 'releasedAt', 'markedAt', 'markedBy', 'reveal', 'raw', 'total', 'marks', 'autoBand', 'autoMarked', 'autoMarkedAt']; }
+    function markingKeys() { return ['band', 'feedback', 'criteria', 'released', 'releasedAt', 'markedAt', 'markedBy', 'reveal', 'verified']; }
 
     // sign-in
     match /meta/{id} { allow read: if true; allow create: if signedIn() && !setupDone(); allow update, delete: if isAdmin(); }
@@ -5712,6 +5757,7 @@ service cloud.firestore {
     match /ieltsModules/{id} { allow read: if isMember(); allow write: if isTeacher(); }
     match /ieltsTests/{id} { allow read: if isMember(); allow write: if isTeacher(); }
     match /ieltsKeys/{id} { allow read, write: if isTeacher(); }
+    match /ieltsKeyHash/{id} { allow read: if isMember(); allow write: if isTeacher(); }
     match /ieltsBatches/{id} { allow read, write: if isTeacher(); }
     match /ieltsSubmissions/{id} {
       allow read: if isTeacher() || (isStudent() && resource.data.studentPid == me().obsId);
