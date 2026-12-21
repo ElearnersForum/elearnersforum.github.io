@@ -5446,15 +5446,21 @@ const ACC_CSS = `<style>
 .acc>summary h2{margin:0;font-size:19px}.acc .cnt{font-size:13px;color:var(--muted)}
 .acc .chev{margin-left:auto;color:var(--muted);transition:transform .2s}.acc[open] .chev{transform:rotate(180deg)}
 .acc .inner{padding:0 18px 16px}.acc h4{margin:14px 0 6px;font-size:13px;color:var(--muted);font-weight:800}
-.acc .t{margin-top:4px}
+.acc .tlist{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.acc .trow{display:grid;grid-template-columns:minmax(180px,1.4fr) minmax(0,1.2fr) 90px auto;gap:12px;align-items:center;padding:10px 14px;border-top:1px solid #eef2f9}
+.acc .trow:first-child{border-top:0}.acc .trow:hover{background:#f7faff}
+.acc .tv{display:flex;flex-wrap:wrap;gap:4px;min-width:0}.acc .tv .pill{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc .ta{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.acc .ta .btn{min-height:32px;padding:4px 12px}
+@media(max-width:1100px){.acc .trow{grid-template-columns:minmax(0,1fr) auto}.acc .tv{grid-column:1/-1}.acc .tn{grid-column:2;grid-row:1;text-align:right}.acc .ta{grid-column:1/-1;justify-content:flex-start}}
 </style>`;
 function renderITestsA(){
   const tf = S.itTrack || "", open = S.itOpen ||= {};
   const counts = t => { const k = byId("ieltsKeys", t.id)?.answers || {}, qs = allQs(t), miss = isLR(t.segment) ? qs.filter(q => !String(k[q.id] ?? "").trim()).length : 0;
     return isLR(t.segment) ? `${qs.length} questions${miss ? ` · <span style="color:var(--low)">${miss} without an answer</span>` : ""}` : t.segment === "writing" ? `${(t.tasks || []).length} tasks` : `${(t.parts || []).length} parts`; };
-  const row = t => `<tr><td data-l="Test"><b>${esc(t.title.replace(/^.*?· /, ""))}</b><div class="small muted">${t.minutes ? `${esc(t.minutes)} min · ` : ""}${counts(t)}</div></td>
-    <td data-l="Visible to">${(t.visibleBatchIds || []).map(batchName).filter(Boolean).map(esc).join(", ") || `<span class="muted">Hidden</span>`}</td><td data-l="Submissions">${DB.ieltsSubmissions.filter(x => x.testId === t.id && x.status === "submitted").length}</td>
-    <td class="act"><div class="acts"><button class="btn ghost sm" data-ited="${esc(t.id)}">Edit</button> <button class="btn ghost sm" data-itpv="${esc(t.id)}">Preview</button> <button class="btn ghost sm" data-itcp="${esc(t.id)}">Duplicate</button> <button class="btn danger sm" data-itdl="${esc(t.id)}">Delete</button></div></td></tr>`;
+  const row = t => { const vb = (t.visibleBatchIds || []).map(batchName).filter(Boolean), n = DB.ieltsSubmissions.filter(x => x.testId === t.id && x.status === "submitted").length;
+    return `<div class="trow"><div class="tt"><b>${esc(t.title.replace(/^.*?· /, ""))}</b><div class="small muted">${t.minutes ? `${esc(t.minutes)} min · ` : ""}${counts(t)}</div></div>
+    <div class="tv">${vb.length ? vb.map(x => `<span class="pill good" title="${esc(x)}">${esc(x)}</span>`).join(" ") : `<span class="pill">Hidden</span>`}</div><div class="tn small muted"><b style="color:var(--ink)">${n}</b> submitted</div>
+    <div class="ta"><button class="btn ghost sm" data-ited="${esc(t.id)}">Edit</button><button class="btn ghost sm" data-itpv="${esc(t.id)}">Preview</button><button class="btn ghost sm" data-itcp="${esc(t.id)}">Duplicate</button><button class="btn danger sm" data-itdl="${esc(t.id)}">Delete</button></div></div>`; };
   const ts = testsSorted().filter(t => !tf || t.track === tf || t.track === "both");
   return ACC_CSS + `<div class="pagehead"><div><h1>Mock tests</h1><p>Tests are grouped by section. Open a section to edit, preview or duplicate its tests. New tests start hidden; show them per batch under Batches & access.</p></div>
     <div class="btnrow">${I_SEGS.map(([k, l]) => `<button class="btn ${k === "listening" ? "" : "ghost"} sm" data-itnew="${k}">+ ${esc(l)}</button>`).join("")}</div></div>
@@ -5463,7 +5469,7 @@ function renderITestsA(){
   ${I_SEGS.map(([k, l]) => { const g = ts.filter(t => t.segment === k), vis = g.filter(t => (t.visibleBatchIds || []).length).length;
     const byTrack = [["academic", "Academic"], ["general", "General Training"], ["both", "Both tracks"]].map(([tk, tl]) => [tl, g.filter(t => t.track === tk)]).filter(([, x]) => x.length);
     return `<details class="acc" style="--c:${SEGC[k]}" data-itacc="${k}" ${open[k] ? "open" : ""}><summary><span style="font-size:22px">${SEGI[k]}</span><h2>${esc(l)}</h2><span class="cnt">${g.length} test${g.length === 1 ? "" : "s"} · ${vis} visible to a batch</span><span class="chev">▾</span></summary>
-      <div class="inner">${g.length ? byTrack.map(([tl, x]) => `${byTrack.length > 1 || !tf ? `<h4>${esc(tl)} · ${x.length}</h4>` : ""}<table class="t"><thead><tr><th>Test</th><th>Visible to</th><th>Submissions</th><th></th></tr></thead><tbody>${x.map(row).join("")}</tbody></table>`).join("")
+      <div class="inner">${g.length ? byTrack.map(([tl, x]) => `${byTrack.length > 1 || !tf ? `<h4>${esc(tl)} · ${x.length}</h4>` : ""}<div class="tlist">${x.map(row).join("")}</div>`).join("")
         : `<p class="muted">No ${esc(l)} tests yet. Use “+ ${esc(l)}” above to build one.</p>`}</div></details>`; }).join("")}`;
 }
 AFTER.itestsA = () => {
