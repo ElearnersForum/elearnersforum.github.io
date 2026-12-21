@@ -4986,8 +4986,10 @@ const statePill = st => `<span class="pill ${st === "Result shared" || st === "A
 /* ---------- marking ---------- */
 const normAns = s => String(s ?? "").toLowerCase().replace(/[’‘`]/g, "'").replace(/[^a-z0-9'.\- ]+/g, " ").replace(/\s+/g, " ").trim();
 const canonTF = s => { const n = normAns(s).replace(/\./g, ""); return ({t:"TRUE", true:"TRUE", f:"FALSE", false:"FALSE", y:"YES", yes:"YES", n:"NO", no:"NO", ng:"NOT GIVEN", "not given":"NOT GIVEN", notgiven:"NOT GIVEN"})[n] || n.toUpperCase(); };
-const canonFor = (q, v) => q.type === "mcq" ? String(v ?? "").trim().toUpperCase() : (q.type === "tfng" || q.type === "ynng") ? canonTF(v) : normAns(v);
-const keyAlts = k => String(k ?? "").split("/").map(x => x.trim()).filter(Boolean);
+const NUMW = ["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen","twenty"];
+const numWords = s => s.replace(/\b[a-z]+\b/g, w => { const i = NUMW.indexOf(w); return i >= 0 ? String(i) : w; });
+const canonFor = (q, v) => q.type === "mcq" ? String(v ?? "").trim().toUpperCase() : (q.type === "tfng" || q.type === "ynng") ? canonTF(v) : numWords(normAns(v));
+const keyAlts = k => String(k ?? "").split("/").map(x => x.trim()).filter(Boolean).flatMap(x => /\(.+?\)/.test(x) ? [x.replace(/\((.+?)\)/g, "$1"), x.replace(/\(.+?\)/g, " ").replace(/\s+/g, " ").trim()] : [x]);
 function isRight(q, a, k){
   if (a === undefined || a === null || String(a).trim() === "") return false;
   const c = canonFor(q, a); return keyAlts(k).some(x => canonFor(q, x) === c);
@@ -4999,18 +5001,25 @@ const fp = (tid, qid, canon) => sha(`ef|${tid}|${qid}|${canon}`);
 async function buildKeyHash(t, key){ const out = {};
   for (const q of allQs(t)) { const alts = keyAlts(key?.[q.id]); if (alts.length) out[q.id] = await Promise.all([...new Set(alts.map(a => canonFor(q, a)))].map(c => fp(t.id, q.id, c))); }
   return out; }
-async function markInstant(t, answers){ // used on the student's device at submission
-  const plain = byId("ieltsKeys", t.id)?.answers; if (plain) return markLR(t, plain, answers);
-  const h = byId("ieltsKeyHash", t.id)?.hashes; if (!h) return null;
-  let raw = 0, total = 0; const marks = {};
-  for (const q of allQs(t)) { total++; const a = answers?.[q.id]; let ok = false;
-    if (a !== undefined && a !== null && String(a).trim() !== "" && h[q.id]) ok = h[q.id].includes(await fp(t.id, q.id, canonFor(q, a)));
+const hasAns = a => a !== undefined && a !== null && String(a).trim() !== "";
+// "Choose TWO letters": questions sharing a group score one mark per different correct letter
+async function markWith(t, answers, check){
+  let raw = 0, total = 0; const marks = {}, used = {};
+  for (const q of allQs(t)) { total++; const a = answers?.[q.id]; let ok = hasAns(a) && await check(q, a);
+    if (ok && q.group) { const c = canonFor(q, a), g = (used[q.group] ||= new Set()); if (g.has(c)) ok = false; else g.add(c); }
     marks[q.id] = ok; if (ok) raw++; }
   return {raw, total, marks};
 }
-function markLR(test, key, answers){
-  let raw = 0, total = 0; const marks = {};
-  for (const q of allQs(test)) { total++; const k = key?.[q.id]; const ok = k !== undefined && String(k).trim() !== "" && isRight(q, answers?.[q.id], k); marks[q.id] = ok; if (ok) raw++; }
+async function markInstant(t, answers){ // used on the student's device at submission
+  const plain = byId("ieltsKeys", t.id)?.answers; if (plain) return markLR(t, plain, answers);
+  const h = byId("ieltsKeyHash", t.id)?.hashes; if (!h) return null;
+  return markWith(t, answers, async (q, a) => !!h[q.id] && h[q.id].includes(await fp(t.id, q.id, canonFor(q, a))));
+}
+function markLR(test, key, answers){ // synchronous version for coaches, who hold the real key
+  let raw = 0, total = 0; const marks = {}, used = {};
+  for (const q of allQs(test)) { total++; const k = key?.[q.id], a = answers?.[q.id]; let ok = k !== undefined && String(k).trim() !== "" && isRight(q, a, k);
+    if (ok && q.group) { const c = canonFor(q, a), g = (used[q.group] ||= new Set()); if (g.has(c)) ok = false; else g.add(c); }
+    marks[q.id] = ok; if (ok) raw++; }
   return {raw, total, marks};
 }
 const BAND_TABLES = { // standard 40-question conversion tables, used only as a suggestion
@@ -5063,7 +5072,7 @@ function mediaEmbed(url, kind){
   return `<audio controls preload="metadata" src="${esc(u)}" style="width:100%"></audio>`;
 }
 const audioSrc = u => { const s = String(u || "").trim(); if (/^[\w.-]+\.(mp3|m4a|wav|ogg)$/i.test(s)) return s; const d = driveId(s); return d ? `https://drive.google.com/uc?export=download&id=${d}` : safeUrl(s); };
-const imgTag = u => safeUrl(u) ? (driveId(u) ? `<img src="https://drive.google.com/thumbnail?id=${esc(driveId(u))}&sz=w1600" alt="Task visual" style="max-width:100%;border-radius:10px;margin:8px 0;border:1px solid var(--line)">` : `<img src="${esc(u)}" alt="Task visual" style="max-width:100%;border-radius:10px;margin:8px 0;border:1px solid var(--line)">`) : "";
+const imgTag = u => /^[\w.-]+\.(png|jpe?g|webp|gif)$/i.test(String(u || "").trim()) ? `<img src="${esc(u)}" alt="Task visual" style="max-width:100%;border-radius:10px;margin:8px 0;border:1px solid var(--line);background:#fff">` : safeUrl(u) ? (driveId(u) ? `<img src="https://drive.google.com/thumbnail?id=${esc(driveId(u))}&sz=w1600" alt="Task visual" style="max-width:100%;border-radius:10px;margin:8px 0;border:1px solid var(--line)">` : `<img src="${esc(u)}" alt="Task visual" style="max-width:100%;border-radius:10px;margin:8px 0;border:1px solid var(--line)">`) : "";
 
 /* =================== ADMIN: coaches & students =================== */
 function renderIPeople(){
@@ -5328,7 +5337,7 @@ function newTestDraft(seg){
   const base = {id: null, title: "", track: "academic", segment: seg, minutes: {listening: 40, reading: 60, writing: 60, speaking: 15}[seg], instructions: "", audioUrl: "", paperUrl: "", allowPdf: seg === "writing", keys: {}, sections: [], tasks: [], parts: []};
   if (seg === "listening") Object.assign(base, {lockAudio: true, instantResult: true}); if (seg === "reading") base.instantResult = true;
   if (seg === "listening") { base.partAudio = {1: "", 2: "", 3: "", 4: ""}; base.sections = LISTEN_PARTS.map(([n, d]) => ({id: rid(), part: n, title: d, passage: "", imageUrl: "", questions: []})); }
-  if (seg === "reading") base.sections = [1, 2, 3].map(n => ({id: rid(), title: `Passage ${n}`, passage: "", imageUrl: "", questions: []}));
+  if (seg === "reading") { base.passages = [1, 2, 3].map(n => ({id: rid(), label: `Reading Passage ${n}`, title: "", text: "", imageUrl: ""})); base.sections = [1, 2, 3].map(n => ({id: rid(), part: n, title: "", passage: "", imageUrl: "", questions: []})); }
   if (seg === "writing") base.tasks = [{id: rid(), title: "Task 1", prompt: "", imageUrl: "", minWords: 150, minutes: 20}, {id: rid(), title: "Task 2", prompt: "", imageUrl: "", minWords: 250, minutes: 40}];
   if (seg === "speaking") base.parts = [{id: rid(), title: "Part 1 · Introduction and interview", prompt: ""}, {id: rid(), title: "Part 2 · Long turn (cue card)", prompt: "Describe …\nYou should say:\n• \n• \n• \nand explain …\n\nYou have 1 minute to prepare and should speak for 1–2 minutes."}, {id: rid(), title: "Part 3 · Discussion", prompt: ""}];
   return base;
@@ -5339,9 +5348,9 @@ function renderITEdit(){
   let n = 0;
   const qRow = (s, si, q, qi) => { n++; return `<div class="card" style="padding:10px 12px;margin:8px 0;background:var(--tint)"><div class="frow" style="border:0;padding:0;gap:8px;align-items:flex-start">
     <b style="min-width:34px;padding-top:9px">${n}.</b>
-    <div style="flex:1;min-width:220px"><select data-q="${si}.${qi}" data-f="type">${optList(Q_TYPES, q.type)}</select>
+    <div style="flex:1;min-width:220px"><select data-q="${si}.${qi}" data-f="type">${optList(Q_TYPES, q.type)}</select>${q.group ? `<div class="hint">Part of a “choose TWO” pair: each different correct letter scores one mark.</div>` : ""}
       <input type="text" data-q="${si}.${qi}" data-f="prompt" value="${esc(q.prompt)}" placeholder="Question text (optional if it is on the question paper)" style="margin-top:6px">
-      ${q.type === "mcq" ? `<textarea data-q="${si}.${qi}" data-f="options" placeholder="One option per line — they are lettered A, B, C … automatically" style="margin-top:6px;min-height:70px">${esc(q.options)}</textarea>` : ""}</div>
+      ${q.type === "mcq" ? `<textarea data-q="${si}.${qi}" data-f="options" placeholder="One option per line — lettered A, B, C … automatically. To use your own labels, start every line with them (e.g. i, ii, iii)." style="margin-top:6px;min-height:70px">${esc(q.options)}</textarea>` : ""}</div>
     <div style="width:200px"><input type="text" data-key="${esc(q.id)}" value="${esc(e.keys[q.id] ?? "")}" placeholder="${q.type === "mcq" ? "Answer letter, e.g. B" : q.type === "tfng" ? "TRUE / FALSE / NOT GIVEN" : q.type === "ynng" ? "YES / NO / NOT GIVEN" : "Answer"}"><div class="hint">${q.type === "text" ? "Other accepted answers: separate with /" : "Correct answer"}</div></div>
     <button type="button" class="btn ghost sm" data-qdel="${si}.${qi}" aria-label="Remove question ${n}" style="margin-top:4px">×</button></div></div>`; };
   const lr = isLR(e.segment);
@@ -5357,12 +5366,14 @@ function renderITEdit(){
     ${lr ? `<label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:14px"><input type="checkbox" data-k="instantResult" ${e.instantResult !== false ? "checked" : ""}> Mark automatically and show the score the moment the student submits</label>` : ""}
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:14px"><input type="checkbox" data-k="allowPdf" ${e.allowPdf ? "checked" : ""}> Let students attach a PDF to this test (e.g. handwritten answers)</label>
   </div>
-  ${lr ? `${e.sections.map((s, si) => `<div class="card" style="margin-top:14px"><div class="frow" style="border:0;padding:0;gap:8px">${e.segment === "listening" ? `<select data-s="${si}" data-f="part" style="width:auto" aria-label="Part">${[1, 2, 3, 4].map(n => `<option value="${n}" ${(+s.part || 1) === n ? "selected" : ""}>Part ${n}</option>`).join("")}</select>` : ""}<input type="text" data-s="${si}" data-f="title" value="${esc(s.title)}" style="flex:1;font-weight:700" placeholder="${e.segment === "listening" ? "Set name, e.g. Form completion" : "Passage title"}"><button type="button" class="btn danger sm" data-sdel="${si}">Remove ${e.segment === "listening" ? "set" : "passage"}</button></div>
-      <label class="f">${e.segment === "reading" ? "Passage text" : "Instructions for this set, as in the recording (e.g. Questions 1–5: Choose the correct letter, A, B or C)"}</label><textarea data-s="${si}" data-f="passage" style="min-height:${e.segment === "reading" ? 160 : 70}px">${esc(s.passage)}</textarea>
+  ${e.segment === "reading" && e.passages ? `<h2 style="margin:18px 0 6px">Passages</h2>${e.passages.map((ps, pi) => `<div class="card" style="margin-top:10px"><div class="frow" style="border:0;padding:0;gap:8px"><input type="text" data-ps="${pi}" data-f="label" value="${esc(ps.label)}" style="max-width:240px" placeholder="e.g. Reading Passage 1"><input type="text" data-ps="${pi}" data-f="title" value="${esc(ps.title)}" style="flex:1;font-weight:700" placeholder="Passage title"><button type="button" class="btn danger sm" data-psdel="${pi}">Remove</button></div>
+      <label class="f">Passage text</label><textarea data-ps="${pi}" data-f="text" style="min-height:160px">${esc(ps.text)}</textarea><label class="f">Picture link (optional)</label><input type="url" data-ps="${pi}" data-f="imageUrl" value="${esc(ps.imageUrl || "")}"></div>`).join("")}<button type="button" class="btn ghost" id="edPsAdd" style="margin-top:10px">+ Add passage</button><h2 style="margin:22px 0 6px">Question sets</h2>` : ""}
+  ${lr ? `${e.sections.map((s, si) => `<div class="card" style="margin-top:14px"><div class="frow" style="border:0;padding:0;gap:8px">${e.segment === "listening" ? `<select data-s="${si}" data-f="part" style="width:auto" aria-label="Part">${[1, 2, 3, 4].map(n => `<option value="${n}" ${(+s.part || 1) === n ? "selected" : ""}>Part ${n}</option>`).join("")}</select>` : e.passages ? `<select data-s="${si}" data-f="part" style="width:auto;max-width:220px" aria-label="Passage">${e.passages.map((ps, pi) => `<option value="${pi + 1}" ${(+s.part || 1) === pi + 1 ? "selected" : ""}>${esc(ps.label || `Passage ${pi + 1}`)}</option>`).join("")}</select>` : ""}<input type="text" data-s="${si}" data-f="title" value="${esc(s.title)}" style="flex:1;font-weight:700" placeholder="${e.segment === "listening" ? "Set name, e.g. Form completion" : "Passage title"}"><button type="button" class="btn danger sm" data-sdel="${si}">Remove ${e.segment === "listening" ? "set" : "passage"}</button></div>
+      <label class="f">${e.segment === "reading" && !e.passages ? "Passage text" : e.segment === "reading" ? "Instructions for this set (e.g. Questions 1–6: Write TRUE, FALSE or NOT GIVEN), plus any summary or list" : "Instructions for this set, as in the recording (e.g. Questions 1–5: Choose the correct letter, A, B or C)"}</label><textarea data-s="${si}" data-f="passage" style="min-height:${e.segment === "reading" && !e.passages ? 160 : 70}px">${esc(s.passage)}</textarea>
       <label class="f">Picture link (optional — map, diagram, form)</label><input type="url" data-s="${si}" data-f="imageUrl" value="${esc(s.imageUrl)}">
       ${s.questions.map((q, qi) => qRow(s, si, q, qi)).join("")}
       <div class="btnrow" style="margin-top:8px"><button type="button" class="btn ghost sm" data-qadd="${si}">+ 1 question</button><button type="button" class="btn ghost sm" data-qaddn="${si}">+ several questions</button></div></div>`).join("")}
-    <button type="button" class="btn ghost" id="edSAdd" style="margin-top:12px">+ Add ${e.segment === "listening" ? "a set of questions" : "passage"}</button>${e.segment === "listening" ? `<div class="hint">A part can have more than one set, e.g. Part 2: Questions 11–15 multiple choice, Questions 16–20 matching. Choose the part on each set.</div>` : ""}` : ""}
+    <button type="button" class="btn ghost" id="edSAdd" style="margin-top:12px">+ Add ${e.segment === "listening" || e.passages ? "a set of questions" : "passage"}</button>${e.segment === "listening" ? `<div class="hint">A part can have more than one set, e.g. Part 2: Questions 11–15 multiple choice, Questions 16–20 matching. Choose the part on each set.</div>` : ""}` : ""}
   ${e.segment === "writing" ? e.tasks.map((t, ti) => `<div class="card" style="margin-top:14px"><div class="frow" style="border:0;padding:0"><input type="text" data-t="${ti}" data-f="title" value="${esc(t.title)}" style="flex:1;font-weight:700"><button type="button" class="btn danger sm" data-tdel="${ti}">Remove task</button></div>
       <label class="f">Task question</label><textarea data-t="${ti}" data-f="prompt" style="min-height:120px">${esc(t.prompt)}</textarea>
       <label class="f">Picture link (graph, chart, map — optional)</label><input type="url" data-t="${ti}" data-f="imageUrl" value="${esc(t.imageUrl)}">
@@ -5382,6 +5393,7 @@ AFTER.itedit = () => {
     if (el.dataset.k) e[el.dataset.k] = el.dataset.k === "minutes" ? (+v || 0) : v;
     else if (el.dataset.key) e.keys[el.dataset.key] = v;
     else if (el.dataset.pa) (e.partAudio ||= {})[el.dataset.pa] = v;
+    else if (el.dataset.ps !== undefined) e.passages[+el.dataset.ps][fld] = v;
     else if (el.dataset.s !== undefined) { e.sections[+el.dataset.s][fld] = fld === "part" ? +v : v; if (fld === "part") { e.sections.sort((a, b) => (+a.part || 1) - (+b.part || 1)); rerender(); } }
     else if (el.dataset.q) { const [si, qi] = el.dataset.q.split(".").map(Number); e.sections[si].questions[qi][fld] = v; if (fld === "type") rerender(); }
     else if (el.dataset.t !== undefined) e.tasks[+el.dataset.t][fld] = fld === "minWords" ? (+v || 0) : v;
@@ -5394,7 +5406,9 @@ AFTER.itedit = () => {
     [{label:"Cancel", cls:"ghost"}, {label:"Add", fn: () => { const k = Math.min(40, Math.max(1, +$("#qn").value || 0)), t = $("#qt").value; for (let i = 0; i < k; i++) e.sections[+b.dataset.qaddn].questions.push(newQ(t)); S.edDirty = true; setTimeout(rerender, 0); }}]));
   act("[data-qdel]", b => { const [si, qi] = b.dataset.qdel.split(".").map(Number); e.sections[si].questions.splice(qi, 1); });
   act("[data-sdel]", b => e.sections.splice(+b.dataset.sdel, 1));
-  act("#edSAdd", () => e.sections.push(e.segment === "listening" ? {id: rid(), part: +(e.sections.at(-1)?.part || 1), title: "", passage: "", imageUrl: "", questions: []} : {id: rid(), title: `Passage ${e.sections.length + 1}`, passage: "", imageUrl: "", questions: []}));
+  act("#edPsAdd", () => e.passages.push({id: rid(), label: `Reading Passage ${e.passages.length + 1}`, title: "", text: "", imageUrl: ""}));
+  act("[data-psdel]", b => { const i = +b.dataset.psdel; e.passages.splice(i, 1); e.sections.forEach(x => { if (+x.part === i + 1) x.part = Math.max(1, i); else if (+x.part > i + 1) x.part--; }); });
+  act("#edSAdd", () => e.sections.push(e.segment === "listening" || e.passages ? {id: rid(), part: +(e.sections.at(-1)?.part || 1), title: "", passage: "", imageUrl: "", questions: []} : {id: rid(), title: `Passage ${e.sections.length + 1}`, passage: "", imageUrl: "", questions: []}));
   act("[data-tdel]", b => e.tasks.splice(+b.dataset.tdel, 1));
   act("#edTAdd", () => e.tasks.push({id: rid(), title: `Task ${e.tasks.length + 1}`, prompt: "", imageUrl: "", minWords: 250}));
   act("[data-pdel]", b => e.parts.splice(+b.dataset.pdel, 1));
@@ -5447,7 +5461,11 @@ AFTER.itests = () => {
   document.querySelectorAll("[data-tcont]").forEach(b => b.onclick = () => { const x = byId("ieltsSubmissions", b.dataset.tcont); go("itake", {it: JSON.parse(JSON.stringify(x)), itPreview: ""}); });
   document.querySelectorAll("[data-tres]").forEach(b => b.onclick = () => go("iresult", {res: b.dataset.tres}));
 };
-const optLetters = q => lines(q.options).map((o, i) => [String.fromCharCode(65 + i), o]);
+const ROMAN = /^(i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii)\s+(.+)$/;
+const optLetters = q => { const ls = lines(q.options);
+  if (ls.length > 1 && ls.every(l => ROMAN.test(l))) return ls.map(l => { const m = l.match(ROMAN); return [m[1], m[2]]; });
+  if (ls.length > 1 && ls.every((l, i) => l.startsWith(String.fromCharCode(65 + i) + " "))) return ls.map((l, i) => [String.fromCharCode(65 + i), l.slice(2)]);
+  return ls.map((o, i) => [String.fromCharCode(65 + i), o]); };
 function answerInput(q, val, ro){
   const nm = `a_${q.id}`;
   if (q.type === "mcq") return `<div class="checks" style="max-height:none">${optLetters(q).map(([L, o]) => `<label><input type="radio" name="${nm}" data-ans="${esc(q.id)}" value="${L}" ${val === L ? "checked" : ""} ${ro ? "disabled" : ""}> <b>${L}</b> ${esc(o)}</label>`).join("") || `<input type="text" data-ans="${esc(q.id)}" value="${esc(val ?? "")}" placeholder="Letter" maxlength="3" style="max-width:120px" ${ro ? "disabled" : ""}>`}</div>`;
@@ -5466,10 +5484,14 @@ function renderITake(){
   let body = "";
   const setHtml = ({s, si}) => { const from = n + 1, qs = s.questions || [], to = n + qs.length, done = qs.filter(q => String(a[q.id] ?? "").trim()).length;
     return `<details class="card" data-set="${si}" style="margin-top:12px" ${S.itShut?.[si] ? "" : "open"}><summary style="cursor:pointer;list-style-position:outside"><b style="font-size:17px">${qs.length ? `Questions ${from}${to > from ? `–${to}` : ""}` : "Set"}${s.title ? ` · ${esc(s.title)}` : ""}</b> <span class="small muted" data-setc="${si}" data-of="${qs.length}">${done} of ${qs.length} answered</span></summary>
-    ${s.passage ? `<div style="white-space:pre-wrap;line-height:1.6;margin:10px 0;${t.segment === "reading" ? "max-height:60vh;overflow:auto;padding-right:6px" : "font-weight:600"}">${esc(s.passage)}</div>` : ""}${imgTag(s.imageUrl)}
+    ${s.passage ? `<div style="white-space:pre-wrap;line-height:1.6;margin:10px 0;${t.segment === "reading" && !(t.passages || []).length ? "max-height:60vh;overflow:auto;padding-right:6px" : "font-weight:600"}">${esc(s.passage)}</div>` : ""}${imgTag(s.imageUrl)}
     ${qs.map(q => { n++; return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="margin-bottom:6px"><b>${n}.</b> ${esc(q.prompt || "")}</div>${answerInput(q, a[q.id], false)}</div>`; }).join("")}</details>`; };
   const doneP = p => pv ? !!S.itPvDone?.[p] : !!(it.partDone?.[p] || (p === 0 && it.audioDone));
-  if (t.segment === "reading") body = (t.sections || []).map((s, si) => setHtml({s, si})).join("");
+  if (t.segment === "reading") body = (t.passages || []).length ? t.passages.map((ps, pi) => { const sets = (t.sections || []).map((s, si) => ({s, si})).filter(x => (+x.s.part || 1) === pi + 1);
+      const count = sets.reduce((c, x) => c + (x.s.questions || []).length, 0), first = n + 1;
+      return `<div style="margin-top:18px"><details class="card" open style="background:var(--tint)"><summary style="cursor:pointer"><b style="font-size:19px">${esc(ps.label || `Passage ${pi + 1}`)}${count ? ` · Questions ${first}–${first + count - 1}` : ""}</b></summary>
+        ${ps.title ? `<h3 style="margin:12px 0 6px">${esc(ps.title)}</h3>` : ""}<div style="white-space:pre-wrap;line-height:1.65;max-height:70vh;overflow:auto;padding-right:8px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px">${esc(ps.text || "")}</div>${imgTag(ps.imageUrl)}</details>
+        ${sets.map(setHtml).join("")}</div>`; }).join("") : (t.sections || []).map((s, si) => setHtml({s, si})).join("");
   if (t.segment === "listening") { const gs = listenGroups(t);
     body = `<style>.lpart fieldset:disabled input,.lpart fieldset:disabled label{opacity:.5;cursor:not-allowed}</style>` + gs.map((g, gi) => {
       const playable = g.audio && !ytId(g.audio), fin = !playable || doneP(g.p), ready = gs.slice(0, gi).every(x => !x.audio || ytId(x.audio) || doneP(x.p)), locked = playable && t.lockAudio !== false && !fin;
@@ -5583,9 +5605,9 @@ AFTER.imyres = () => {
 };
 function answersView(x, t, opts){ // shared by the student's result and the coach's marking sheet
   const a = x.answers || {}, key = opts.key || {}, marks = x.marks || {}, showMark = opts.teacher || x.released || (isLR(x.segment) && x.autoMarked);
-  if (isLR(x.segment)) { let n = 0; const qs = allQs(t);
+  if (isLR(x.segment)) { let n = 0; const qs = allQs(t), tm = opts.teacher && t ? markLR(t, key, a).marks : null;
     if (!qs.length) return `<p class="muted">The test has been changed or deleted, so the questions can’t be shown.</p>`;
-    return `<table class="t"><thead><tr><th>#</th><th>Question</th><th>${opts.teacher ? "Student’s answer" : "Your answer"}</th>${showMark ? "<th>Result</th>" : ""}${opts.teacher || (x.released && x.reveal) ? "<th>Correct answer</th>" : ""}</tr></thead><tbody>${qs.map(q => { n++; const ans = a[q.id], ok = opts.teacher ? isRight(q, ans, key[q.id] ?? "") : marks[q.id];
+    return `<table class="t"><thead><tr><th>#</th><th>Question</th><th>${opts.teacher ? "Student’s answer" : "Your answer"}</th>${showMark ? "<th>Result</th>" : ""}${opts.teacher || (x.released && x.reveal) ? "<th>Correct answer</th>" : ""}</tr></thead><tbody>${qs.map(q => { n++; const ans = a[q.id], ok = tm ? tm[q.id] : marks[q.id];
       const shown = q.type === "mcq" && ans ? `${esc(ans)}${optLetters(q).find(([L]) => L === ans) ? ` · ${esc(optLetters(q).find(([L]) => L === ans)[1])}` : ""}` : esc(ans ?? "");
       return `<tr><td data-l="#">${n}</td><td data-l="Question">${esc(q.prompt || "")}</td><td data-l="Answer">${shown || `<span class="muted">blank</span>`}</td>${showMark ? `<td data-l="Result">${ok ? `<span class="pill good">✓</span>` : `<span class="pill low">✗</span>`}</td>` : ""}${opts.teacher ? `<td data-l="Correct">${esc(key[q.id] ?? "") || `<span class="muted">no key</span>`}</td>` : x.released && x.reveal ? `<td data-l="Correct">${esc(x.reveal[q.id] ?? "")}</td>` : ""}</tr>`; }).join("")}</tbody></table>`; }
   if (x.segment === "writing") return (t?.tasks || Object.keys(a).map(id => ({id, title:"Task"}))).map(k => `<div style="margin:12px 0"><h3>${esc(k.title)}</h3>${k.prompt ? `<div class="small muted" style="white-space:pre-wrap;margin:6px 0">${esc(k.prompt)}</div>` : ""}
