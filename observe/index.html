@@ -2710,7 +2710,9 @@ const ALERT_EMAIL = "info@elearnersforum.com";
 /* ===================================================================== */
 
 const COLS = ["clientTypes","locations","clients","stores","modules","questions","questionnaires","users","reports","settings","attendance"];
-const DB = {}; COLS.forEach(c => DB[c] = []);
+const ICOLS = ["ieltsConfig","ieltsBatches","ieltsModules","ieltsTests","ieltsKeys","ieltsSubmissions","ieltsUploads"]; // IELTS app
+const ALLCOLS = [...COLS, ...ICOLS];
+const DB = {}; ALLCOLS.forEach(c => DB[c] = []);
 const S = { me:null, view:null, reportId:null, scMode:"client", scClient:"", scForm:"", scRange:"all", qMod:"", qFind:"", qQn:"", qSel:new Set(), scPerson:"", rf:{client:"",store:"",observer:"",status:""} };
 let B = null; // backend
 let charts = [];
@@ -2726,7 +2728,9 @@ const fmtDT = t => t ? new Date(t).toLocaleString("en-IN",{day:"2-digit",month:"
 const rag = p => p == null ? "" : p >= 80 ? "good" : p >= 60 ? "ok" : "low";
 const pctTxt = p => p == null ? "—" : Math.round(p) + "%";
 const sortName = (a,b) => String(a.name||"").localeCompare(String(b.name||""));
-const listedUsers = () => DB.users.filter(u => !u.deleted && !u.replacedBy).sort(sortName);
+const isIeltsRole = u => u?.role === "coach" || u?.role === "student";
+const listedUsers = () => DB.users.filter(u => !u.deleted && !u.replacedBy && !isIeltsRole(u)).sort(sortName); // observers & admins only
+const ieltsUsers = role => DB.users.filter(u => !u.deleted && !u.replacedBy && u.role === role).sort(sortName);
 const activeUsers = () => listedUsers().filter(u => u.active && !u.disabled);
 const obsStatus = obsId => { const us = DB.users.filter(u => u.obsId === obsId && !u.replacedBy); if (!us.length) return ""; const u = us[0]; return u.deleted ? "deleted" : u.disabled ? "disabled" : ""; };
 const modulesSorted = () => [...DB.modules].sort((a,b)=>((+a.order||999)-(+b.order||999)) || sortName(a,b));
@@ -2896,7 +2900,7 @@ function LocalBackend(){
   let data, cb = () => {}, onAuth = () => {};
   const load = () => { try { data = JSON.parse(localStorage.getItem(KEY)); } catch(e){ data = null; } if (!data || !data.cols) { data = seedDemo(); persist(); } };
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch(e){} };
-  const push = () => { COLS.forEach(c => DB[c] = Object.entries(data.cols[c]||{}).map(([id,v]) => ({...v, id}))); cb(); };
+  const push = () => { ALLCOLS.forEach(c => DB[c] = Object.entries(data.cols[c]||{}).map(([id,v]) => ({...v, id}))); cb(); };
   const save = () => { persist(); push(); };
   window.addEventListener("storage", e => { if (e.key === KEY) { load(); push(); } });
   load();
@@ -2938,7 +2942,8 @@ function LocalBackend(){
       Object.values(data.cols.stores).forEach(s => s.observerIds = (s.observerIds||[]).filter(x => x !== user.obsId));
       save();
     },
-    async resetDemo(){ data = seedDemo(); persist(); localStorage.removeItem(SKEY); location.reload(); }
+    async resetDemo(){ data = seedDemo(); persist(); localStorage.removeItem(SKEY); location.reload(); },
+    async idToken(){ return "demo"; }
   };
 }
 
@@ -3040,8 +3045,25 @@ async function FirebaseBackend(cfg){
       } catch(e){ throw friendly(e); }
     },
     async logout(){ unsubs.forEach(f=>f()); unsubs = []; await AU.signOut(auth); },
+    async idToken(){ return auth.currentUser ? auth.currentUser.getIdToken() : ""; },
     subscribe(me, fn){
       unsubs.forEach(f=>f()); unsubs = [];
+      const snapErr = c => err => { console.error(c, err); toast("Could not load " + c + ": " + friendly(err).message, 5000); };
+      const toRows = snap => snap.docs.map(d => { const x = {...d.data(), id:d.id}; if (x.serverAt?.toMillis) x.serverAt = x.serverAt.toMillis(); return x; });
+      if (me.role === "coach" || me.role === "student") { // IELTS app users: only the IELTS data they are allowed to see
+        let mine = me, others = [];
+        const setUsers = () => { DB.users = [mine, ...others.filter(u => u.id !== mine.id)]; };
+        DB.users = [me];
+        unsubs.push(F.onSnapshot(F.doc(fs,"users",me.id), d => { if (d.exists()) { mine = {...d.data(), id:d.id}; Object.assign(S.me, mine); setUsers(); fn(); } }, () => {}));
+        if (me.role === "coach") unsubs.push(F.onSnapshot(F.query(F.collection(fs,"users"), F.where("role","==","student")), snap => { others = toRows(snap); setUsers(); fn(); }, snapErr("students")));
+        const cols = me.role === "coach" ? ICOLS : ["ieltsConfig","ieltsModules","ieltsTests","ieltsSubmissions","ieltsUploads"];
+        for (const c of cols) {
+          const q = me.role === "student" && (c === "ieltsSubmissions" || c === "ieltsUploads") ? F.query(F.collection(fs,c), F.where("studentPid","==",me.obsId)) : F.collection(fs,c);
+          unsubs.push(F.onSnapshot(q, snap => { DB[c] = toRows(snap); fn(); }, snapErr(c)));
+        }
+        return;
+      }
+      if (me.role === "admin") for (const c of ICOLS) unsubs.push(F.onSnapshot(F.collection(fs,c), snap => { DB[c] = toRows(snap); fn(); }, snapErr(c)));
       for (const c of COLS) {
         if (c === "users" && me.role !== "admin") { DB.users = [me];
           unsubs.push(F.onSnapshot(F.doc(fs,"users",me.id), d => { if (d.exists()) { const p = {...d.data(), id:d.id}; Object.assign(S.me, p); DB.users = [p]; fn(); } }, () => {})); continue; }
@@ -3132,8 +3154,17 @@ const NAV = {
     ["Observer app", [["dashboard","Scorecards"],["reports","Reports"],["observers","Observers"],["stores","Stores & assignment"],["share","Share access"]]],
     ["Attendance app", [["attendance","Attendance"]]],
     ["Question library", [["questionnaires","Questionnaires"],["questions","Questions"],["modules","Modules"]]],
+    ["IELTS app", [["ibatches","Batches & access"],["isubs","Submissions"],["itestsA","Mock tests"],["imodsA","Course modules"],["idocsA","Student documents"],["ipeople","Coaches & students"],["isetup","IELTS settings"]]],
     ["Clients & places", [["clients","Clients"],["clientTypes","Client types"],["locations","Locations"]]],
     ["Account", [["profile","My profile"],["settings","Settings"]]]
+  ],
+  coach: [
+    ["IELTS app", [["ibatches","Batches & access"],["isubs","Submissions"],["itestsA","Mock tests"],["imodsA","Course modules"],["idocsA","Student documents"]]],
+    ["Account", [["profile","My profile"]]]
+  ],
+  student: [
+    ["My IELTS course", [["imods","Course modules"],["itests","Mock tests"],["imyres","My results"],["idocs","My documents"]]],
+    ["Account", [["profile","My profile"]]]
   ],
   observer: [
     ["Observer app", [["observe","My stores"],["myreports","My reports"],["dashboard","Scorecards"]]],
@@ -3168,10 +3199,10 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") setMenu(fals
 function renderChrome(){
   const tabs = $("#tabs"), chip = $("#userchip");
   if (!S.me) { tabs.hidden = true; chip.hidden = true; document.body.classList.remove("has-side"); $("#menuBtn").hidden = true; setMenu(false); return; }
-  const groups = NAV[S.me.role === "admin" ? "admin" : "observer"];
+  const groups = NAV[NAV[S.me.role] ? S.me.role : "observer"];
   tabs.hidden = false; document.body.classList.add("has-side"); $("#menuBtn").hidden = false;
   document.documentElement.style.setProperty("--toph", $(".top").offsetHeight + "px");
-  const item = ([k,l]) => `<button type="button" data-v="${k}" class="${S.view===k || (S.view==="preview"&&k===(S.pv?.from||"observers")) || ((S.view==="form"||S.view==="visit")&&k==="observe") || (S.view==="report"&&(k==="reports"||k==="myreports")) ? "on":""}">${esc(l)}</button>`;
+  const item = ([k,l]) => `<button type="button" data-v="${k}" class="${S.view===k || (S.view==="preview"&&k===(S.pv?.from||"observers")) || ((S.view==="form"||S.view==="visit")&&k==="observe") || (IVIEW_PARENT[S.view]===k) || (S.view==="report"&&(k==="reports"||k==="myreports")) ? "on":""}">${esc(l)}</button>`;
   const shut = sideShut();
   tabs.innerHTML = groups.map(([g, items]) => { const closed = shut.includes(g) && !items.some(([k]) => k === S.view);
     return `<div class="sidegroup${closed?" closed":""}"><button type="button" class="sidehead" data-g="${esc(g)}" aria-expanded="${!closed}">${esc(g)}<span class="chev" aria-hidden="true">▾</span></button><div class="sideitems">${items.map(item).join("")}</div></div>`; }).join("");
@@ -3180,7 +3211,7 @@ function renderChrome(){
     const l = sideShut().filter(x => x !== h.dataset.g); if (closed) l.push(h.dataset.g); try { localStorage.setItem("ef-side-shut", JSON.stringify(l)); } catch(e){} });
   tabs.querySelectorAll("button[data-v]").forEach(b => b.onclick = () => { setMenu(false); go(b.dataset.v); });
   chip.hidden = false;
-  chip.innerHTML = `<span class="who"><strong>${esc(S.me.name)}</strong> · ${S.me.role==="admin"?"Admin":"Observer"}</span><button type="button" id="logout">Sign out</button>`;
+  chip.innerHTML = `<span class="who"><strong>${esc(S.me.name)}</strong> · ${roleLabel(S.me.role)}</span><button type="button" id="logout">Sign out</button>`;
   $("#logout").onclick = async () => { if (S.view === "form") await flushDraft(); await B.logout(); };
 }
 
@@ -3197,11 +3228,12 @@ function render(){
   if (S.view === "settings" && libBusy && $("[data-lib]")) return; // keep the progress shown while loading
   if (S.view === "preview" && !S.forceRender && $("#pvForm")) return; // keep the answers being tried out
   if (S.view === "attendance" && !S.forceRender && ["afFrom","afTo","afFind"].includes(document.activeElement?.id)) return; // don't interrupt typing
+  if (IKEEP[S.view] && !S.forceRender && IKEEP[S.view]()) return; // IELTS: keep a test, editor or marking sheet being worked on
   document.body.querySelector(".sticky")?.remove();
   const demo = B.mode === "demo" ? `<div class="banner"><b>Demo mode</b> — data is kept only in this browser. Follow the setup guide to put the app online so every observer, on any device, shares one live database.</div>` : "";
   const fn = { dashboard:renderDashboard, reports:renderReports, myreports:renderReports, observers:renderObservers, stores:()=>renderEntity("stores"),
     clients:()=>renderEntity("clients"), clientTypes:()=>renderEntity("clientTypes"), locations:()=>renderEntity("locations"), modules:()=>renderEntity("modules"),
-    questions:renderQuestions, questionnaires:()=>renderEntity("questionnaires"), preview:renderPreview, attendance:renderAttendance, settings:renderSettings, share:renderShare, profile:renderProfile, observe:renderObserve, visit:renderVisit, report:renderReport }[S.view];
+    questions:renderQuestions, questionnaires:()=>renderEntity("questionnaires"), preview:renderPreview, attendance:renderAttendance, settings:renderSettings, share:renderShare, profile:renderProfile, observe:renderObserve, visit:renderVisit, report:renderReport, ...IVIEWS }[S.view];
   v.innerHTML = demo + (fn ? fn() : "");
   if (S.view === "share") S.shareReady = !!$("#shMsg");
   const after = AFTER[S.view] || AFTER[ENT[S.view] ? "entity" : ""]; after && after();
@@ -3826,7 +3858,7 @@ function renderProfile(){
       <div class="err" id="pfErr"></div><button class="btn" id="pfSave">Save changes</button></div>
     <div class="card"><h3>Sign-in details</h3>
       <label class="f">Username</label><div style="font-size:18px;font-weight:700">${esc(me.username)}</div><div class="hint">Use this to sign in. Usernames can’t be changed.</div>
-      <label class="f">Role</label><div>${me.role==="admin"?"Admin":"Observer"}</div>
+      <label class="f">Role</label><div>${roleLabel(me.role)}</div>
       <label class="f">Password</label><div style="font-size:18px;letter-spacing:3px">••••••••</div>${me.pwChangedAt?`<div class="hint">Last changed ${fmtDT(me.pwChangedAt)}${me.pwChangedBy==="self"?" (by you)":" (set by admin)"}</div>`:""}
       <div class="hint">For your security, passwords are stored encrypted and can’t be shown to anyone, including the admin. Change yours below; if you forget it, ask the admin to reset it.</div>
       <h3 style="margin-top:18px">Change password</h3>
@@ -3842,7 +3874,7 @@ AFTER.profile = () => {
     if (!name) return $("#pfErr").textContent = "Name is required.";
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return $("#pfErr").textContent = "Please check the email address.";
     e.target.disabled = true; $("#pfErr").textContent = "";
-    try { await B.updateProfile({name, email, phone, updatedAt:Date.now()}); Object.assign(S.me, {name, email, phone}); if (S.me.role !== "admin") DB.users = [S.me]; renderChrome(); toast("Profile saved"); }
+    try { await B.updateProfile({name, email, phone, updatedAt:Date.now()}); Object.assign(S.me, {name, email, phone}); if (S.me.role !== "admin") { const i = DB.users.findIndex(x => x.id === S.me.id); if (i >= 0) DB.users[i] = {...DB.users[i], name, email, phone}; else DB.users = [S.me]; } renderChrome(); toast("Profile saved"); }
     catch(x){ $("#pfErr").textContent = x.message; } finally { e.target.disabled = false; } };
   $("#pwShow").onchange = e => ["#pwCur","#pwNew","#pwNew2"].forEach(id => $(id).type = e.target.checked ? "text" : "password");
   $("#pwSave").onclick = async e => { const cur = $("#pwCur").value, n1 = $("#pwNew").value, n2 = $("#pwNew2").value, er = $("#pwErr");
@@ -4914,6 +4946,784 @@ AFTER.settings = () => {
     catch(x){ toast("Could not send: " + x.message, 5000); } finally { e.target.disabled = false; } };
 };
 
+/* =====================================================================
+   IELTS APP — coaches, students, batches, course modules, mock tests,
+   online submissions, marking, and uploads to Google Drive
+   ===================================================================== */
+const roleLabel = r => ({admin:"Admin", observer:"Observer", coach:"Coach", student:"Student"})[r] || "Observer";
+const isTeacher = () => S.me && (S.me.role === "admin" || S.me.role === "coach");
+const I_TRACKS = [["academic","Academic"],["general","General Training"],["both","Academic & General Training"]];
+const I_SEGS = [["listening","Listening"],["reading","Reading"],["writing","Writing"],["speaking","Speaking"]];
+const I_MSEGS = [["orientation","Orientation"],...I_SEGS,["language","Language clinic"],["general","General"]];
+const trackTxt = t => (I_TRACKS.find(x => x[0] === t) || [, "—"])[1];
+const segTxt = s => (I_MSEGS.find(x => x[0] === s) || [, s || "—"])[1];
+const icfg = () => byId("ieltsConfig", "main") || {};
+const safeUrl = u => /^https?:\/\/\S+$/i.test(String(u || "").trim()) ? String(u).trim() : "";
+const driveId = u => (String(u || "").match(/\/d\/([\w-]{20,})/) || String(u || "").match(/[?&]id=([\w-]{20,})/) || [])[1];
+const ytId = u => (String(u || "").match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([\w-]{11})/) || [])[1];
+const optList = (opts, val) => opts.map(([v, l]) => `<option value="${v}" ${v === val ? "selected" : ""}>${esc(l)}</option>`).join("");
+const pidUser = pid => DB.users.find(u => u.obsId === pid && !u.replacedBy);
+const pidName = pid => pidUser(pid)?.name || "—";
+const myBatchIds = () => S.me?.batchIds || [];
+const visibleToMe = ids => (ids || []).some(id => myBatchIds().includes(id));
+const iBatches = () => DB.ieltsBatches.filter(b => S.me.role === "admin" || (b.coachPids || []).includes(S.me.obsId)).sort(sortName);
+const batchName = id => byId("ieltsBatches", id)?.name || "";
+const sortTitle = (a, b) => ((+a.order || 999) - (+b.order || 999)) || String(a.title || "").localeCompare(String(b.title || ""));
+const testsSorted = () => [...DB.ieltsTests].sort((a, b) => I_SEGS.findIndex(x => x[0] === a.segment) - I_SEGS.findIndex(x => x[0] === b.segment) || String(a.title || "").localeCompare(String(b.title || "")));
+const allQs = t => (t?.sections || []).flatMap(s => s.questions || []);
+const isLR = seg => seg === "listening" || seg === "reading";
+const wordCount = s => (String(s || "").trim().match(/\S+/g) || []).length;
+const roundHalf = x => Math.round(x * 2) / 2;
+const bandTxt = b => b === null || b === undefined || b === "" ? "—" : (+b).toFixed(1).replace(/\.0$/, "");
+const rerender = () => { S.forceRender = true; try { render(); } finally { S.forceRender = false; } };
+const activeSub = (testId, pid) => DB.ieltsSubmissions.filter(x => x.testId === testId && x.studentPid === pid && x.status !== "retake").sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0))[0];
+const subState = x => !x ? "Not started" : x.status === "draft" ? "In progress" : x.released ? "Result shared" : (x.band !== undefined && x.band !== null && x.band !== "") ? "Marked, not shared" : "Awaiting marking";
+const statePill = st => `<span class="pill ${st === "Result shared" ? "good" : st === "Awaiting marking" ? "low" : st === "In progress" || st === "Marked, not shared" ? "ok" : ""}">${esc(st)}</span>`;
+
+/* ---------- marking ---------- */
+const normAns = s => String(s ?? "").toLowerCase().replace(/[’‘`]/g, "'").replace(/[^a-z0-9'.\- ]+/g, " ").replace(/\s+/g, " ").trim();
+const canonTF = s => { const n = normAns(s).replace(/\./g, ""); return ({t:"TRUE", true:"TRUE", f:"FALSE", false:"FALSE", y:"YES", yes:"YES", n:"NO", no:"NO", ng:"NOT GIVEN", "not given":"NOT GIVEN", notgiven:"NOT GIVEN"})[n] || n.toUpperCase(); };
+function isRight(q, a, k){
+  if (a === undefined || a === null || String(a).trim() === "") return false;
+  const alts = String(k).split("/").map(x => x.trim()).filter(Boolean);
+  if (q.type === "mcq") return alts.some(x => x.toUpperCase() === String(a).trim().toUpperCase());
+  if (q.type === "tfng" || q.type === "ynng") return alts.some(x => canonTF(x) === canonTF(a));
+  return alts.some(x => normAns(x) === normAns(a));
+}
+function markLR(test, key, answers){
+  let raw = 0, total = 0; const marks = {};
+  for (const q of allQs(test)) { total++; const k = key?.[q.id]; const ok = k !== undefined && String(k).trim() !== "" && isRight(q, answers?.[q.id], k); marks[q.id] = ok; if (ok) raw++; }
+  return {raw, total, marks};
+}
+const BAND_TABLES = { // standard 40-question conversion tables, used only as a suggestion
+  listening: [[39,9],[37,8.5],[35,8],[32,7.5],[30,7],[26,6.5],[23,6],[18,5.5],[16,5],[13,4.5],[10,4]],
+  reading_academic: [[39,9],[37,8.5],[35,8],[33,7.5],[30,7],[27,6.5],[23,6],[19,5.5],[15,5],[13,4.5],[10,4]],
+  reading_general: [[40,9],[39,8.5],[37,8],[36,7.5],[34,7],[32,6.5],[30,6],[27,5.5],[23,5],[19,4.5],[15,4]]
+};
+function suggestBand(seg, track, raw, total){
+  if (total !== 40) return null;
+  const tb = seg === "listening" ? BAND_TABLES.listening : track === "academic" ? BAND_TABLES.reading_academic : track === "general" ? BAND_TABLES.reading_general : null;
+  if (!tb) return null; const row = tb.find(([min]) => raw >= min); return row ? row[1] : null;
+}
+const autoBusy = new Set();
+async function autoMarkAll(){
+  for (const x of DB.ieltsSubmissions) {
+    if (x.status !== "submitted" || !isLR(x.segment) || x.autoMarked || autoBusy.has(x.id)) continue;
+    const t = byId("ieltsTests", x.testId), k = byId("ieltsKeys", x.testId); if (!t || !k) continue;
+    autoBusy.add(x.id); const m = markLR(t, k.answers, x.answers);
+    B.update("ieltsSubmissions", x.id, {...m, autoBand: suggestBand(t.segment, t.track, m.raw, m.total), autoMarked:true, autoMarkedAt:Date.now()}).catch(e => { console.warn(e); autoBusy.delete(x.id); });
+  }
+}
+
+/* ---------- Google Drive uploads (through the Apps Script web app) ---------- */
+const MAX_UP = 25 * 1024 * 1024;
+const toB64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = () => rej(new Error("Could not read the file.")); r.readAsDataURL(blob); });
+async function driveUpload(blob, fileName, category){
+  const url = safeUrl(icfg().uploadUrl);
+  if (!url) throw new Error("Uploads aren’t switched on yet. Ask the admin to finish IELTS settings.");
+  if (blob.size > MAX_UP) throw new Error("That file is over 25 MB. Please upload a smaller file.");
+  const me = byId("users", S.me.id) || S.me;
+  const body = JSON.stringify({ idToken: await B.idToken(), student: `${me.name} (${me.username})`, category: category || "Documents", fileName, mimeType: blob.type || "application/octet-stream", data: await toB64(blob) });
+  let res; try { res = await fetch(url, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body}); } catch(e){ throw new Error("Couldn’t reach Google Drive. Check the internet connection and try again."); }
+  const j = await res.json().catch(() => ({}));
+  if (!j.ok) throw new Error(j.error || "Google Drive didn’t accept the file.");
+  return {fileId:j.id, url:j.url, name:j.name || fileName, at:Date.now()};
+}
+function pickFile(accept){ return new Promise(res => { const i = document.createElement("input"); i.type = "file"; i.accept = accept; i.onchange = () => res(i.files[0] || null); i.click(); }); }
+const fileLink = f => f && safeUrl(f.url) ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name || "Open file")}</a>` : esc(f?.name || "—");
+
+/* ---------- media ---------- */
+function mediaEmbed(url, kind){
+  const u = safeUrl(url); if (!u) return "";
+  const d = driveId(u), y = ytId(u);
+  if (d) return `<iframe src="https://drive.google.com/file/d/${esc(d)}/preview" style="width:100%;height:${kind === "paper" ? "75vh" : "120px"};border:1px solid var(--line);border-radius:12px;background:#fff" allow="autoplay" title="${kind === "paper" ? "Question paper" : "Audio"}"></iframe>`;
+  if (y) return `<iframe src="https://www.youtube.com/embed/${esc(y)}" style="width:100%;aspect-ratio:16/9;border:0;border-radius:12px" allowfullscreen title="Video"></iframe>`;
+  if (kind === "paper") return `<iframe src="${esc(u)}" style="width:100%;height:75vh;border:1px solid var(--line);border-radius:12px;background:#fff" title="Question paper"></iframe>`;
+  return `<audio controls preload="metadata" src="${esc(u)}" style="width:100%"></audio>`;
+}
+const imgTag = u => safeUrl(u) ? (driveId(u) ? `<img src="https://drive.google.com/thumbnail?id=${esc(driveId(u))}&sz=w1600" alt="Task visual" style="max-width:100%;border-radius:10px;margin:8px 0;border:1px solid var(--line)">` : `<img src="${esc(u)}" alt="Task visual" style="max-width:100%;border-radius:10px;margin:8px 0;border:1px solid var(--line)">`) : "";
+
+/* =================== ADMIN: coaches & students =================== */
+function renderIPeople(){
+  const tbl = (role) => { const us = ieltsUsers(role);
+    return us.length ? `<table class="t"><thead><tr><th>Name</th><th>Username</th><th>${role === "student" ? "Batches" : "Coaches batches"}</th><th>Status</th><th></th></tr></thead><tbody>
+    ${us.map(u => { const bs = role === "student" ? (u.batchIds || []).map(batchName).filter(Boolean) : DB.ieltsBatches.filter(b => (b.coachPids || []).includes(u.obsId)).map(b => b.name);
+      return `<tr><td data-l="Name"><b>${esc(u.name)}</b>${u.email ? `<div class="small muted">${esc(u.email)}</div>` : ""}${u.phone ? `<div class="small muted">${esc(u.phone)}</div>` : ""}</td><td data-l="Username">${esc(u.username)}</td>
+      <td data-l="Batches">${bs.length ? bs.map(esc).join(", ") : `<span class="muted">—</span>`}</td>
+      <td data-l="Status">${u.disabled ? `<span class="pill low">Disabled</span>` : `<span class="pill good">Active</span>`}</td>
+      <td class="act"><div class="acts"><button class="btn ghost sm" data-ipm="${esc(u.id)}">Sign-in message</button> <button class="btn ghost sm" data-ipe="${esc(u.id)}">Edit</button> <button class="btn ghost sm" data-ipp="${esc(u.id)}">Reset password</button>
+      <button class="btn ghost sm" data-ipo="${esc(u.id)}">${u.disabled ? "Enable" : "Disable"}</button> <button class="btn danger sm" data-ipd="${esc(u.id)}">Delete</button></div></td></tr>`; }).join("")}</tbody></table>`
+    : `<div class="card empty">No ${role}s yet.</div>`; };
+  return `<div class="pagehead"><div><h1>Coaches & students</h1><p>Create IELTS sign-ins. Coaches run batches and mark tests; students see only what their batch has unlocked.</p></div><div class="btnrow"><button class="btn ghost" data-ipadd="coach">+ Add coach</button><button class="btn" data-ipadd="student">+ Add student</button></div></div>
+  <h2 style="margin:6px 0 10px">Coaches</h2>${tbl("coach")}
+  <h2 style="margin:22px 0 10px">Students</h2>${tbl("student")}`;
+}
+AFTER.ipeople = () => {
+  document.querySelectorAll("[data-ipadd]").forEach(b => b.onclick = () => iPersonForm(null, b.dataset.ipadd));
+  document.querySelectorAll("[data-ipe]").forEach(b => b.onclick = () => { const u = byId("users", b.dataset.ipe); iPersonForm(u, u.role); });
+  document.querySelectorAll("[data-ipp]").forEach(b => b.onclick = () => resetPw(byId("users", b.dataset.ipp)));
+  document.querySelectorAll("[data-ipm]").forEach(b => b.onclick = () => signInMessage(byId("users", b.dataset.ipm)));
+  document.querySelectorAll("[data-ipo]").forEach(b => b.onclick = async () => { const u = byId("users", b.dataset.ipo), off = !u.disabled;
+    if (await confirmBox(off ? "Disable sign-in" : "Enable sign-in", off ? `Disable <b>${esc(u.name)}</b>? They can’t sign in until you enable them again. Their work is kept.` : `Enable <b>${esc(u.name)}</b> again?`, off ? "Disable" : "Enable", off ? "danger" : "")) { await B.setDisabled(u, off); toast(off ? "Disabled" : "Enabled"); } });
+  document.querySelectorAll("[data-ipd]").forEach(b => b.onclick = async () => { const u = byId("users", b.dataset.ipd);
+    if (!await confirmBox("Delete sign-in", `Delete <b>${esc(u.name)}</b>’s sign-in? They are removed from their batches. Their submissions and documents are kept.`, "Delete")) return;
+    for (const bt of DB.ieltsBatches) { const patch = {};
+      if ((bt.studentPids || []).includes(u.obsId)) patch.studentPids = bt.studentPids.filter(x => x !== u.obsId);
+      if ((bt.coachPids || []).includes(u.obsId)) patch.coachPids = bt.coachPids.filter(x => x !== u.obsId);
+      if (Object.keys(patch).length) await B.update("ieltsBatches", bt.id, patch); }
+    await B.deleteUser(u); toast("Sign-in deleted — their work is kept"); });
+};
+function signInMessage(u){
+  const msg = `Hello ${u.name.split(" ")[0]},\n\nYour ElearnersForum IELTS ${u.role === "coach" ? "coach" : "course"} sign-in is ready.\n\nLink: ${appLink()}?u=${u.username}\nUsername: ${u.username}\nPassword: (shared separately)\n\n${u.role === "coach" ? "Open Batches & access to unlock modules and show or hide mock tests. Open Submissions to mark work." : "Open Course modules for your lessons and Mock tests to take tests online. Upload PDFs under My documents."}\n\nTeam ElearnersForum\nwww.elearnersforum.com`;
+  openModal("Sign-in message", `<label class="f" for="smMsg" style="margin-top:0">You can edit it before copying</label><textarea id="smMsg" style="min-height:300px;font-size:14px">${esc(msg)}</textarea>`,
+    [{label:"Close", cls:"ghost"}, {label:"Copy message", fn: async () => { try { await navigator.clipboard.writeText($("#smMsg").value); toast("Copied — paste it into WhatsApp or email"); } catch(e){ $("#smMsg").select(); toast("Press Ctrl+C / Cmd+C to copy"); return false; } }}]);
+}
+function iPersonForm(u, role){
+  const bs = [...DB.ieltsBatches].sort(sortName);
+  const mine = new Set(!u ? [] : role === "student" ? (u.batchIds || []) : bs.filter(b => (b.coachPids || []).includes(u.obsId)).map(b => b.id));
+  openModal(u ? `Edit ${role}` : `Add ${role}`, `
+    <label class="f" for="ipn">Full name *</label><input type="text" id="ipn" value="${esc(u?.name || "")}">
+    <label class="f" for="ipu">Username *</label><input type="text" id="ipu" value="${esc(u?.username || "")}" ${u ? "disabled" : ""} autocapitalize="none" spellcheck="false">${u ? `<div class="hint">Usernames can’t be changed.</div>` : ""}
+    ${u ? "" : `<label class="f" for="ipw">Password *</label><input type="text" id="ipw" autocomplete="off"><div class="hint">At least 6 characters. Share it with them separately.</div>`}
+    <label class="f" for="ipe">Email (optional)</label><input type="email" id="ipe" value="${esc(u?.email || "")}">
+    <label class="f" for="iph">Mobile / WhatsApp (optional)</label><input type="text" id="iph" inputmode="tel" value="${esc(u?.phone || "")}">
+    <label class="f">${role === "student" ? "Batches" : "Batches this coach runs"}</label>${bs.length ? `<div class="checks" id="ipb">${bs.map(b => `<label><input type="checkbox" value="${esc(b.id)}" ${mine.has(b.id) ? "checked" : ""}> ${esc(b.name)} <span class="muted small">· ${esc(trackTxt(b.track))}</span></label>`).join("")}</div>` : `<div class="hint">No batches yet — create them under Batches & access, then tick them here.</div>`}
+    <div class="err"></div>`,
+  [{label:"Cancel", cls:"ghost"}, {label: u ? "Save" : `Create ${role}`, fn: async () => {
+    const er = $(".modal .err"), name = $("#ipn").value.trim(), email = $("#ipe").value.trim(), phone = $("#iph").value.trim();
+    if (!name) { er.textContent = "Name is required."; return false; }
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { er.textContent = "Please check the email address."; return false; }
+    const want = [...document.querySelectorAll("#ipb input:checked")].map(i => i.value);
+    let user = u;
+    if (!u) { const un = $("#ipu").value, pw = $("#ipw").value, ue = checkUsername(un); if (ue) { er.textContent = ue; return false; }
+      if (pw.length < 6) { er.textContent = "Password must be at least 6 characters."; return false; }
+      user = await B.createUser({name, email, phone, role, username:un, ...(role === "student" ? {batchIds:want} : {})}, pw);
+    } else await B.update("users", u.id, {name, email, phone, ...(role === "student" ? {batchIds:want} : {})});
+    const fld = role === "student" ? "studentPids" : "coachPids";
+    for (const b of DB.ieltsBatches) { const has = (b[fld] || []).includes(user.obsId), w = want.includes(b.id);
+      if (w && !has) await B.update("ieltsBatches", b.id, {[fld]: [...(b[fld] || []), user.obsId]});
+      if (!w && has) await B.update("ieltsBatches", b.id, {[fld]: (b[fld] || []).filter(x => x !== user.obsId)}); }
+    toast(u ? "Saved" : `${roleLabel(role)} created — username: ${user.username}`, 4000);
+  }}]);
+}
+
+/* =================== batches & access =================== */
+function renderIBatches(){
+  const bs = iBatches();
+  return `<div class="pagehead"><div><h1>Batches & access</h1><p>Group students into batches. Open a batch to unlock course modules and to show or hide each mock test.</p></div><button class="btn" id="ibAdd">+ New batch</button></div>
+  ${bs.length ? `<div class="grid g2">${bs.map(b => { const nm = (b.studentPids || []).filter(p => pidUser(p)).length;
+    const mods = DB.ieltsModules.filter(m => (m.unlockedBatchIds || []).includes(b.id)).length, ts = DB.ieltsTests.filter(t => (t.visibleBatchIds || []).includes(b.id)).length;
+    return `<div class="card"><div class="frow" style="border:0;padding:0"><span style="flex:1"><h3 style="margin:0">${esc(b.name)}</h3><div class="small muted">${esc(trackTxt(b.track))}${S.me.role === "admin" ? ` · Coach: ${esc((b.coachPids || []).map(pidName).join(", ") || "none")}` : ""}</div></span></div>
+      <p class="small" style="margin:10px 0">${nm} student(s) · ${mods} module(s) unlocked · ${ts} mock test(s) visible</p>
+      <div class="btnrow"><button class="btn sm" data-ibo="${esc(b.id)}">Open & set access</button><button class="btn ghost sm" data-ibe="${esc(b.id)}">Edit</button>${S.me.role === "admin" ? `<button class="btn danger sm" data-ibd="${esc(b.id)}">Delete</button>` : ""}</div></div>`; }).join("")}</div>`
+  : `<div class="card empty">No batches yet. Create one, add students, then unlock modules and tests for it.</div>`}`;
+}
+AFTER.ibatches = () => {
+  $("#ibAdd").onclick = () => iBatchForm(null);
+  document.querySelectorAll("[data-ibo]").forEach(b => b.onclick = () => go("ibatch", {ib:b.dataset.ibo}));
+  document.querySelectorAll("[data-ibe]").forEach(b => b.onclick = () => iBatchForm(byId("ieltsBatches", b.dataset.ibe)));
+  document.querySelectorAll("[data-ibd]").forEach(b => b.onclick = async () => { const bt = byId("ieltsBatches", b.dataset.ibd);
+    if (!await confirmBox("Delete batch", `Delete the batch <b>${esc(bt.name)}</b>? Students keep their sign-ins and their work, but lose access to what this batch unlocked.`, "Delete")) return;
+    await syncBatchStudents(bt.id, bt.studentPids || [], []);
+    for (const m of DB.ieltsModules.filter(m => (m.unlockedBatchIds || []).includes(bt.id))) await B.update("ieltsModules", m.id, {unlockedBatchIds: m.unlockedBatchIds.filter(x => x !== bt.id)});
+    for (const t of DB.ieltsTests.filter(t => (t.visibleBatchIds || []).includes(bt.id))) await B.update("ieltsTests", t.id, {visibleBatchIds: t.visibleBatchIds.filter(x => x !== bt.id)});
+    await B.remove("ieltsBatches", bt.id); toast("Batch deleted"); });
+};
+async function syncBatchStudents(batchId, before, after){
+  for (const pid of new Set([...before, ...after])) { const u = pidUser(pid); if (!u) continue;
+    const has = (u.batchIds || []).includes(batchId), want = after.includes(pid);
+    if (want && !has) await B.update("users", u.id, {batchIds: [...(u.batchIds || []), batchId]});
+    if (!want && has) await B.update("users", u.id, {batchIds: (u.batchIds || []).filter(x => x !== batchId)}); }
+}
+function iBatchForm(b){
+  const studs = ieltsUsers("student").filter(u => !u.disabled || (b?.studentPids || []).includes(u.obsId)), coaches = ieltsUsers("coach");
+  const sel = new Set(b?.studentPids || []), csel = new Set(b ? (b.coachPids || []) : (S.me.role === "coach" ? [S.me.obsId] : []));
+  openModal(b ? "Edit batch" : "New batch", `
+    <label class="f" for="ibn">Batch name *</label><input type="text" id="ibn" value="${esc(b?.name || "")}" placeholder="e.g. Academic · Jan 2027 · Morning">
+    <label class="f" for="ibt">Track</label><select id="ibt">${optList(I_TRACKS, b?.track || "academic")}</select>
+    ${S.me.role === "admin" ? `<label class="f">Coaches</label>${coaches.length ? `<div class="checks" id="ibc">${coaches.map(u => `<label><input type="checkbox" value="${esc(u.obsId)}" ${csel.has(u.obsId) ? "checked" : ""}> ${esc(u.name)}</label>`).join("")}</div>` : `<div class="hint">No coaches yet — add them under Coaches & students.</div>`}` : ""}
+    <label class="f">Students</label>${studs.length ? `<input type="search" id="ibf" placeholder="Find a student" style="margin-bottom:6px"><div class="checks" id="ibs">${studs.map(u => `<label data-nm="${esc(normUser(u.name + " " + u.username))}"><input type="checkbox" value="${esc(u.obsId)}" ${sel.has(u.obsId) ? "checked" : ""}> ${esc(u.name)} <span class="muted small">(${esc(u.username)})</span></label>`).join("")}</div>` : `<div class="hint">No students yet${S.me.role === "admin" ? " — add them under Coaches & students" : " — ask the admin to create student sign-ins"}.</div>`}
+    <div class="err"></div>`,
+  [{label:"Cancel", cls:"ghost"}, {label: b ? "Save" : "Create batch", fn: async () => {
+    const name = $("#ibn").value.trim(); if (!name) { $(".modal .err").textContent = "Enter a batch name."; return false; }
+    const studentPids = [...document.querySelectorAll("#ibs input:checked")].map(i => i.value);
+    const coachPids = S.me.role === "admin" ? [...document.querySelectorAll("#ibc input:checked")].map(i => i.value) : [...csel];
+    const rec = {name, track: $("#ibt").value, studentPids, coachPids, updatedAt: Date.now()};
+    const id = b ? b.id : await B.add("ieltsBatches", rec); if (b) await B.update("ieltsBatches", b.id, rec);
+    await syncBatchStudents(id, b?.studentPids || [], studentPids); toast(b ? "Batch saved" : "Batch created");
+  }}]);
+  const f = $("#ibf"); if (f) f.oninput = () => { const q = normUser(f.value); document.querySelectorAll("#ibs label").forEach(l => l.hidden = !!q && !l.dataset.nm.includes(q)); };
+}
+const toggle = (on, attrs, labels) => `<button type="button" class="btn sm ${on ? "" : "ghost"}" ${attrs} aria-pressed="${on}" style="min-width:110px">${on ? labels[0] : labels[1]}</button>`;
+function renderIBatch(){
+  const b = byId("ieltsBatches", S.ib); if (!b) return `<div class="card empty">This batch no longer exists. <button class="btn ghost sm" data-v2="ibatches">Back</button></div>`;
+  const fit = x => S.ibAll || !x.track || x.track === "both" || b.track === "both" || x.track === b.track;
+  const mods = [...DB.ieltsModules].filter(fit).sort(sortTitle), tests = testsSorted().filter(fit);
+  const studs = (b.studentPids || []).map(pidUser).filter(Boolean);
+  return `<div class="pagehead"><div><h1>${esc(b.name)}</h1><p>${esc(trackTxt(b.track))} · ${studs.length} student(s)</p></div><button class="btn ghost" data-v2="ibatches">← All batches</button></div>
+  <label style="display:flex;gap:8px;align-items:center;margin:0 0 12px;font-size:14px"><input type="checkbox" id="ibAll" ${S.ibAll ? "checked" : ""}> Also show modules and tests from the other track</label>
+  <div class="grid g2" style="align-items:start">
+  <div class="card"><h3>Mock tests</h3><p class="small muted" style="margin:6px 0 10px">Visible tests appear on the students’ Mock tests page. Hidden tests can’t be opened.</p>
+    ${tests.length ? tests.map(t => { const on = (t.visibleBatchIds || []).includes(b.id);
+      return `<div class="frow"><span style="flex:1;min-width:180px"><b>${esc(t.title)}</b><br><span class="small muted">${esc(segTxt(t.segment))} · ${esc(trackTxt(t.track))}</span></span>${toggle(on, `data-tv="${esc(t.id)}"`, ["Visible", "Hidden"])}</div>`; }).join("") : `<p class="muted">No mock tests yet — build them under Mock tests.</p>`}</div>
+  <div class="card"><h3>Course modules</h3><p class="small muted" style="margin:6px 0 10px">Unlock each module once it has been delivered.</p>
+    ${mods.length ? mods.map(m => { const on = (m.unlockedBatchIds || []).includes(b.id);
+      return `<div class="frow"><span style="flex:1;min-width:180px"><b>${esc(m.title)}</b><br><span class="small muted">${esc(segTxt(m.segment))} · ${esc(trackTxt(m.track))}</span></span>${toggle(on, `data-mu="${esc(m.id)}"`, ["Unlocked", "Locked"])}</div>`; }).join("") : `<p class="muted">No modules yet — add them under Course modules.</p>`}</div>
+  </div>
+  <div class="card" style="margin-top:16px"><h3>Students in this batch</h3>${studs.length ? `<table class="t" style="margin-top:8px"><thead><tr><th>Student</th><th>Submitted tests</th><th>Awaiting marking</th><th>Documents</th></tr></thead><tbody>${studs.map(u => { const subs = DB.ieltsSubmissions.filter(x => x.studentPid === u.obsId && x.status === "submitted");
+      return `<tr><td data-l="Student"><b>${esc(u.name)}</b> <span class="muted small">(${esc(u.username)})</span></td><td data-l="Submitted tests">${subs.length}</td><td data-l="Awaiting marking">${subs.filter(x => !x.released && (x.band === undefined || x.band === null || x.band === "")).length}</td><td data-l="Documents">${DB.ieltsUploads.filter(d => d.studentPid === u.obsId).length}</td></tr>`; }).join("")}</tbody></table>` : `<p class="muted">No students yet. Use Edit on the batch list to add them.</p>`}</div>`;
+}
+AFTER.ibatch = () => {
+  document.querySelectorAll("[data-v2]").forEach(x => x.onclick = () => go(x.dataset.v2));
+  const ib = $("#ibAll"); if (ib) ib.onchange = () => { S.ibAll = ib.checked; render(); };
+  const flip = async (col, id, fld, el) => { el.disabled = true; const x = byId(col, id), on = (x[fld] || []).includes(S.ib);
+    try { await B.update(col, id, {[fld]: on ? x[fld].filter(v => v !== S.ib) : [...(x[fld] || []), S.ib]}); toast(on ? (col === "ieltsTests" ? "Test hidden" : "Module locked") : (col === "ieltsTests" ? "Test visible to the batch" : "Module unlocked")); }
+    catch(e){ toast(e.message, 5000); el.disabled = false; } };
+  document.querySelectorAll("[data-tv]").forEach(x => x.onclick = () => flip("ieltsTests", x.dataset.tv, "visibleBatchIds", x));
+  document.querySelectorAll("[data-mu]").forEach(x => x.onclick = () => flip("ieltsModules", x.dataset.mu, "unlockedBatchIds", x));
+};
+
+/* =================== course modules =================== */
+const resLines = m => (m.resources || []).map(r => `${r.label} | ${r.url}`).join("\n");
+const parseRes = txt => lines(txt).map(l => { const i = l.lastIndexOf("|"); const label = (i >= 0 ? l.slice(0, i) : "").trim(), url = (i >= 0 ? l.slice(i + 1) : l).trim(); return {label: label || "Open", url}; }).filter(r => safeUrl(r.url));
+function renderIModsA(){
+  const ms = [...DB.ieltsModules].sort(sortTitle);
+  return `<div class="pagehead"><div><h1>Course modules</h1><p>Lessons, decks and handouts students open once a module is unlocked for their batch.</p></div><button class="btn" id="imAdd">+ Add module</button></div>
+  ${ms.length ? `<table class="t"><thead><tr><th>#</th><th>Module</th><th>Section</th><th>Track</th><th>Materials</th><th>Unlocked for</th><th></th></tr></thead><tbody>${ms.map(m => `<tr><td data-l="#">${esc(m.order || "")}</td><td data-l="Module"><b>${esc(m.title)}</b>${m.description ? `<div class="small muted">${esc(m.description.slice(0, 120))}</div>` : ""}</td>
+    <td data-l="Section">${esc(segTxt(m.segment))}</td><td data-l="Track">${esc(trackTxt(m.track))}</td><td data-l="Materials">${(m.resources || []).length}</td>
+    <td data-l="Unlocked for">${(m.unlockedBatchIds || []).map(batchName).filter(Boolean).map(esc).join(", ") || `<span class="muted">Locked</span>`}</td>
+    <td class="act"><div class="acts"><button class="btn ghost sm" data-ime="${esc(m.id)}">Edit</button> <button class="btn danger sm" data-imd="${esc(m.id)}">Delete</button></div></td></tr>`).join("")}</tbody></table>`
+  : `<div class="card empty">No modules yet. Add each lesson with links to its deck, handout or video.</div>`}`;
+}
+AFTER.imodsA = () => {
+  $("#imAdd").onclick = () => iModForm(null);
+  document.querySelectorAll("[data-ime]").forEach(b => b.onclick = () => iModForm(byId("ieltsModules", b.dataset.ime)));
+  document.querySelectorAll("[data-imd]").forEach(b => b.onclick = async () => { const m = byId("ieltsModules", b.dataset.imd);
+    if (await confirmBox("Delete module", `Delete <b>${esc(m.title)}</b>? Students will no longer see it.`, "Delete")) { await B.remove("ieltsModules", m.id); toast("Module deleted"); } });
+};
+function iModForm(m){
+  openModal(m ? "Edit module" : "Add module", `
+    <label class="f" for="imt">Module title *</label><input type="text" id="imt" value="${esc(m?.title || "")}" placeholder="e.g. Listening 1 · Section 1 strategies">
+    <div class="grid g2" style="gap:12px"><div><label class="f" for="ims">Section</label><select id="ims">${optList(I_MSEGS, m?.segment || "listening")}</select></div>
+    <div><label class="f" for="imk">Track</label><select id="imk">${optList(I_TRACKS, m?.track || "both")}</select></div></div>
+    <label class="f" for="imo">Order (1, 2, 3 …)</label><input type="number" id="imo" min="0" value="${esc(m?.order ?? "")}">
+    <label class="f" for="imdsc">What this module covers</label><textarea id="imdsc">${esc(m?.description || "")}</textarea>
+    <label class="f" for="imr">Materials — one per line: Name | link</label><textarea id="imr" style="min-height:120px" placeholder="Session deck | https://drive.google.com/file/d/…&#10;Practice audio | https://…">${esc(m ? resLines(m) : "")}</textarea>
+    <div class="hint">Paste Google Drive, YouTube or website links. In Google Drive, set each file to “Anyone with the link can view” so students can open it.</div><div class="err"></div>`,
+  [{label:"Cancel", cls:"ghost"}, {label: m ? "Save" : "Add module", fn: async () => {
+    const title = $("#imt").value.trim(); if (!title) { $(".modal .err").textContent = "Enter a module title."; return false; }
+    const bad = lines($("#imr").value).filter(l => !safeUrl(l.slice(l.lastIndexOf("|") + 1).trim())); if (bad.length) { $(".modal .err").textContent = `This line has no valid link (it must start with https://): ${bad[0]}`; return false; }
+    const rec = {title, segment: $("#ims").value, track: $("#imk").value, order: $("#imo").value, description: $("#imdsc").value.trim(), resources: parseRes($("#imr").value), updatedAt: Date.now()};
+    if (m) await B.update("ieltsModules", m.id, rec); else await B.add("ieltsModules", {...rec, unlockedBatchIds: []});
+    toast(m ? "Module saved" : "Module added — unlock it for a batch under Batches & access", 4000);
+  }}]);
+}
+function renderIMods(){ // student
+  const ms = DB.ieltsModules.filter(m => visibleToMe(m.unlockedBatchIds)).sort(sortTitle);
+  return `<div class="pagehead"><div><h1>Course modules</h1><p>Your lessons and materials. New modules appear here as your coach delivers them.</p></div></div>
+  ${ms.length ? `<div class="grid g2">${ms.map(m => `<div class="card"><span class="pill">${esc(segTxt(m.segment))}</span><h3 style="margin:8px 0 4px">${esc(m.title)}</h3>${m.description ? `<p class="small" style="white-space:pre-wrap;margin:6px 0">${esc(m.description)}</p>` : ""}
+    ${(m.resources || []).length ? `<div class="btnrow" style="margin-top:10px">${m.resources.map(r => `<a class="btn ghost sm" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.label)} ↗</a>`).join("")}</div>` : ""}</div>`).join("")}</div>`
+  : `<div class="card empty">No modules unlocked yet. Your coach will unlock them as the course goes on.</div>`}`;
+}
+
+/* =================== mock tests: list & builder =================== */
+function renderITestsA(){
+  const f = S.itSeg || "", ts = testsSorted().filter(t => !f || t.segment === f);
+  return `<div class="pagehead"><div><h1>Mock tests</h1><p>Build Listening, Reading, Writing and Speaking tests. New tests start hidden; show them per batch under Batches & access.</p></div>
+    <div class="btnrow">${I_SEGS.map(([k, l]) => `<button class="btn ${k === "listening" ? "" : "ghost"} sm" data-itnew="${k}">+ ${esc(l)}</button>`).join("")}</div></div>
+  <div class="btnrow" style="margin-bottom:12px"><button class="btn sm ${f ? "ghost" : ""}" data-itseg="">All</button>${I_SEGS.map(([k, l]) => `<button class="btn sm ${f === k ? "" : "ghost"}" data-itseg="${k}">${esc(l)}</button>`).join("")}</div>
+  ${ts.length ? `<table class="t"><thead><tr><th>Test</th><th>Section</th><th>Track</th><th>Content</th><th>Visible to</th><th>Submissions</th><th></th></tr></thead><tbody>${ts.map(t => {
+    const k = byId("ieltsKeys", t.id)?.answers || {}, qs = allQs(t), miss = isLR(t.segment) ? qs.filter(q => !String(k[q.id] ?? "").trim()).length : 0;
+    const content = isLR(t.segment) ? `${qs.length} question(s)${miss ? ` · <span style="color:var(--bad,#b42318)">${miss} without an answer</span>` : ""}` : t.segment === "writing" ? `${(t.tasks || []).length} task(s)` : `${(t.parts || []).length} part(s)`;
+    return `<tr><td data-l="Test"><b>${esc(t.title)}</b>${t.minutes ? `<div class="small muted">${esc(t.minutes)} min</div>` : ""}</td><td data-l="Section">${esc(segTxt(t.segment))}</td><td data-l="Track">${esc(trackTxt(t.track))}</td><td data-l="Content">${content}</td>
+    <td data-l="Visible to">${(t.visibleBatchIds || []).map(batchName).filter(Boolean).map(esc).join(", ") || `<span class="muted">Hidden</span>`}</td><td data-l="Submissions">${DB.ieltsSubmissions.filter(x => x.testId === t.id && x.status === "submitted").length}</td>
+    <td class="act"><div class="acts"><button class="btn ghost sm" data-ited="${esc(t.id)}">Edit</button> <button class="btn ghost sm" data-itpv="${esc(t.id)}">Preview</button> <button class="btn ghost sm" data-itcp="${esc(t.id)}">Duplicate</button> <button class="btn danger sm" data-itdl="${esc(t.id)}">Delete</button></div></td></tr>`; }).join("")}</tbody></table>`
+  : `<div class="card empty">No ${f ? esc(segTxt(f)) + " " : ""}mock tests yet. Use the buttons above to build one.</div>`}`;
+}
+AFTER.itestsA = () => {
+  document.querySelectorAll("[data-itseg]").forEach(b => b.onclick = () => { S.itSeg = b.dataset.itseg; render(); });
+  document.querySelectorAll("[data-itnew]").forEach(b => b.onclick = () => { S.ed = newTestDraft(b.dataset.itnew); go("itedit"); });
+  document.querySelectorAll("[data-ited]").forEach(b => b.onclick = () => { const t = byId("ieltsTests", b.dataset.ited); S.ed = {...JSON.parse(JSON.stringify(t)), keys: {...(byId("ieltsKeys", t.id)?.answers || {})}}; go("itedit"); });
+  document.querySelectorAll("[data-itpv]").forEach(b => b.onclick = () => go("itake", {itPreview: b.dataset.itpv, it: null}));
+  document.querySelectorAll("[data-itcp]").forEach(b => b.onclick = async () => { const t = byId("ieltsTests", b.dataset.itcp); const {id, createdAt, visibleBatchIds, ...rest} = t;
+    const nid = await B.add("ieltsTests", {...JSON.parse(JSON.stringify(rest)), title: t.title + " (copy)", visibleBatchIds: [], updatedAt: Date.now()});
+    await B.set("ieltsKeys", nid, {answers: {...(byId("ieltsKeys", t.id)?.answers || {})}, updatedAt: Date.now()}); toast("Copy made — it starts hidden"); });
+  document.querySelectorAll("[data-itdl]").forEach(b => b.onclick = async () => { const t = byId("ieltsTests", b.dataset.itdl), n = DB.ieltsSubmissions.filter(x => x.testId === t.id).length;
+    if (!await confirmBox("Delete mock test", `Delete <b>${esc(t.title)}</b>?${n ? ` Its ${n} submission(s) are kept, with the answers students gave.` : ""}`, "Delete")) return;
+    await B.remove("ieltsTests", t.id); await B.remove("ieltsKeys", t.id).catch(() => {}); toast("Test deleted"); });
+};
+const newQ = (type = "text") => ({id: rid(), type, prompt: "", options: ""});
+function newTestDraft(seg){
+  const base = {id: null, title: "", track: "academic", segment: seg, minutes: {listening: 30, reading: 60, writing: 60, speaking: 15}[seg], instructions: "", audioUrl: "", paperUrl: "", allowPdf: seg === "writing", keys: {}, sections: [], tasks: [], parts: []};
+  if (isLR(seg)) base.sections = [1, 2, 3, 4].slice(0, seg === "listening" ? 4 : 3).map(n => ({id: rid(), title: `${seg === "listening" ? "Part" : "Passage"} ${n}`, passage: "", imageUrl: "", questions: []}));
+  if (seg === "writing") base.tasks = [{id: rid(), title: "Task 1", prompt: "", imageUrl: "", minWords: 150, minutes: 20}, {id: rid(), title: "Task 2", prompt: "", imageUrl: "", minWords: 250, minutes: 40}];
+  if (seg === "speaking") base.parts = [{id: rid(), title: "Part 1 · Introduction and interview", prompt: ""}, {id: rid(), title: "Part 2 · Long turn (cue card)", prompt: "Describe …\nYou should say:\n• \n• \n• \nand explain …\n\nYou have 1 minute to prepare and should speak for 1–2 minutes."}, {id: rid(), title: "Part 3 · Discussion", prompt: ""}];
+  return base;
+}
+const Q_TYPES = [["text","Write the answer (word / number)"],["mcq","Multiple choice (A, B, C …)"],["tfng","True / False / Not Given"],["ynng","Yes / No / Not Given"]];
+function renderITEdit(){
+  const e = S.ed; if (!e) return `<div class="card empty">Nothing open. <button class="btn ghost sm" data-v2="itestsA">Back to mock tests</button></div>`;
+  let n = 0;
+  const qRow = (s, si, q, qi) => { n++; return `<div class="card" style="padding:10px 12px;margin:8px 0;background:var(--tint)"><div class="frow" style="border:0;padding:0;gap:8px;align-items:flex-start">
+    <b style="min-width:34px;padding-top:9px">${n}.</b>
+    <div style="flex:1;min-width:220px"><select data-q="${si}.${qi}" data-f="type">${optList(Q_TYPES, q.type)}</select>
+      <input type="text" data-q="${si}.${qi}" data-f="prompt" value="${esc(q.prompt)}" placeholder="Question text (optional if it is on the question paper)" style="margin-top:6px">
+      ${q.type === "mcq" ? `<textarea data-q="${si}.${qi}" data-f="options" placeholder="One option per line — they are lettered A, B, C … automatically" style="margin-top:6px;min-height:70px">${esc(q.options)}</textarea>` : ""}</div>
+    <div style="width:200px"><input type="text" data-key="${esc(q.id)}" value="${esc(e.keys[q.id] ?? "")}" placeholder="${q.type === "mcq" ? "Answer letter, e.g. B" : q.type === "tfng" ? "TRUE / FALSE / NOT GIVEN" : q.type === "ynng" ? "YES / NO / NOT GIVEN" : "Answer"}"><div class="hint">${q.type === "text" ? "Other accepted answers: separate with /" : "Correct answer"}</div></div>
+    <button type="button" class="btn ghost sm" data-qdel="${si}.${qi}" aria-label="Remove question ${n}" style="margin-top:4px">×</button></div></div>`; };
+  const lr = isLR(e.segment);
+  return `<div class="pagehead"><div><h1>${e.id ? "Edit" : "New"} ${esc(segTxt(e.segment))} test</h1><p>Answers are kept separately and are never shown to students unless you share them with a result.</p></div><button class="btn ghost" id="edBack">← Mock tests</button></div>
+  <form id="edForm" onsubmit="return false">
+  <div class="card"><div class="grid g2" style="gap:12px">
+    <div><label class="f" for="edT" style="margin-top:0">Test title *</label><input type="text" id="edT" data-k="title" value="${esc(e.title)}" placeholder="e.g. Academic Listening · Mock 1"></div>
+    <div class="grid g2" style="gap:12px"><div><label class="f" style="margin-top:0" for="edTr">Track</label><select id="edTr" data-k="track">${optList(I_TRACKS, e.track)}</select></div><div><label class="f" style="margin-top:0" for="edM">Time limit (minutes, 0 = none)</label><input type="number" id="edM" min="0" data-k="minutes" value="${esc(e.minutes ?? 0)}"></div></div></div>
+    <label class="f" for="edI">Instructions for students</label><textarea id="edI" data-k="instructions" placeholder="Shown before the test starts">${esc(e.instructions)}</textarea>
+    ${e.segment === "listening" ? `<label class="f" for="edA">Audio link *</label><input type="url" id="edA" data-k="audioUrl" value="${esc(e.audioUrl)}" placeholder="Google Drive, YouTube or a direct .mp3 link"><div class="hint">For Google Drive, set the file to “Anyone with the link can view”.</div>` : ""}
+    ${e.segment !== "speaking" ? `<label class="f" for="edP">Question paper link (optional)</label><input type="url" id="edP" data-k="paperUrl" value="${esc(e.paperUrl)}" placeholder="Link to the question paper PDF (Google Drive)"><div class="hint">${lr ? "Shown beside the answer boxes. With a paper link you only need to enter the answer key below." : "Optional extra material shown with the tasks."}</div>` : ""}
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px"><input type="checkbox" data-k="allowPdf" ${e.allowPdf ? "checked" : ""}> Let students attach a PDF to this test (e.g. handwritten answers)</label>
+  </div>
+  ${lr ? `${e.sections.map((s, si) => `<div class="card" style="margin-top:14px"><div class="frow" style="border:0;padding:0"><input type="text" data-s="${si}" data-f="title" value="${esc(s.title)}" style="flex:1;font-weight:700"><button type="button" class="btn danger sm" data-sdel="${si}">Remove ${e.segment === "listening" ? "part" : "passage"}</button></div>
+      <label class="f">${e.segment === "reading" ? "Passage text" : "Notes or text shown to students"} (optional)</label><textarea data-s="${si}" data-f="passage" style="min-height:${e.segment === "reading" ? 160 : 70}px">${esc(s.passage)}</textarea>
+      <label class="f">Picture link (optional — map, diagram, form)</label><input type="url" data-s="${si}" data-f="imageUrl" value="${esc(s.imageUrl)}">
+      ${s.questions.map((q, qi) => qRow(s, si, q, qi)).join("")}
+      <div class="btnrow" style="margin-top:8px"><button type="button" class="btn ghost sm" data-qadd="${si}">+ 1 question</button><button type="button" class="btn ghost sm" data-qaddn="${si}">+ several questions</button></div></div>`).join("")}
+    <button type="button" class="btn ghost" id="edSAdd" style="margin-top:12px">+ Add ${e.segment === "listening" ? "part" : "passage"}</button>` : ""}
+  ${e.segment === "writing" ? e.tasks.map((t, ti) => `<div class="card" style="margin-top:14px"><div class="frow" style="border:0;padding:0"><input type="text" data-t="${ti}" data-f="title" value="${esc(t.title)}" style="flex:1;font-weight:700"><button type="button" class="btn danger sm" data-tdel="${ti}">Remove task</button></div>
+      <label class="f">Task question</label><textarea data-t="${ti}" data-f="prompt" style="min-height:120px">${esc(t.prompt)}</textarea>
+      <label class="f">Picture link (graph, chart, map — optional)</label><input type="url" data-t="${ti}" data-f="imageUrl" value="${esc(t.imageUrl)}">
+      <label class="f">Minimum words</label><input type="number" min="0" data-t="${ti}" data-f="minWords" value="${esc(t.minWords ?? "")}" style="max-width:160px"></div>`).join("") + `<button type="button" class="btn ghost" id="edTAdd" style="margin-top:12px">+ Add task</button>` : ""}
+  ${e.segment === "speaking" ? e.parts.map((p, pi) => `<div class="card" style="margin-top:14px"><div class="frow" style="border:0;padding:0"><input type="text" data-p="${pi}" data-f="title" value="${esc(p.title)}" style="flex:1;font-weight:700"><button type="button" class="btn danger sm" data-pdel="${pi}">Remove part</button></div>
+      <label class="f">Questions / cue card</label><textarea data-p="${pi}" data-f="prompt" style="min-height:120px">${esc(p.prompt)}</textarea><div class="hint">Students read this, record their answer in the browser, and it is saved to Google Drive.</div></div>`).join("") + `<button type="button" class="btn ghost" id="edPAdd" style="margin-top:12px">+ Add part</button>` : ""}
+  <div class="err" id="edErr" style="margin-top:12px"></div>
+  <div class="btnrow" style="margin:14px 0 30px"><button type="button" class="btn" id="edSave">Save test</button><button type="button" class="btn ghost" id="edCancel">Cancel</button></div>
+  </form>`;
+}
+AFTER.itedit = () => {
+  document.querySelectorAll("[data-v2]").forEach(x => x.onclick = () => go(x.dataset.v2));
+  const f = $("#edForm"); if (!f) return; const e = S.ed;
+  const leave = async () => { if (!S.edDirty || await confirmBox("Leave without saving?", "Changes to this test are not saved yet.", "Leave")) { S.edDirty = false; S.ed = null; go("itestsA"); } };
+  $("#edBack").onclick = leave; $("#edCancel").onclick = leave;
+  const upd = el => { S.edDirty = true; const v = el.type === "checkbox" ? el.checked : el.value, fld = el.dataset.f;
+    if (el.dataset.k) e[el.dataset.k] = el.dataset.k === "minutes" ? (+v || 0) : v;
+    else if (el.dataset.key) e.keys[el.dataset.key] = v;
+    else if (el.dataset.s !== undefined) e.sections[+el.dataset.s][fld] = v;
+    else if (el.dataset.q) { const [si, qi] = el.dataset.q.split(".").map(Number); e.sections[si].questions[qi][fld] = v; if (fld === "type") rerender(); }
+    else if (el.dataset.t !== undefined) e.tasks[+el.dataset.t][fld] = fld === "minWords" ? (+v || 0) : v;
+    else if (el.dataset.p !== undefined) e.parts[+el.dataset.p][fld] = v; };
+  f.addEventListener("input", ev => { if (ev.target.matches("input,textarea") && ev.target.type !== "checkbox") upd(ev.target); });
+  f.addEventListener("change", ev => { if (ev.target.matches("select,input[type=checkbox]")) upd(ev.target); });
+  const act = (sel, fn) => f.querySelectorAll(sel).forEach(b => b.onclick = () => { S.edDirty = true; fn(b); rerender(); });
+  act("[data-qadd]", b => e.sections[+b.dataset.qadd].questions.push(newQ(e.sections[+b.dataset.qadd].questions.at(-1)?.type)));
+  f.querySelectorAll("[data-qaddn]").forEach(b => b.onclick = () => openModal("Add several questions", `<label class="f" for="qn" style="margin-top:0">How many?</label><input type="number" id="qn" min="1" max="40" value="10"><label class="f" for="qt">Type</label><select id="qt">${optList(Q_TYPES, "text")}</select><div class="hint">Then type the answer for each one.</div>`,
+    [{label:"Cancel", cls:"ghost"}, {label:"Add", fn: () => { const k = Math.min(40, Math.max(1, +$("#qn").value || 0)), t = $("#qt").value; for (let i = 0; i < k; i++) e.sections[+b.dataset.qaddn].questions.push(newQ(t)); S.edDirty = true; setTimeout(rerender, 0); }}]));
+  act("[data-qdel]", b => { const [si, qi] = b.dataset.qdel.split(".").map(Number); e.sections[si].questions.splice(qi, 1); });
+  act("[data-sdel]", b => e.sections.splice(+b.dataset.sdel, 1));
+  act("#edSAdd", () => e.sections.push({id: rid(), title: `${e.segment === "listening" ? "Part" : "Passage"} ${e.sections.length + 1}`, passage: "", imageUrl: "", questions: []}));
+  act("[data-tdel]", b => e.tasks.splice(+b.dataset.tdel, 1));
+  act("#edTAdd", () => e.tasks.push({id: rid(), title: `Task ${e.tasks.length + 1}`, prompt: "", imageUrl: "", minWords: 250}));
+  act("[data-pdel]", b => e.parts.splice(+b.dataset.pdel, 1));
+  act("#edPAdd", () => e.parts.push({id: rid(), title: `Part ${e.parts.length + 1}`, prompt: ""}));
+  $("#edSave").onclick = async ev => {
+    const er = $("#edErr"); er.textContent = "";
+    if (!e.title.trim()) { er.textContent = "Give the test a title."; return; }
+    if (e.segment === "listening" && !safeUrl(e.audioUrl)) { er.textContent = "Add the audio link (it must start with https://)."; return; }
+    for (const [k, l] of [["audioUrl","Audio"],["paperUrl","Question paper"]]) if (e[k] && !safeUrl(e[k])) { er.textContent = `${l} link must start with https://`; return; }
+    const qs = allQs(e);
+    if (isLR(e.segment) && !qs.length) { er.textContent = "Add at least one question."; return; }
+    if (e.segment === "writing" && !e.tasks.length) { er.textContent = "Add at least one task."; return; }
+    if (e.segment === "speaking" && !e.parts.length) { er.textContent = "Add at least one part."; return; }
+    const missing = isLR(e.segment) ? qs.filter(q => !String(e.keys[q.id] ?? "").trim()).length : 0;
+    if (missing && !await confirmBox("Some answers are missing", `${missing} question(s) have no answer yet, so they will be marked wrong. Save anyway?`, "Save anyway", "")) return;
+    ev.target.disabled = true;
+    try {
+      const {id, keys, createdAt, ...rec} = e; rec.updatedAt = Date.now(); rec.updatedBy = S.me.name;
+      const tid = id || await B.add("ieltsTests", {...rec, visibleBatchIds: []}); if (id) await B.update("ieltsTests", id, rec);
+      const live = new Set(qs.map(q => q.id)); await B.set("ieltsKeys", tid, {answers: Object.fromEntries(Object.entries(keys).filter(([k]) => live.has(k))), updatedAt: Date.now()});
+      S.edDirty = false; S.ed = null; toast(id ? "Test saved" : "Test saved — it is hidden until you show it to a batch", 4000); go("itestsA");
+    } catch(x){ er.textContent = x.message; ev.target.disabled = false; }
+  };
+};
+
+/* =================== student: mock tests, taking a test =================== */
+function renderITests(){
+  const ts = testsSorted().filter(t => visibleToMe(t.visibleBatchIds));
+  const card = t => { const x = activeSub(t.id, S.me.obsId), st = subState(x);
+    return `<div class="card"><div class="frow" style="border:0;padding:0"><span class="pill">${esc(segTxt(t.segment))}</span>${statePill(st)}</div><h3 style="margin:8px 0 4px">${esc(t.title)}</h3>
+      <p class="small muted">${esc(trackTxt(t.track))}${t.minutes ? ` · ${esc(t.minutes)} minutes` : ""}${isLR(t.segment) ? ` · ${allQs(t).length} questions` : t.segment === "writing" ? ` · ${(t.tasks || []).length} task(s)` : ` · ${(t.parts || []).length} part(s)`}</p>
+      <div class="btnrow" style="margin-top:10px">${!x ? `<button class="btn sm" data-tstart="${esc(t.id)}">Start test</button>` : x.status === "draft" ? `<button class="btn sm" data-tcont="${esc(x.id)}">Continue</button>` : `<button class="btn ghost sm" data-tres="${esc(x.id)}">View submission</button>`}</div></div>`; };
+  return `<div class="pagehead"><div><h1>Mock tests</h1><p>Tests your coach has opened for you. Your answers save as you go.</p></div></div>
+  ${ts.length ? I_SEGS.map(([k, l]) => { const g = ts.filter(t => t.segment === k); return g.length ? `<h2 style="margin:14px 0 10px">${esc(l)}</h2><div class="grid g2">${g.map(card).join("")}</div>` : ""; }).join("")
+  : `<div class="card empty">No mock tests are open for you yet. Your coach will make them visible when it’s time.</div>`}`;
+}
+AFTER.itests = () => {
+  document.querySelectorAll("[data-tstart]").forEach(b => b.onclick = async () => { const t = byId("ieltsTests", b.dataset.tstart);
+    if (!await confirmBox("Start test", `Start <b>${esc(t.title)}</b> now?${t.minutes ? `<br><br>You have <b>${esc(t.minutes)} minutes</b>. The timer keeps running if you leave the page, and the test is submitted automatically when time is up.` : ""}`, "Start", "")) return;
+    b.disabled = true; const me = byId("users", S.me.id) || S.me, now = Date.now();
+    const rec = {testId: t.id, testTitle: t.title, segment: t.segment, track: t.track, minutes: +t.minutes || 0, studentPid: S.me.obsId, studentUid: S.me.id, studentName: me.name, studentUsername: me.username, batchIds: myBatchIds(), status: "draft", startedAt: now, updatedAt: now, answers: {}, files: []};
+    try { const id = await B.add("ieltsSubmissions", rec); go("itake", {it: {...rec, id}, itPreview: ""}); } catch(e){ toast(e.message, 5000); b.disabled = false; } });
+  document.querySelectorAll("[data-tcont]").forEach(b => b.onclick = () => { const x = byId("ieltsSubmissions", b.dataset.tcont); go("itake", {it: JSON.parse(JSON.stringify(x)), itPreview: ""}); });
+  document.querySelectorAll("[data-tres]").forEach(b => b.onclick = () => go("iresult", {res: b.dataset.tres}));
+};
+const optLetters = q => lines(q.options).map((o, i) => [String.fromCharCode(65 + i), o]);
+function answerInput(q, val, ro){
+  const nm = `a_${q.id}`;
+  if (q.type === "mcq") return `<div class="checks" style="max-height:none">${optLetters(q).map(([L, o]) => `<label><input type="radio" name="${nm}" data-ans="${esc(q.id)}" value="${L}" ${val === L ? "checked" : ""} ${ro ? "disabled" : ""}> <b>${L}</b> ${esc(o)}</label>`).join("") || `<input type="text" data-ans="${esc(q.id)}" value="${esc(val ?? "")}" placeholder="Letter" maxlength="3" style="max-width:120px" ${ro ? "disabled" : ""}>`}</div>`;
+  if (q.type === "tfng" || q.type === "ynng") { const o = q.type === "tfng" ? ["TRUE","FALSE","NOT GIVEN"] : ["YES","NO","NOT GIVEN"];
+    return `<div class="btnrow">${o.map(x => `<label style="display:flex;gap:6px;align-items:center;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:6px 10px"><input type="radio" name="${nm}" data-ans="${esc(q.id)}" value="${x}" ${val === x ? "checked" : ""} ${ro ? "disabled" : ""}> ${x}</label>`).join("")}</div>`; }
+  return `<input type="text" data-ans="${esc(q.id)}" value="${esc(val ?? "")}" autocomplete="off" spellcheck="false" style="max-width:420px" ${ro ? "disabled" : ""}>`;
+}
+function renderITake(){
+  const pv = !!S.itPreview, it = pv ? {answers: S.itPvAns ||= {}, files: []} : S.it;
+  const t = byId("ieltsTests", pv ? S.itPreview : it?.testId);
+  if (!t) return `<div class="card empty">This test is no longer available. <button class="btn ghost sm" data-v2="${pv ? "itestsA" : "itests"}">Back</button></div>`;
+  if (!pv && it.status !== "draft") return `<div class="card empty">This test has been submitted. <button class="btn ghost sm" data-v2="imyres">See My results</button></div>`;
+  if (!pv && !visibleToMe(t.visibleBatchIds)) return `<div class="card empty">Your coach has hidden this test for now. Your answers so far are saved. <button class="btn ghost sm" data-v2="itests">Back</button></div>`;
+  const a = it.answers || {}; let n = 0;
+  const paper = t.paperUrl ? `<div class="card" style="margin-top:14px"><div class="frow" style="border:0;padding:0"><h3 style="flex:1;margin:0">Question paper</h3><a class="btn ghost sm" href="${esc(safeUrl(t.paperUrl))}" target="_blank" rel="noopener">Open in a new tab ↗</a></div><div style="margin-top:10px">${mediaEmbed(t.paperUrl, "paper")}</div></div>` : "";
+  let body = "";
+  if (isLR(t.segment)) body = (t.sections || []).map(s => `<div class="card" style="margin-top:14px"><h3>${esc(s.title)}</h3>${s.passage ? `<div style="white-space:pre-wrap;line-height:1.6;margin:10px 0;max-height:60vh;overflow:auto;padding-right:6px">${esc(s.passage)}</div>` : ""}${imgTag(s.imageUrl)}
+    ${(s.questions || []).map(q => { n++; return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="margin-bottom:6px"><b>${n}.</b> ${esc(q.prompt || "")}</div>${answerInput(q, a[q.id], pv && false)}</div>`; }).join("")}</div>`).join("");
+  if (t.segment === "writing") body = (t.tasks || []).map(k => `<div class="card" style="margin-top:14px"><h3>${esc(k.title)}</h3><div style="white-space:pre-wrap;line-height:1.55;margin:10px 0">${esc(k.prompt)}</div>${imgTag(k.imageUrl)}
+    <textarea data-ans="${esc(k.id)}" style="min-height:320px;font-size:15px;line-height:1.6" spellcheck="false" placeholder="Write your answer here">${esc(a[k.id] || "")}</textarea>
+    <div class="small muted" style="margin-top:6px"><span data-wc="${esc(k.id)}">${wordCount(a[k.id])}</span> words${k.minWords ? ` · write at least ${esc(k.minWords)}` : ""}</div></div>`).join("");
+  if (t.segment === "speaking") body = (t.parts || []).map(p => { const r = a[p.id], busy = S.recBusy === p.id, live = S.rec?.pid === p.id;
+    return `<div class="card" style="margin-top:14px"><h3>${esc(p.title)}</h3><div style="white-space:pre-wrap;line-height:1.55;margin:10px 0">${esc(p.prompt)}</div>
+    ${r?.url ? `<p class="small"><span class="pill good">Saved</span> ${fileLink(r)} <span class="muted">· ${fmtDT(r.at)}</span></p>` : ""}
+    <div class="btnrow">${live ? `<button type="button" class="btn danger sm" data-recstop="${esc(p.id)}">■ Stop and save recording</button><span class="small" style="align-self:center">Recording… <span id="recT">0:00</span></span>` : busy ? `<span class="small">Saving to Google Drive…</span>` : `<button type="button" class="btn sm" data-rec="${esc(p.id)}" ${pv ? "disabled" : ""}>● ${r?.url ? "Record again" : "Record answer"}</button><button type="button" class="btn ghost sm" data-recup="${esc(p.id)}" ${pv ? "disabled" : ""}>Upload an audio file</button>`}</div></div>`; }).join("");
+  const files = it.files || [];
+  return `<div class="pagehead"><div><h1>${esc(t.title)}</h1><p>${esc(segTxt(t.segment))} · ${esc(trackTxt(t.track))}${pv ? " · <b>Preview — nothing is saved</b>" : ""}</p></div>${t.minutes && !pv ? `<div class="card" style="padding:8px 14px;text-align:center"><div class="small muted">Time left</div><div id="itTimer" style="font-size:22px;font-weight:800">--:--</div></div>` : ""}</div>
+  <form id="itForm" onsubmit="return false">
+  ${t.instructions ? `<div class="banner" style="background:var(--tint);border-color:var(--line);color:var(--ink);white-space:pre-wrap">${esc(t.instructions)}</div>` : ""}
+  ${t.segment === "listening" ? `<div class="card"><h3>Audio</h3><div style="margin-top:10px">${mediaEmbed(t.audioUrl, "audio")}</div><div class="hint">Use headphones. In the real test you hear the recording once.</div></div>` : ""}
+  ${paper}${body}
+  ${t.allowPdf ? `<div class="card" style="margin-top:14px"><h3>Attach a PDF</h3><p class="small muted" style="margin:6px 0">For example, a scan of handwritten answers. It is saved to Google Drive for your coach.</p>
+    ${files.length ? `<ul class="small">${files.map(f => `<li>${fileLink(f)}</li>`).join("")}</ul>` : ""}<button type="button" class="btn ghost sm" id="itPdf" ${pv ? "disabled" : ""}>${S.itUp ? "Uploading…" : "+ Attach PDF"}</button></div>` : ""}
+  <div class="btnrow" style="margin:16px 0 30px">${pv ? `<button type="button" class="btn ghost" data-v2="itestsA">← Back to mock tests</button>` : `<button type="button" class="btn ghost" id="itSave">Save and exit</button><button type="button" class="btn" id="itSubmit">Submit test</button><span class="small muted" id="itSaved" style="align-self:center"></span>`}</div>
+  </form>`;
+}
+let itTick = null;
+async function saveIt(silent){
+  if (!S.it || S.itPreview || S.it.status !== "draft") return;
+  try { await B.update("ieltsSubmissions", S.it.id, {answers: S.it.answers, files: S.it.files || [], updatedAt: Date.now()}); S.itDirty = false; const el = $("#itSaved"); if (el) el.textContent = "Saved " + new Date().toLocaleTimeString("en-IN", {hour:"2-digit", minute:"2-digit"}); }
+  catch(e){ if (!silent) toast("Could not save: " + e.message, 5000); }
+}
+async function submitIt(auto){
+  const it = S.it, t = byId("ieltsTests", it?.testId); if (!it || it.status !== "draft" || S.itSubmitting) return;
+  if (!auto) { const blanks = isLR(t.segment) ? allQs(t).filter(q => !String(it.answers[q.id] ?? "").trim()).length : t.segment === "writing" ? (t.tasks || []).filter(k => !wordCount(it.answers[k.id])).length : (t.parts || []).filter(p => !it.answers[p.id]?.url).length;
+    if (!await confirmBox("Submit test", `${blanks ? `<b>${blanks}</b> ${isLR(t.segment) ? "question(s)" : t.segment === "writing" ? "task(s)" : "part(s)"} still empty. ` : ""}Submit your answers now? You can’t change them afterwards.`, "Submit", "")) return; }
+  S.itSubmitting = true;
+  try { const now = Date.now(), wc = t.segment === "writing" ? Object.fromEntries((t.tasks || []).map(k => [k.id, wordCount(it.answers[k.id])])) : {};
+    await B.update("ieltsSubmissions", it.id, {answers: it.answers, files: it.files || [], wordCounts: wc, status: "submitted", submittedAt: now, updatedAt: now, autoSubmitted: !!auto});
+    it.status = "submitted"; S.itDirty = false; toast(auto ? "Time is up — your test has been submitted." : "Test submitted ✓", 4000); go("iresult", {res: it.id}); }
+  catch(e){ toast("Could not submit: " + e.message + " — please try again.", 6000); }
+  finally { S.itSubmitting = false; }
+}
+AFTER.itake = () => {
+  document.querySelectorAll("[data-v2]").forEach(x => x.onclick = () => go(x.dataset.v2));
+  const f = $("#itForm"); if (!f) return; const pv = !!S.itPreview, it = pv ? {answers: S.itPvAns ||= {}} : S.it;
+  const t = byId("ieltsTests", pv ? S.itPreview : it.testId);
+  const setA = el => { it.answers[el.dataset.ans] = el.value; S.itDirty = true; const wc = f.querySelector(`[data-wc="${el.dataset.ans}"]`); if (wc) wc.textContent = wordCount(el.value); };
+  f.addEventListener("input", e => { if (e.target.dataset.ans) setA(e.target); });
+  f.addEventListener("change", e => { if (e.target.dataset.ans) setA(e.target); });
+  if (pv) return;
+  $("#itSave").onclick = async () => { await saveIt(); go("itests"); };
+  $("#itSubmit").onclick = () => submitIt(false);
+  clearInterval(itTick); let saveCount = 0;
+  const tick = () => { if (S.view !== "itake" || !S.it || S.it.status !== "draft") { clearInterval(itTick); return; }
+    if (++saveCount % 15 === 0 && S.itDirty) saveIt(true);
+    if (S.rec) { const r = $("#recT"); if (r) { const s = Math.floor((Date.now() - S.rec.at) / 1000); r.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; } }
+    if (t.minutes) { const left = S.it.startedAt + t.minutes * 60000 - Date.now(), el = $("#itTimer");
+      if (el) { const s = Math.max(0, Math.ceil(left / 1000)); el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; el.style.color = s < 300 ? "#b42318" : ""; }
+      if (left <= 0) { clearInterval(itTick); if (S.rec) { S.rec.autoSubmit = true; S.rec.mr.stop(); } else submitIt(true); } } };
+  itTick = setInterval(tick, 1000); tick();
+  const up = async (blob, name, category, done) => { try { const r = await driveUpload(blob, name, category); done(r); await saveIt(); toast("Saved to Google Drive ✓"); } catch(e){ toast(e.message, 6000); } };
+  $("#itPdf") && ($("#itPdf").onclick = async () => { const file = await pickFile("application/pdf,.pdf"); if (!file) return;
+    if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) return toast("Please choose a PDF file.");
+    S.itUp = true; rerender(); await up(file, `${t.title} - ${file.name}`, t.title, r => (S.it.files ||= []).push(r)); S.itUp = false; rerender(); });
+  document.querySelectorAll("[data-recup]").forEach(b => b.onclick = async () => { const file = await pickFile("audio/*"); if (!file) return; const pid = b.dataset.recup, p = t.parts.find(x => x.id === pid);
+    S.recBusy = pid; rerender(); await up(file, `${t.title} - ${p.title} - ${file.name}`, t.title, r => S.it.answers[pid] = r); S.recBusy = ""; rerender(); });
+  document.querySelectorAll("[data-rec]").forEach(b => b.onclick = async () => {
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast("This browser can’t record. Use Upload an audio file instead.", 5000);
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); } catch(e){ return toast("Microphone permission is needed to record. Allow it in the browser and try again.", 6000); }
+    const pid = b.dataset.rec, p = t.parts.find(x => x.id === pid), type = ["audio/webm", "audio/mp4", "audio/ogg"].find(x => MediaRecorder.isTypeSupported?.(x)) || "";
+    const mr = new MediaRecorder(stream, type ? {mimeType: type} : undefined), chunks = [];
+    mr.ondataavailable = e => e.data.size && chunks.push(e.data);
+    mr.onstop = async () => { stream.getTracks().forEach(x => x.stop()); const auto = S.rec?.autoSubmit; S.rec = null; S.recBusy = pid; rerender();
+      const mt = mr.mimeType || type || "audio/webm", blob = new Blob(chunks, {type: mt}), ext = mt.includes("mp4") ? "m4a" : mt.includes("ogg") ? "ogg" : "webm";
+      await up(blob, `${t.title} - ${p.title}.${ext}`, t.title, r => S.it.answers[pid] = r); S.recBusy = ""; rerender(); if (auto) submitIt(true); };
+    S.rec = {mr, pid, at: Date.now()}; mr.start(1000); rerender(); });
+  document.querySelectorAll("[data-recstop]").forEach(b => b.onclick = () => S.rec?.mr.stop());
+};
+window.addEventListener("beforeunload", () => { if (S.view === "itake" && S.itDirty) saveIt(true); });
+
+/* =================== results (student) =================== */
+function renderIMyRes(){
+  const xs = DB.ieltsSubmissions.filter(x => x.studentPid === S.me.obsId && x.status !== "retake").sort((a, b) => (b.submittedAt || b.startedAt || 0) - (a.submittedAt || a.startedAt || 0));
+  return `<div class="pagehead"><div><h1>My results</h1><p>Your submitted tests, bands and your coach’s feedback.</p></div></div>
+  ${xs.length ? `<table class="t"><thead><tr><th>Test</th><th>Section</th><th>Date</th><th>Band</th><th>Status</th><th></th></tr></thead><tbody>${xs.map(x => { const st = subState(x);
+    return `<tr><td data-l="Test"><b>${esc(x.testTitle)}</b></td><td data-l="Section">${esc(segTxt(x.segment))}</td><td data-l="Date">${fmtDate(x.submittedAt || x.startedAt)}</td>
+    <td data-l="Band">${x.released ? `<b style="font-size:18px">${bandTxt(x.band)}</b>` : "—"}</td><td data-l="Status">${statePill(st === "Marked, not shared" ? "Awaiting marking" : st)}</td>
+    <td class="act">${x.status === "draft" ? `<button class="btn sm" data-tcont="${esc(x.id)}">Continue</button>` : `<button class="btn ghost sm" data-tres="${esc(x.id)}">Open</button>`}</td></tr>`; }).join("")}</tbody></table>`
+  : `<div class="card empty">No tests taken yet. Open Mock tests to start one.</div>`}`;
+}
+AFTER.imyres = () => {
+  document.querySelectorAll("[data-tcont]").forEach(b => b.onclick = () => go("itake", {it: JSON.parse(JSON.stringify(byId("ieltsSubmissions", b.dataset.tcont))), itPreview: ""}));
+  document.querySelectorAll("[data-tres]").forEach(b => b.onclick = () => go("iresult", {res: b.dataset.tres}));
+};
+function answersView(x, t, opts){ // shared by the student's result and the coach's marking sheet
+  const a = x.answers || {}, key = opts.key || {}, marks = x.marks || {}, showMark = opts.teacher || x.released;
+  if (isLR(x.segment)) { let n = 0; const qs = allQs(t);
+    if (!qs.length) return `<p class="muted">The test has been changed or deleted, so the questions can’t be shown.</p>`;
+    return `<table class="t"><thead><tr><th>#</th><th>Question</th><th>${opts.teacher ? "Student’s answer" : "Your answer"}</th>${showMark ? "<th>Result</th>" : ""}${opts.teacher || (x.released && x.reveal) ? "<th>Correct answer</th>" : ""}</tr></thead><tbody>${qs.map(q => { n++; const ans = a[q.id], ok = opts.teacher ? isRight(q, ans, key[q.id] ?? "") : marks[q.id];
+      const shown = q.type === "mcq" && ans ? `${esc(ans)}${optLetters(q).find(([L]) => L === ans) ? ` · ${esc(optLetters(q).find(([L]) => L === ans)[1])}` : ""}` : esc(ans ?? "");
+      return `<tr><td data-l="#">${n}</td><td data-l="Question">${esc(q.prompt || "")}</td><td data-l="Answer">${shown || `<span class="muted">blank</span>`}</td>${showMark ? `<td data-l="Result">${ok ? `<span class="pill good">✓</span>` : `<span class="pill low">✗</span>`}</td>` : ""}${opts.teacher ? `<td data-l="Correct">${esc(key[q.id] ?? "") || `<span class="muted">no key</span>`}</td>` : x.released && x.reveal ? `<td data-l="Correct">${esc(x.reveal[q.id] ?? "")}</td>` : ""}</tr>`; }).join("")}</tbody></table>`; }
+  if (x.segment === "writing") return (t?.tasks || Object.keys(a).map(id => ({id, title:"Task"}))).map(k => `<div style="margin:12px 0"><h3>${esc(k.title)}</h3>${k.prompt ? `<div class="small muted" style="white-space:pre-wrap;margin:6px 0">${esc(k.prompt)}</div>` : ""}
+    <div style="white-space:pre-wrap;line-height:1.6;border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff">${esc(a[k.id] || "") || `<span class="muted">No answer written.</span>`}</div><div class="small muted" style="margin-top:4px">${wordCount(a[k.id])} words${k.minWords ? ` (minimum ${esc(k.minWords)})` : ""}</div></div>`).join("");
+  return (t?.parts || []).map(p => `<div class="frow"><span style="flex:1"><b>${esc(p.title)}</b></span>${a[p.id]?.url ? fileLink(a[p.id]) : `<span class="muted">No recording</span>`}</div>`).join("");
+}
+const filesView = x => (x.files || []).length ? `<h3 style="margin-top:14px">Attached files</h3><ul>${x.files.map(f => `<li>${fileLink(f)} <span class="small muted">· ${fmtDT(f.at)}</span></li>`).join("")}</ul>` : "";
+const CRIT = {writing: [["ta","Task achievement / response"],["cc","Coherence & cohesion"],["lr","Lexical resource"],["gra","Grammatical range & accuracy"]], speaking: [["fc","Fluency & coherence"],["lr","Lexical resource"],["gra","Grammatical range & accuracy"],["p","Pronunciation"]]};
+function critView(x){ const c = CRIT[x.segment]; if (!c || !x.criteria) return "";
+  const rows = x.segment === "writing" ? Object.entries(x.criteria).map(([tid, v]) => [tid, v]) : [["", x.criteria]];
+  return rows.map(([tid, v]) => `<table class="t" style="margin-top:8px"><thead><tr><th>${tid ? esc((byId("ieltsTests", x.testId)?.tasks || []).find(k => k.id === tid)?.title || "Task") : "Criterion"}</th><th>Band</th></tr></thead><tbody>${c.map(([k, l]) => `<tr><td data-l="Criterion">${esc(l)}</td><td data-l="Band">${bandTxt(v?.[k])}</td></tr>`).join("")}</tbody></table>`).join(""); }
+function renderIResult(){
+  const x = byId("ieltsSubmissions", S.res); if (!x) return `<div class="card empty">Loading… <button class="btn ghost sm" data-v2="imyres">My results</button></div>`;
+  const t = byId("ieltsTests", x.testId);
+  return `<div class="pagehead"><div><h1>${esc(x.testTitle)}</h1><p>${esc(segTxt(x.segment))} · submitted ${fmtDT(x.submittedAt)}</p></div><button class="btn ghost" data-v2="imyres">← My results</button></div>
+  ${x.released ? `<div class="card" style="text-align:center"><div class="small muted">Band</div><div style="font-size:44px;font-weight:800;line-height:1.1">${bandTxt(x.band)}</div>${isLR(x.segment) && x.total ? `<div class="small muted">${esc(x.raw)} / ${esc(x.total)} correct</div>` : ""}</div>
+    ${x.feedback ? `<div class="card" style="margin-top:14px"><h3>Feedback from your coach</h3><div style="white-space:pre-wrap;line-height:1.6;margin-top:8px">${esc(x.feedback)}</div></div>` : ""}${critView(x) ? `<div class="card" style="margin-top:14px"><h3>Band by criterion</h3>${critView(x)}</div>` : ""}`
+  : `<div class="banner" style="background:var(--tint);border-color:var(--line);color:var(--ink)"><b>Submitted.</b> Your coach will review it and share your band and feedback here.</div>`}
+  <div class="card" style="margin-top:14px"><h3>Your answers</h3>${answersView(x, t, {})}${filesView(x)}</div>`;
+}
+AFTER.iresult = () => document.querySelectorAll("[data-v2]").forEach(x => x.onclick = () => go(x.dataset.v2));
+
+/* =================== submissions & marking (coach / admin) =================== */
+function renderISubs(){
+  const f = S.isf ||= {batch:"", seg:"", state:"Awaiting marking"}, bs = iBatches();
+  const myPids = S.me.role === "admin" ? null : new Set(bs.flatMap(b => b.studentPids || []));
+  let xs = DB.ieltsSubmissions.filter(x => x.status !== "retake" && (!myPids || myPids.has(x.studentPid)));
+  if (f.batch) { const b = byId("ieltsBatches", f.batch); xs = xs.filter(x => (b?.studentPids || []).includes(x.studentPid)); }
+  if (f.seg) xs = xs.filter(x => x.segment === f.seg);
+  if (f.state) xs = xs.filter(x => subState(x) === f.state);
+  xs.sort((a, b) => (b.submittedAt || b.updatedAt || 0) - (a.submittedAt || a.updatedAt || 0));
+  const states = ["Awaiting marking", "Marked, not shared", "Result shared", "In progress"];
+  return `<div class="pagehead"><div><h1>Submissions</h1><p>Listening and Reading are marked against your answer key automatically. Add bands and feedback, then share the result with the student.</p></div></div>
+  <div class="card" style="padding:12px 16px"><div class="grid g2" style="gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
+    <div><label class="f" style="margin-top:0" for="sfB">Batch</label><select id="sfB"><option value="">All my batches</option>${bs.map(b => `<option value="${esc(b.id)}" ${b.id === f.batch ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></div>
+    <div><label class="f" style="margin-top:0" for="sfS">Section</label><select id="sfS"><option value="">All</option>${optList(I_SEGS, f.seg)}</select></div>
+    <div><label class="f" style="margin-top:0" for="sfT">Status</label><select id="sfT"><option value="">All</option>${states.map(s => `<option ${s === f.state ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div></div></div>
+  ${xs.length ? `<table class="t" style="margin-top:12px"><thead><tr><th>Student</th><th>Test</th><th>Submitted</th><th>Score / band</th><th>Status</th><th></th></tr></thead><tbody>${xs.map(x => `<tr><td data-l="Student"><b>${esc(x.studentName)}</b></td><td data-l="Test">${esc(x.testTitle)}<div class="small muted">${esc(segTxt(x.segment))}</div></td>
+    <td data-l="Submitted">${x.submittedAt ? fmtDT(x.submittedAt) : `<span class="muted">started ${fmtDT(x.startedAt)}</span>`}</td>
+    <td data-l="Score / band">${isLR(x.segment) && x.autoMarked ? `${esc(x.raw)}/${esc(x.total)} · ` : ""}${bandTxt(x.band ?? (isLR(x.segment) ? x.autoBand : null))}</td><td data-l="Status">${statePill(subState(x))}</td>
+    <td class="act">${x.status === "draft" ? "" : `<button class="btn sm" data-mk="${esc(x.id)}">${subState(x) === "Awaiting marking" ? "Mark" : "Open"}</button>`}</td></tr>`).join("")}</tbody></table>`
+  : `<div class="card empty" style="margin-top:12px">Nothing here${f.state ? ` with status “${esc(f.state)}”` : ""}.</div>`}`;
+}
+AFTER.isubs = () => {
+  const f = S.isf; [["#sfB","batch"],["#sfS","seg"],["#sfT","state"]].forEach(([id, k]) => $(id).onchange = e => { f[k] = e.target.value; render(); });
+  document.querySelectorAll("[data-mk]").forEach(b => b.onclick = () => { S.mkDirty = false; go("imark", {mk: b.dataset.mk}); });
+};
+function renderIMark(){
+  const x = byId("ieltsSubmissions", S.mk); if (!x) return `<div class="card empty">This submission no longer exists. <button class="btn ghost sm" data-v2="isubs">Back</button></div>`;
+  const t = byId("ieltsTests", x.testId), key = byId("ieltsKeys", x.testId)?.answers || {}, c = CRIT[x.segment];
+  const lr = isLR(x.segment), m = lr && t ? markLR(t, key, x.answers) : null, sug = m ? suggestBand(t.segment, t.track, m.raw, m.total) : null;
+  const critIn = (pre, v) => `<div class="grid g2" style="gap:8px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">${c.map(([k, l]) => `<div><label class="f" style="margin-top:4px">${esc(l)}</label><input type="number" min="0" max="9" step="0.5" data-cr="${pre}${k}" value="${esc(v?.[k] ?? "")}"></div>`).join("")}</div>`;
+  return `<div class="pagehead"><div><h1>${esc(x.studentName)}</h1><p>${esc(x.testTitle)} · ${esc(segTxt(x.segment))} · submitted ${fmtDT(x.submittedAt)}${x.autoSubmitted ? " (time ran out)" : ""}</p></div><button class="btn ghost" data-v2="isubs">← Submissions</button></div>
+  <form id="mkForm" onsubmit="return false"><div class="grid g2" style="align-items:start;grid-template-columns:minmax(0,3fr) minmax(280px,2fr)">
+  <div class="card"><h3>Answers</h3>${t ? "" : `<p class="small muted">This test has been deleted; showing the saved answers only.</p>`}${answersView(x, t, {teacher: true, key})}${filesView(x)}</div>
+  <div class="card" style="position:sticky;top:calc(var(--toph,60px) + 12px)"><h3>Marking</h3>
+    ${lr ? `<p style="margin:8px 0"><b style="font-size:22px">${m ? m.raw : "—"} / ${m ? m.total : "—"}</b> correct${sug !== null ? ` · suggested band <b>${bandTxt(sug)}</b>` : m && m.total !== 40 ? ` <span class="small muted">(band table needs 40 questions)</span>` : ""}</p>${m && x.raw !== undefined && x.raw !== m.raw ? `<p class="small muted">The answer key changed since auto-marking (was ${esc(x.raw)}). Saving updates it.</p>` : ""}` : ""}
+    ${x.segment === "writing" ? (t?.tasks || []).map(k => `<h4 style="margin:12px 0 2px">${esc(k.title)}</h4>${critIn(k.id + ".", x.criteria?.[k.id])}`).join("") : ""}
+    ${x.segment === "speaking" ? critIn("", x.criteria) : ""}
+    ${c ? `<p class="small muted" id="mkSug" style="margin-top:8px"></p>` : ""}
+    <label class="f" for="mkBand">Overall band *</label><input type="number" id="mkBand" min="0" max="9" step="0.5" value="${esc(x.band ?? (lr ? (sug ?? "") : ""))}">
+    <label class="f" for="mkFb">Feedback for the student</label><textarea id="mkFb" style="min-height:150px">${esc(x.feedback || "")}</textarea>
+    ${lr ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px"><input type="checkbox" id="mkShowKey" ${x.reveal || !x.released ? "checked" : ""}> Show the correct answers with the result</label>` : ""}
+    <div class="err" id="mkErr"></div>
+    <div class="btnrow" style="margin-top:12px"><button type="button" class="btn" id="mkRel">${x.released ? "Save (result stays shared)" : "Save & share with student"}</button><button type="button" class="btn ghost" id="mkSave">${x.released ? "Save & un-share" : "Save without sharing"}</button></div>
+    <p class="small muted" style="margin-top:10px">${x.released ? `Shared with the student ${fmtDT(x.releasedAt)}${x.markedBy ? ` · marked by ${esc(x.markedBy)}` : ""}.` : "The student sees the band and feedback only after you share it."}</p>
+    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><button type="button" class="btn ghost sm" id="mkRetake">Allow a retake</button><div class="hint">Keeps this attempt on record and lets the student start the test again.</div>
+  </div></div></form>`;
+}
+AFTER.imark = () => {
+  document.querySelectorAll("[data-v2]").forEach(el => el.onclick = async () => { if (!S.mkDirty || await confirmBox("Leave without saving?", "Your marks and feedback are not saved yet.", "Leave")) { S.mkDirty = false; go(el.dataset.v2); } });
+  const f = $("#mkForm"); if (!f) return; const x = byId("ieltsSubmissions", S.mk), t = byId("ieltsTests", x.testId), key = byId("ieltsKeys", x.testId)?.answers || {}, c = CRIT[x.segment];
+  const crit = () => { const out = {}; f.querySelectorAll("[data-cr]").forEach(i => { const [a, b] = i.dataset.cr.includes(".") ? i.dataset.cr.split(".") : ["", i.dataset.cr]; const v = i.value === "" ? null : +i.value; if (a) (out[a] ||= {})[b] = v; else out[b] = v; }); return out; };
+  const suggest = () => { if (!c) return; const cr = crit(), avg = o => { const v = c.map(([k]) => o?.[k]).filter(n => n !== null && n !== undefined && !isNaN(n)); return v.length === c.length ? v.reduce((s, n) => s + n, 0) / v.length : null; };
+    let s = null; if (x.segment === "speaking") s = avg(cr);
+    else { const ts = (t?.tasks || []).map(k => avg(cr[k.id])); if (ts.length && ts.every(v => v !== null)) s = ts.length === 2 ? (ts[0] + 2 * ts[1]) / 3 : ts.reduce((a, b) => a + b, 0) / ts.length; }
+    $("#mkSug").innerHTML = s === null ? "Fill in every criterion to see a suggested overall band." : `Suggested overall band: <b>${bandTxt(roundHalf(s))}</b>${x.segment === "writing" && (t?.tasks || []).length === 2 ? " (Task 2 counts double)" : ""}. Adjust if needed.`; };
+  f.addEventListener("input", e => { S.mkDirty = true; if (e.target.dataset.cr) suggest(); }); f.addEventListener("change", () => S.mkDirty = true); suggest();
+  const save = async (release, btn) => { const er = $("#mkErr"), bv = $("#mkBand").value; er.textContent = "";
+    if (bv === "" || isNaN(+bv) || +bv < 0 || +bv > 9 || (+bv * 2) % 1) { er.textContent = "Enter an overall band from 0 to 9, in steps of 0.5."; return; }
+    btn.disabled = true; const now = Date.now(), patch = {band: +bv, feedback: $("#mkFb").value.trim(), markedAt: now, markedBy: S.me.name, released: release};
+    if (c) patch.criteria = crit();
+    if (isLR(x.segment) && t) { Object.assign(patch, markLR(t, key, x.answers), {autoMarked: true}); patch.reveal = release && $("#mkShowKey")?.checked ? Object.fromEntries(allQs(t).map(q => [q.id, key[q.id] ?? ""])) : null; }
+    if (release && !x.released) patch.releasedAt = now;
+    try { await B.update("ieltsSubmissions", x.id, patch); S.mkDirty = false; toast(release ? "Saved and shared with the student ✓" : "Saved — not shared yet"); go("isubs"); } catch(e){ er.textContent = e.message; btn.disabled = false; } };
+  $("#mkRel").onclick = e => save(true, e.target);
+  $("#mkSave").onclick = e => save(false, e.target);
+  $("#mkRetake").onclick = async () => { if (!await confirmBox("Allow a retake", `Let <b>${esc(x.studentName)}</b> take <b>${esc(x.testTitle)}</b> again? This attempt stays on record but no longer shows on their results.`, "Allow retake", "")) return;
+    await B.update("ieltsSubmissions", x.id, {status: "retake", retakeAt: Date.now(), retakeBy: S.me.name, prevStatus: x.status}); S.mkDirty = false; toast("Retake allowed"); go("isubs"); };
+};
+
+/* =================== documents =================== */
+function renderIDocs(){ // student
+  const ds = DB.ieltsUploads.filter(d => d.studentPid === S.me.obsId).sort((a, b) => (b.at || 0) - (a.at || 0));
+  return `<div class="pagehead"><div><h1>My documents</h1><p>Upload PDFs for your coach — practice answers, scanned work, forms. They are saved to the ElearnersForum Google Drive.</p></div></div>
+  <div class="card"><label class="f" for="dNote" style="margin-top:0">What is this document? (optional)</label><input type="text" id="dNote" placeholder="e.g. Writing practice · Week 2">
+    <button class="btn" id="dUp" style="margin-top:10px" ${S.docUp ? "disabled" : ""}>${S.docUp ? "Uploading…" : "+ Upload PDF"}</button><div class="hint">PDF only, up to 25 MB.</div></div>
+  ${ds.length ? `<table class="t" style="margin-top:14px"><thead><tr><th>File</th><th>Note</th><th>Uploaded</th></tr></thead><tbody>${ds.map(d => `<tr><td data-l="File">${fileLink(d)}</td><td data-l="Note">${esc(d.note || "")}</td><td data-l="Uploaded">${fmtDT(d.at)}</td></tr>`).join("")}</tbody></table>` : `<div class="card empty" style="margin-top:14px">No documents uploaded yet.</div>`}`;
+}
+AFTER.idocs = () => { $("#dUp").onclick = async () => { const file = await pickFile("application/pdf,.pdf"); if (!file) return;
+  if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) return toast("Please choose a PDF file.");
+  const note = $("#dNote").value.trim(); S.docUp = true; render();
+  try { const r = await driveUpload(file, file.name, "Documents"); const me = byId("users", S.me.id) || S.me;
+    await B.add("ieltsUploads", {...r, note, kind: "document", studentPid: S.me.obsId, studentName: me.name, studentUsername: me.username}); toast("Uploaded to Google Drive ✓"); }
+  catch(e){ toast(e.message, 6000); } finally { S.docUp = false; render(); } }; };
+function renderIDocsA(){
+  const bs = iBatches(), myPids = S.me.role === "admin" ? null : new Set(bs.flatMap(b => b.studentPids || []));
+  const rows = [...DB.ieltsUploads.map(d => ({...d, from: d.note || "Document"})),
+    ...DB.ieltsSubmissions.flatMap(x => (x.files || []).map(f => ({...f, studentPid: x.studentPid, studentName: x.studentName, from: `Attached to ${x.testTitle}`})))]
+    .filter(d => !myPids || myPids.has(d.studentPid)).filter(d => !S.dq || normUser(d.studentName + " " + d.name + " " + d.from).includes(normUser(S.dq))).sort((a, b) => (b.at || 0) - (a.at || 0));
+  return `<div class="pagehead"><div><h1>Student documents</h1><p>Every PDF students upload, newest first. Files open from the ElearnersForum Google Drive.</p></div></div>
+  <input type="search" id="dq" placeholder="Search by student or file" value="${esc(S.dq || "")}" style="max-width:360px;margin-bottom:12px">
+  ${rows.length ? `<table class="t"><thead><tr><th>Student</th><th>File</th><th>About</th><th>Uploaded</th></tr></thead><tbody>${rows.map(d => `<tr><td data-l="Student"><b>${esc(d.studentName)}</b></td><td data-l="File">${fileLink(d)}</td><td data-l="About">${esc(d.from)}</td><td data-l="Uploaded">${fmtDT(d.at)}</td></tr>`).join("")}</tbody></table>` : `<div class="card empty">No documents yet.</div>`}`;
+}
+AFTER.idocsA = () => { const q = $("#dq"); q.oninput = () => { S.dq = q.value; rerender(); const n = $("#dq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }; };
+
+/* =================== IELTS settings (admin) =================== */
+const APPS_SCRIPT = () => `/* ElearnersForum IELTS uploads — saves student files into one Google Drive folder.
+   1) Paste the Drive folder ID below.  2) Deploy > New deployment > Web app,
+      Execute as: Me, Who has access: Anyone.  3) Copy the Web app URL into the app. */
+var FOLDER_ID = "PASTE_YOUR_DRIVE_FOLDER_ID_HERE";
+var FIREBASE_API_KEY = "${FIREBASE_CONFIG ? FIREBASE_CONFIG.apiKey : "PASTE_FIREBASE_API_KEY"}";
+var MAX_BYTES = 25 * 1024 * 1024;
+
+function doGet() { return out({ ok: true, service: "ElearnersForum IELTS uploads" }); }
+
+function doPost(e) {
+  try {
+    var req = JSON.parse(e.postData.contents);
+    // Only people signed in to the ElearnersForum app can upload
+    var chk = UrlFetchApp.fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + FIREBASE_API_KEY, {
+      method: "post", contentType: "application/json", payload: JSON.stringify({ idToken: req.idToken }), muteHttpExceptions: true });
+    if (chk.getResponseCode() !== 200) return out({ ok: false, error: "Please sign in again, then retry the upload." });
+    var type = String(req.mimeType || "");
+    if (!/^(application\\/pdf|audio\\/|video\\/webm)/.test(type)) return out({ ok: false, error: "Only PDF and audio files can be uploaded." });
+    var bytes = Utilities.base64Decode(req.data);
+    if (bytes.length > MAX_BYTES) return out({ ok: false, error: "That file is over 25 MB." });
+    var root = DriveApp.getFolderById(FOLDER_ID);
+    var folder = sub(sub(root, clean(req.student || "Student")), clean(req.category || "Documents"));
+    var stamp = Utilities.formatDate(new Date(), "Asia/Kolkata", "yyyy-MM-dd HHmm");
+    var file = folder.createFile(Utilities.newBlob(bytes, type, stamp + " - " + clean(req.fileName || "upload")));
+    return out({ ok: true, id: file.getId(), url: file.getUrl(), name: file.getName() });
+  } catch (err) { return out({ ok: false, error: "Upload failed: " + err }); }
+}
+function sub(parent, name) { var it = parent.getFoldersByName(name); return it.hasNext() ? it.next() : parent.createFolder(name); }
+function clean(s) { return String(s).replace(/[\\\\\\/:*?"<>|#%]+/g, "-").slice(0, 120); }
+function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+`;
+const FIRESTORE_RULES = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function profile() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function me() { return get(profile()).data; }
+    function role() { return signedIn() && exists(profile()) && me().active == true ? me().role : 'none'; }
+    function isAdmin() { return role() == 'admin'; }
+    function isStaff() { return role() in ['admin', 'observer']; }      // observation app
+    function isTeacher() { return role() in ['admin', 'coach']; }       // IELTS staff
+    function isStudent() { return role() == 'student'; }
+    function isMember() { return role() in ['admin', 'observer', 'coach', 'student']; }
+    function setupDone() { return exists(/databases/$(database)/documents/meta/setup); }
+    function markingKeys() { return ['band', 'feedback', 'criteria', 'released', 'releasedAt', 'markedAt', 'markedBy', 'reveal', 'raw', 'total', 'marks', 'autoBand', 'autoMarked', 'autoMarkedAt']; }
+
+    // sign-in
+    match /meta/{id} { allow read: if true; allow create: if signedIn() && !setupDone(); allow update, delete: if isAdmin(); }
+    match /logins/{u} { allow get: if true; allow list: if false; allow write: if isAdmin() || (signedIn() && !setupDone()); }
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin() || (role() == 'coach' && resource.data.role == 'student'));
+      allow create: if isAdmin() || (signedIn() && request.auth.uid == uid && !setupDone());
+      allow update: if isAdmin()
+        || (signedIn() && request.auth.uid == uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'active', 'disabled', 'deleted', 'replacedBy', 'uid', 'obsId', 'username', 'batchIds']))
+        || (role() == 'coach' && resource.data.role == 'student' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['batchIds']));
+      allow delete: if isAdmin();
+    }
+
+    // observation app (admin and observers only)
+    match /clientTypes/{id} { allow read, write: if isStaff(); }
+    match /locations/{id} { allow read, write: if isStaff(); }
+    match /clients/{id} { allow read, write: if isStaff(); }
+    match /stores/{id} { allow read, write: if isStaff(); }
+    match /modules/{id} { allow read, write: if isStaff(); }
+    match /questions/{id} { allow read, write: if isStaff(); }
+    match /questionnaires/{id} { allow read, write: if isStaff(); }
+    match /settings/{id} { allow read, write: if isStaff(); }
+    match /reports/{id} { allow read, write: if isStaff(); }
+    match /attendance/{id} { allow create: if true; allow read, update, delete: if isStaff(); }
+
+    // IELTS app
+    match /ieltsConfig/{id} { allow read: if isMember(); allow write: if isAdmin(); }
+    match /ieltsModules/{id} { allow read: if isMember(); allow write: if isTeacher(); }
+    match /ieltsTests/{id} { allow read: if isMember(); allow write: if isTeacher(); }
+    match /ieltsKeys/{id} { allow read, write: if isTeacher(); }
+    match /ieltsBatches/{id} { allow read, write: if isTeacher(); }
+    match /ieltsSubmissions/{id} {
+      allow read: if isTeacher() || (isStudent() && resource.data.studentPid == me().obsId);
+      allow create: if isStudent() && request.resource.data.studentPid == me().obsId && request.resource.data.status == 'draft' && !request.resource.data.keys().hasAny(markingKeys());
+      allow update: if isTeacher() || (isStudent() && resource.data.studentPid == me().obsId && resource.data.status == 'draft'
+        && request.resource.data.studentPid == resource.data.studentPid && request.resource.data.status in ['draft', 'submitted']
+        && !request.resource.data.keys().hasAny(markingKeys()));
+      allow delete: if isAdmin();
+    }
+    match /ieltsUploads/{id} {
+      allow read: if isTeacher() || (isStudent() && resource.data.studentPid == me().obsId);
+      allow create: if isStudent() && request.resource.data.studentPid == me().obsId;
+      allow update, delete: if isTeacher();
+    }
+  }
+}`;
+function renderISetup(){
+  const c = icfg();
+  return `<div class="pagehead"><div><h1>IELTS settings</h1><p>Two one-time steps: lock down who can see what, and connect the Google Drive folder for student uploads.</p></div></div>
+  <div class="card"><h3>Step 1 · Database security rules</h3>
+    <p class="small" style="margin:8px 0">These rules keep the observation app private to admin and observers, keep answer keys away from students, and let each student see only their own work.</p>
+    <ol class="small" style="line-height:1.7"><li>Open <a href="https://console.firebase.google.com/project/${esc(FIREBASE_CONFIG?.projectId || "")}/firestore/rules" target="_blank" rel="noopener">Firebase › Firestore › Rules</a> (sign in with the Google account that owns the app).</li><li>Select everything in the editor and delete it.</li><li>Tap <b>Copy rules</b> below, paste into the editor, and press <b>Publish</b>.</li></ol>
+    <textarea readonly id="rulesTxt" style="min-height:160px;font-family:ui-monospace,Menlo,monospace;font-size:12px">${esc(FIRESTORE_RULES)}</textarea>
+    <button class="btn sm" data-copy="rulesTxt" style="margin-top:8px">Copy rules</button></div>
+  <div class="card" style="margin-top:14px"><h3>Step 2 · Google Drive uploads</h3>
+    <p style="margin:8px 0">${safeUrl(c.uploadUrl) ? `<span class="pill good">Connected</span>` : `<span class="pill ok">Not connected</span>`} Student PDFs and speaking recordings are saved to one Drive folder, sorted into a sub-folder per student.</p>
+    <ol class="small" style="line-height:1.7">
+      <li>Sign in to Google Drive with the ElearnersForum account, create a folder (e.g. <b>IELTS Student Uploads</b>) and open it. Copy the folder ID — the part of the address after <b>/folders/</b>.</li>
+      <li>Go to <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com › New project</a>. Delete what is there, then paste the script (<b>Copy script</b> below).</li>
+      <li>Replace <b>PASTE_YOUR_DRIVE_FOLDER_ID_HERE</b> with the folder ID. Save.</li>
+      <li>Click <b>Deploy › New deployment</b> › gear icon › <b>Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Click Deploy and allow access when Google asks.</li>
+      <li>Copy the <b>Web app URL</b>, paste it below, Save, then <b>Test connection</b>.</li>
+      <li>Share the Drive folder with each coach (Viewer) so they can open students’ files.</li></ol>
+    <textarea readonly id="gasTxt" style="min-height:160px;font-family:ui-monospace,Menlo,monospace;font-size:12px">${esc(APPS_SCRIPT())}</textarea>
+    <button class="btn sm ghost" data-copy="gasTxt" style="margin-top:8px">Copy script</button>
+    <label class="f" for="upUrl">Web app URL</label><input type="url" id="upUrl" value="${esc(c.uploadUrl || "")}" placeholder="https://script.google.com/macros/s/…/exec">
+    <div class="btnrow" style="margin-top:10px"><button class="btn sm" id="upSave">Save</button><button class="btn sm ghost" id="upTest">Test connection</button></div></div>`;
+}
+AFTER.isetup = () => {
+  document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => { const ta = $("#" + b.dataset.copy); try { await navigator.clipboard.writeText(ta.value); toast("Copied"); } catch(e){ ta.select(); toast("Press Ctrl+C / Cmd+C to copy"); } });
+  $("#upSave").onclick = async () => { const u = $("#upUrl").value.trim();
+    if (u && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) return toast("That doesn’t look like a Web app URL. It should start with https://script.google.com/macros/s/ and end with /exec", 6000);
+    await B.set("ieltsConfig", "main", {uploadUrl: u, updatedAt: Date.now(), updatedBy: S.me.name}); toast(u ? "Saved" : "Uploads switched off"); };
+  $("#upTest").onclick = async e => { const u = safeUrl($("#upUrl").value); if (!u) return toast("Paste the Web app URL first."); e.target.disabled = true;
+    try { const j = await (await fetch(u)).json(); toast(j.ok ? "Connected to Google Drive ✓" : "The script answered, but not as expected.", 5000); }
+    catch(x){ toast("Couldn’t reach the script. Check the URL and that access is set to Anyone.", 6000); } finally { e.target.disabled = false; } };
+};
+
+/* ---------- routing ---------- */
+const IVIEWS = { ipeople:renderIPeople, ibatches:renderIBatches, ibatch:renderIBatch, imodsA:renderIModsA, itestsA:renderITestsA, itedit:renderITEdit, isubs:renderISubs, imark:renderIMark,
+  idocsA:renderIDocsA, isetup:renderISetup, imods:renderIMods, itests:renderITests, itake:renderITake, imyres:renderIMyRes, iresult:renderIResult, idocs:renderIDocs };
+const IVIEW_PARENT = {ibatch:"ibatches", itedit:"itestsA", imark:"isubs", itake:"itests", iresult:"imyres"};
+const IKEEP = { itake: () => !!$("#itForm"), itedit: () => !!$("#edForm"), imark: () => !!$("#mkForm") && S.mkDirty };
+const IROLE = { ipeople:["admin"], isetup:["admin"], ibatches:["admin","coach"], ibatch:["admin","coach"], imodsA:["admin","coach"], itestsA:["admin","coach"], itedit:["admin","coach"], isubs:["admin","coach"], imark:["admin","coach"], idocsA:["admin","coach"],
+  imods:["student"], itests:["student"], imyres:["student"], iresult:["student"], idocs:["student"], itake:["student","admin","coach"] };
+for (const k of Object.keys(IVIEWS)) { const fn = IVIEWS[k]; IVIEWS[k] = () => (IROLE[k] || []).includes(S.me?.role) ? fn() : `<div class="card empty">This page isn’t available for your sign-in.</div>`; }
+
 /* ---------- boot ---------- */
 window.addEventListener("beforeunload", () => { if (dirty) flushDraft(); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && dirty) flushDraft(); });
@@ -4924,8 +5734,9 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   if (S.attendId) { render(); return; } // participant attendance page: no sign-in
   await B.start((me, msg) => {
     S.me = me; S.loginMsg = msg || "";
-    if (me) { B.subscribe(me, () => { if (me.role === "admin") tagLibraryRoles(); convertNatraj(); syncDrafts(); render(); }); S.view = me.role === "admin" ? "dashboard" : "observe"; S.formReady = false; }
-    else { S.view = null; COLS.forEach(c => DB[c] = []); }
+    if (me) { B.subscribe(me, () => { if (me.role === "admin") tagLibraryRoles(); if (!isIeltsRole(me)) { convertNatraj(); syncDrafts(); } if (me.role === "admin" || me.role === "coach") autoMarkAll(); render(); });
+      S.view = me.role === "admin" ? "dashboard" : me.role === "coach" ? "ibatches" : me.role === "student" ? "itests" : "observe"; S.formReady = false; }
+    else { S.view = null; ALLCOLS.forEach(c => DB[c] = []); }
     render();
   });
 })();
