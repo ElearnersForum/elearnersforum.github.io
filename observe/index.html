@@ -5353,26 +5353,74 @@ function renderIProg(){
       return `<div class="mini ${v?.count ? "done" : ""}" style="--c:${SEGC[m.segment] || "#475569"}"><span class="mn">${SEGI[m.segment] || "📌"}</span><span class="mt">${esc(m.title)}</span><span class="mr">${v?.count ? `Opened ${v.count}× · ${fmtDate(v.lastAt)}` : "Not opened yet"}</span></div>`; }).join("")}</div></div>` : ""}
     </div>`;
   }
-  const bs = iBatches(), f = S.pf ||= {batch: ""}; if (f.batch && !bs.some(b => b.id === f.batch)) f.batch = "";
+  const bs = iBatches(), f = S.pf ||= {batch: "", q: ""}; if (f.batch && !bs.some(b => b.id === f.batch)) f.batch = "";
   const b = byId("ieltsBatches", f.batch), pids = f.batch ? (b?.studentPids || []) : [...new Set(bs.flatMap(x => x.studentPids || []))].concat(S.me.role === "admin" ? ieltsUsers("student").map(u => u.obsId) : []);
   const studs = [...new Set(pids)].map(pidUser).filter(Boolean).sort(sortName);
-  const inScope = x => !f.batch || !b || !x.track || x.track === "both" || b.track === "both" || x.track === b.track;
-  const ts = testsSorted().filter(t => inScope(t) && (!f.batch || (t.visibleBatchIds || []).includes(f.batch) || studs.some(u => attemptsOf(t.id, u.obsId).length)));
-  const ms = [...DB.ieltsModules].sort(sortTitle).filter(m => inScope(m) && (!f.batch || (m.unlockedBatchIds || []).includes(f.batch)));
-  const cell = (n, sub, l = "") => `<td data-l="${esc(l)}" style="text-align:center">${n ? `<b>${n}</b>${sub ? `<div class="small muted">${sub}</div>` : ""}` : `<span class="muted">0</span>`}</td>`;
-  const head = (xs, key) => xs.map(x => `<th style="min-width:110px;text-align:center;white-space:normal" title="${esc(x[key])}">${esc(x[key])}<div class="small muted" style="font-weight:400">${esc(segTxt(x.segment))}</div></th>`).join("");
-  const tTot = t => studs.reduce((s, u) => s + doneAttempts(t.id, u.obsId).length, 0), mTot = m => studs.reduce((s, u) => s + opensOf(u.obsId, m.id), 0);
-  return `<div class="pagehead"><div><h1>Progress</h1><p>Attempts by each student at each mock test, and how often each opened each module. Best band shown under the count.</p></div></div>
-  <div class="card" style="padding:12px 16px"><label class="f" style="margin-top:0" for="pfB">Batch</label><select id="pfB" style="max-width:360px"><option value="">${S.me.role === "admin" ? "All students" : "All my batches"}</option>${bs.map(x => `<option value="${esc(x.id)}" ${x.id === f.batch ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
-  ${!studs.length ? `<div class="card empty" style="margin-top:14px">No students in ${f.batch ? "this batch" : "your batches"} yet.</div>` : `
-  <div class="card" style="margin-top:14px"><h3>Mock test attempts</h3>${ts.length ? `<div style="margin-top:8px;overflow-x:auto"><table class="t"><thead><tr><th>Student</th><th style="text-align:center">Total</th>${head(ts, "title")}</tr></thead><tbody>
-    ${studs.map(u => { const all = ts.map(t => doneAttempts(t.id, u.obsId)); return `<tr><td data-l="Student"><b>${esc(u.name)}</b></td><td data-l="Total attempts" style="text-align:center"><b>${all.reduce((s, x) => s + x.length, 0)}</b></td>${all.map((xs, i) => cell(xs.length, xs.length && bestBand(xs) !== null ? "best " + bandTxt(bestBand(xs)) : "", ts[i].title)).join("")}</tr>`; }).join("")}
-    <tr style="background:var(--tint)"><td data-l="Student"><b>All students</b></td><td data-l="Total attempts" style="text-align:center"><b>${ts.reduce((s, t) => s + tTot(t), 0)}</b></td>${ts.map(t => cell(tTot(t), "", t.title)).join("")}</tr></tbody></table></div>` : `<p class="muted">No mock tests yet.</p>`}</div>
-  <div class="card" style="margin-top:14px"><h3>Module opens</h3>${ms.length ? `<div style="margin-top:8px;overflow-x:auto"><table class="t"><thead><tr><th>Student</th><th style="text-align:center">Total</th>${head(ms, "title")}</tr></thead><tbody>
-    ${studs.map(u => { const all = ms.map(m => opensOf(u.obsId, m.id)); return `<tr><td data-l="Student"><b>${esc(u.name)}</b></td><td data-l="Total opens" style="text-align:center"><b>${all.reduce((s, n) => s + n, 0)}</b></td>${all.map((n, i) => cell(n, "", ms[i].title)).join("")}</tr>`; }).join("")}
-    <tr style="background:var(--tint)"><td data-l="Student"><b>All students</b></td><td data-l="Total opens" style="text-align:center"><b>${ms.reduce((s, m) => s + mTot(m), 0)}</b></td>${ms.map(m => cell(mTot(m), "", m.title)).join("")}</tr></tbody></table></div><div class="hint">Counted each time a student opens a module’s material from the app.</div>` : `<p class="muted">No modules ${f.batch ? "unlocked for this batch" : "yet"}.</p>`}</div>`}`;
+  const bOf = u => DB.ieltsBatches.filter(x => (u.batchIds || []).includes(x.id));
+  // the same path the student sees: their visible tests per section, in order
+  const pathOf = (u, seg) => { let open = true; return testsSorted().filter(t => t.segment === seg && (t.visibleBatchIds || []).some(id => (u.batchIds || []).includes(id))).map((t, i) => {
+    const all = attemptsOf(t.id, u.obsId), done = all.filter(y => y.status !== "draft"), r = {t, i, all, done, draft: all.find(y => y.status === "draft"), unlocked: open || all.length > 0}; open = done.length > 0; return r; }); };
+  const subsOf = u => DB.ieltsSubmissions.filter(y => y.studentPid === u.obsId && y.status !== "draft");
+  const waiting = u => subsOf(u).filter(y => subState(y) === "Awaiting marking").length;
+  const lastAt = u => Math.max(0, ...DB.ieltsSubmissions.filter(y => y.studentPid === u.obsId).map(y => y.submittedAt || y.updatedAt || 0), ...DB.ieltsViews.filter(v => v.studentPid === u.obsId).map(v => v.lastAt || 0));
+  const scoreTxt = y => !y ? "" : y.released || (y.band !== undefined && y.band !== null && y.band !== "") ? `Band ${bandTxt(y.band)}` : isLR(y.segment) && y.autoMarked ? `${esc(y.raw)}/${esc(y.total)}` : "To mark";
+  const shown = studs.filter(u => !f.q || normUser(u.name + " " + u.username).includes(normUser(f.q)));
+  const allSubs = studs.flatMap(subsOf), toMark = studs.reduce((n, u) => n + waiting(u), 0), weekAgo = Date.now() - 7 * 864e5, active = studs.filter(u => lastAt(u) > weekAgo).length;
+  const segStat = k => { let c = 0, t = 0; for (const u of studs) { const p = pathOf(u, k); t += p.length; c += p.filter(r => r.done.length).length; } return {c, t, pct: t ? Math.round(c / t * 100) : 0}; };
+  const bar = (k, p) => { const tot = p.length, c = p.filter(r => r.done.length).length, pct = tot ? Math.round(c / tot * 100) : 0;
+    return `<div class="pb" title="${esc(segTxt(k))}: ${c} of ${tot} completed"><div class="pbl"><span>${SEGI[k]} ${esc(segTxt(k))}</span><b>${c}/${tot}</b></div><div class="pbt"><i style="width:${pct}%;background:${SEGC[k]}"></i></div></div>`; };
+  const row = u => { const paths = I_SEGS.map(([k]) => [k, pathOf(u, k)]), w = waiting(u), la = lastAt(u), subs = subsOf(u);
+    return `<details class="srow" ${S.pOpen === u.obsId ? "open" : ""} data-pu="${esc(u.obsId)}"><summary>
+      <span class="av">${esc((u.name || "?").trim().split(/\s+/).map(x => x[0]).slice(0, 2).join("").toUpperCase())}</span>
+      <span class="who"><b>${esc(u.name)}</b><span class="small muted">${esc(bOf(u).map(x => x.name).join(", ") || "No batch")}</span></span>
+      <span class="bars">${paths.map(([k, p]) => bar(k, p)).join("")}</span>
+      <span class="facts"><span><b>${subs.length}</b> attempts</span>${w ? `<span class="badge ip">${w} to mark</span>` : `<span class="badge">Up to date</span>`}<span class="small muted">${la ? `Active ${fmtDate(la)}` : "Not started"}</span></span>
+      <span class="chev" aria-hidden="true">▾</span></summary>
+      <div class="sdet">${paths.filter(([, p]) => p.length).map(([k, p]) => `<div class="secc" style="--c:${SEGC[k]}"><div class="sech"><span class="kicker">${SEGI[k]} ${esc(segTxt(k))}</span><span class="small muted">${p.filter(r => r.done.length).length} of ${p.length} done</span></div>
+        ${p.map(r => { const l = r.done.at(-1), st = r.draft ? "ip" : r.done.length ? "done" : r.unlocked ? "cur" : "lk", best = bestBand(r.done);
+          return `<div class="mini ${st}"><span class="mn">${st === "done" ? "✓" : st === "lk" ? "🔒" : r.i + 1}</span><span class="mt">${esc(r.t.title.replace(/^.*?· /, ""))}</span><span class="mr">${st === "lk" ? "Locked" : st === "ip" ? "In progress" : r.done.length ? `${r.done.length}× · ${scoreTxt(l)}${best !== null ? ` · best ${bandTxt(best)}` : ""}` : "Not started"}</span>${l ? `<button type="button" class="btn ghost sm" data-mk="${esc(l.id)}">Open</button>` : ""}</div>`; }).join("")}</div>`).join("") || `<p class="muted">No tests open for this student yet.</p>`}
+        ${(() => { const ms = DB.ieltsModules.filter(m => (m.unlockedBatchIds || []).some(id => (u.batchIds || []).includes(id))).sort(sortTitle); return ms.length ? `<div class="secc" style="--c:#0b2a6f"><div class="sech"><span class="kicker">📚 Course modules</span><span class="small muted">${ms.filter(m => opensOf(u.obsId, m.id)).length} of ${ms.length} opened</span></div>${ms.map(m => { const v = byId("ieltsViews", viewId(u.obsId, m.id));
+          return `<div class="mini ${v?.count ? "done" : ""}"><span class="mn">${SEGI[m.segment] || "📌"}</span><span class="mt">${esc(m.title)}</span><span class="mr">${v?.count ? `Opened ${v.count}× · ${fmtDate(v.lastAt)}` : "Not opened"}</span></div>`; }).join("")}</div>` : ""; })()}
+      </div></details>`; };
+  return STU_CSS + `<style>
+  .stu .chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .stu .srow{background:#fff;border:1px solid var(--line);border-radius:16px;margin-top:10px;box-shadow:0 2px 10px rgba(11,30,91,.04)}
+  .stu .srow[open]{border-color:#b9cdf0;box-shadow:0 8px 24px rgba(11,30,91,.08)}
+  .stu .srow summary{list-style:none;display:grid;grid-template-columns:auto minmax(150px,1.1fr) minmax(0,3fr) auto auto;gap:16px;align-items:center;padding:14px 18px;cursor:pointer}
+  .stu .srow summary::-webkit-details-marker{display:none}
+  .stu .av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;background:linear-gradient(135deg,#0b2a6f,#2563eb)}
+  .stu .who{display:flex;flex-direction:column;min-width:0}.stu .who b{font-size:15.5px}
+  .stu .bars{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  .stu .pbl{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:5px;gap:6px}.stu .pbl b{color:var(--ink)}
+  .stu .pbt{height:8px;border-radius:99px;background:#e8eef9;overflow:hidden}.stu .pbt i{display:block;height:100%;border-radius:99px}
+  .stu .facts{display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:13px;white-space:nowrap}
+  .stu .chev{color:var(--muted);transition:transform .2s}.stu .srow[open] .chev{transform:rotate(180deg)}
+  .stu .sdet{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;padding:4px 18px 18px}
+  .stu .mini .btn{min-height:30px;padding:4px 12px}
+  @media(max-width:1100px){.stu .srow summary{grid-template-columns:auto minmax(0,1fr) auto}.stu .bars{grid-column:1/-1;grid-row:2;grid-template-columns:repeat(2,minmax(0,1fr))}.stu .facts{grid-column:2/4;grid-row:3;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:10px}.stu .chev{grid-column:3;grid-row:1}}
+  </style><div class="stu">
+  <div class="pagehead"><div><h1>Progress</h1><p>How each student is moving through the course. Tap a student to see every test and module.</p></div></div>
+  <div class="card" style="border-radius:16px;padding:12px 16px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+    <div class="chips"><button type="button" class="tab" style="--c:#0b2a6f" data-pb="" aria-pressed="${!f.batch}">All ${S.me.role === "admin" ? "students" : "my batches"}</button>${bs.map(x => `<button type="button" class="tab" style="--c:#0b2a6f" data-pb="${esc(x.id)}" aria-pressed="${x.id === f.batch}">${esc(x.name)}</button>`).join("")}</div>
+    <input type="search" id="pq" placeholder="Find a student" value="${esc(f.q)}" style="max-width:240px;margin-left:auto"></div>
+  ${!studs.length ? `<div class="empty2" style="margin-top:14px"><div style="font-size:40px">👥</div><h2>No students yet</h2><p>Add students to a batch under Batches & access.</p></div>` : `
+  <div class="tiles" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))">
+    <div class="tile" style="cursor:default"><div><div class="kicker" style="--c:#0b2a6f">Students</div><h3 style="font-size:28px">${studs.length}</h3><div class="small muted">${active} active this week</div></div></div>
+    <div class="tile" style="cursor:default"><div><div class="kicker" style="--c:var(--accent)">Tests submitted</div><h3 style="font-size:28px">${allSubs.length}</h3><div class="small muted">all attempts</div></div></div>
+    <div class="tile" data-v3="isubs"><div><div class="kicker" style="--c:var(--ok)">Waiting for you</div><h3 style="font-size:28px">${toMark}</h3><div class="small muted">${toMark ? "Writing & Speaking to mark →" : "Nothing to mark"}</div></div></div>
+  </div>
+  <div class="tiles">${I_SEGS.map(([k, l]) => { const st = segStat(k); return `<div class="tile" style="cursor:default"><div class="ring" style="--p:${st.pct};--c:${SEGC[k]}"><span>${st.pct}%</span></div><div><div class="kicker" style="--c:${SEGC[k]}">${SEGI[k]} ${esc(l)}</div><h3>${st.c} of ${st.t}</h3><div class="small muted">tests completed across ${f.batch ? "the batch" : "all students"}</div></div></div>`; }).join("")}</div>
+  <div class="sec-title"><h2>Students</h2><span class="small muted">${shown.length} shown</span></div>
+  ${shown.map(row).join("") || `<div class="empty2">No student matches “${esc(f.q)}”.</div>`}`}
+  </div>`;
 }
 AFTER.iprog = () => { const s = $("#pfB"); if (s) s.onchange = () => { S.pf.batch = s.value; render(); };
+  if (S.me.role !== "student") {
+    document.querySelectorAll("[data-pb]").forEach(x => x.onclick = () => { S.pf.batch = x.dataset.pb; render(); });
+    const q = $("#pq"); if (q) q.oninput = () => { S.pf.q = q.value; rerender(); const n = $("#pq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+    document.querySelectorAll("details.srow").forEach(d => d.addEventListener("toggle", () => { if (d.open) S.pOpen = d.dataset.pu; else if (S.pOpen === d.dataset.pu) S.pOpen = ""; }));
+    document.querySelectorAll("[data-mk]").forEach(x => x.onclick = e => { e.preventDefault(); S.mkDirty = false; go("imark", {mk: x.dataset.mk}); });
+    document.querySelectorAll("[data-v3]").forEach(t => t.onclick = () => go(t.dataset.v3)); }
   if (S.me.role === "student") { AFTER.itests();
     document.querySelectorAll("[data-goseg]").forEach(t => { const f = () => { S.tseg = t.dataset.goseg; go("itests"); }; t.onclick = f; t.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); f(); } }; });
     document.querySelectorAll("[data-v3]").forEach(t => t.onclick = () => go(t.dataset.v3)); } };
