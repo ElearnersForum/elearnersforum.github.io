@@ -2710,7 +2710,7 @@ const ALERT_EMAIL = "info@elearnersforum.com";
 /* ===================================================================== */
 
 const COLS = ["clientTypes","locations","clients","stores","modules","questions","questionnaires","users","reports","settings","attendance"];
-const ICOLS = ["ieltsConfig","ieltsBatches","ieltsModules","ieltsTests","ieltsKeys","ieltsSubmissions","ieltsUploads","ieltsViews","ieltsKeyHash"]; // IELTS app
+const ICOLS = ["ieltsConfig","ieltsBatches","ieltsModules","ieltsTests","ieltsKeys","ieltsSubmissions","ieltsUploads","ieltsViews","ieltsKeyHash","ieltsDecks"]; // IELTS app
 const ALLCOLS = [...COLS, ...ICOLS];
 const DB = {}; ALLCOLS.forEach(c => DB[c] = []);
 const S = { me:null, view:null, reportId:null, scMode:"client", scClient:"", scForm:"", scRange:"all", qMod:"", qFind:"", qQn:"", qSel:new Set(), scPerson:"", rf:{client:"",store:"",observer:"",status:""} };
@@ -3154,12 +3154,12 @@ const NAV = {
     ["Observer app", [["dashboard","Scorecards"],["reports","Reports"],["observers","Observers"],["stores","Stores & assignment"],["share","Share access"]]],
     ["Attendance app", [["attendance","Attendance"]]],
     ["Question library", [["questionnaires","Questionnaires"],["questions","Questions"],["modules","Modules"]]],
-    ["IELTS app", [["iprog","Progress"],["ibatches","Batches & access"],["isubs","Submissions"],["itestsA","Mock tests"],["imodsA","Course modules"],["idocsA","Student documents"],["ipeople","Coaches & students"],["isetup","IELTS settings"]]],
+    ["IELTS app", [["iprog","Progress"],["ibatches","Batches & access"],["isubs","Submissions"],["itestsA","Mock tests"],["idecks","Trainer decks"],["imodsA","Course modules"],["idocsA","Student documents"],["ipeople","Coaches & students"],["isetup","IELTS settings"]]],
     ["Clients & places", [["clients","Clients"],["clientTypes","Client types"],["locations","Locations"]]],
     ["Account", [["profile","My profile"],["settings","Settings"]]]
   ],
   coach: [
-    ["IELTS app", [["iprog","Progress"],["ibatches","Batches & access"],["isubs","Submissions"],["itestsA","Mock tests"],["imodsA","Course modules"],["idocsA","Student documents"]]],
+    ["IELTS app", [["iprog","Progress"],["ibatches","Batches & access"],["isubs","Submissions"],["itestsA","Mock tests"],["idecks","Trainer decks"],["imodsA","Course modules"],["idocsA","Student documents"]]],
     ["Account", [["profile","My profile"]]]
   ],
   student: [
@@ -5438,6 +5438,124 @@ AFTER.iprog = () => { const s = $("#pfB"); if (s) s.onchange = () => { S.pf.batc
     document.querySelectorAll("[data-goseg]").forEach(t => { const f = () => { S.tseg = t.dataset.goseg; go("itests"); }; t.onclick = f; t.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); f(); } }; });
     document.querySelectorAll("[data-v3]").forEach(t => t.onclick = () => go(t.dataset.v3)); } };
 
+
+/* =================== trainer decks: view-only slides, show/hide, presentation mode =================== */
+const slideCache = {};
+async function slideSrc(d, n){ // slide n (1-based) as an image address; nothing here offers a download
+  if (d.base) return `${d.base}/${n}.webp`;
+  const k = `${d.id}_${n}`; if (slideCache[k]) return slideCache[k];
+  const doc = await B.getPublic("ieltsDeckSlides", k).catch(() => null); return (slideCache[k] = doc?.img || "");
+}
+const DECK_CSS = `<style>
+.dk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:14px;user-select:none;-webkit-user-select:none}
+.dk-card{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 2px 10px rgba(11,30,91,.05)}
+.dk-card.off{opacity:.55}.dk-card.off .dk-th{filter:grayscale(1)}
+.dk-th{position:relative;aspect-ratio:16/9;background:#eef2f9 center/cover no-repeat;cursor:pointer}
+.dk-th:after{content:"";position:absolute;inset:0}
+.dk-th .no{position:absolute;left:8px;top:8px;background:rgba(8,20,54,.78);color:#fff;font-weight:800;font-size:12px;border-radius:99px;padding:2px 9px;z-index:1}
+.dk-th .hid{position:absolute;right:8px;top:8px;background:#b91c1c;color:#fff;font-size:11px;font-weight:800;border-radius:99px;padding:2px 9px;z-index:1}
+.dk-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px}
+.dk-bar .small{color:var(--muted)}
+#pres{position:fixed;inset:0;z-index:200;background:#05070f;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#pres .stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+#pres .slide{max-width:100%;max-height:100%;aspect-ratio:16/9;width:min(100%,calc((100vh - 64px) * 16 / 9));background:#fff center/contain no-repeat}
+#pres .shield{position:absolute;inset:0}
+#pres .ctl{height:56px;display:flex;align-items:center;gap:10px;padding:0 14px;background:#0b1229;color:#cbd5f0;font-size:14px}
+#pres .ctl button{background:#1c2a55;color:#fff;border:0;border-radius:99px;padding:8px 14px;font-weight:700;cursor:pointer;min-height:38px}
+#pres .ctl button:hover{background:#2a3d78}#pres .ctl .sp{flex:1}
+#pres .notes{max-height:34vh;overflow:auto;background:#0f1733;color:#e8edfb;padding:14px 18px;font-size:15px;line-height:1.6;white-space:pre-wrap;border-top:1px solid #23305e}
+#pres .navz{position:absolute;top:0;bottom:0;width:22%;cursor:pointer;z-index:2}#pres .navz.l{left:0}#pres .navz.r{right:0}
+</style>`;
+const deckFit = (d, tf) => !tf || d.track === tf || d.track === "both";
+function renderIDecks(){
+  const tf = S.dkTrack || "", open = S.dkOpen ||= {}, admin = S.me.role === "admin";
+  const ds = [...DB.ieltsDecks].sort((a, b) => String(a.title).localeCompare(String(b.title), "en", {numeric: true})).filter(d => deckFit(d, tf));
+  const row = d => { const h = (d.hidden || []).length;
+    return `<div class="trow"><div class="tt"><b>${esc(d.title)}</b><div class="small muted">${esc(trackTxt(d.track))} · ${d.count} slides${h ? ` · <span style="color:var(--low)">${h} hidden</span>` : ""}${(d.notes || []).some(Boolean) ? " · trainer notes" : ""}</div></div><div></div><div></div>
+      <div class="ta"><button class="btn sm" data-dkp="${esc(d.id)}">▶ Present</button><button class="btn ghost sm" data-dko="${esc(d.id)}">Slides & visibility</button>${admin ? `<button class="btn danger sm" data-dkd="${esc(d.id)}">Delete</button>` : ""}</div></div>`; };
+  return ACC_CSS + DECK_CSS + `<div class="pagehead"><div><h1>Trainer decks</h1><p>Present the training slides in class. Decks are view-only: they can’t be downloaded or edited. Coaches can hide a slide when needed and show it again later.</p></div>${admin ? `<button class="btn" id="dkAdd">+ Add deck (PDF)</button>` : ""}</div>
+  <div class="btnrow"><button class="btn sm ${tf ? "ghost" : ""}" data-dktr="">All tracks</button>${I_TRACKS.slice(0, 2).map(([k, l]) => `<button class="btn sm ${tf === k ? "" : "ghost"}" data-dktr="${k}">${esc(l)}</button>`).join("")}</div>
+  ${I_SEGS.map(([k, l]) => { const g = ds.filter(d => d.segment === k);
+    return `<details class="acc" style="--c:${SEGC[k]}" data-dkacc="${k}" ${open[k] !== false ? "open" : ""}><summary><span style="font-size:22px">${SEGI[k]}</span><h2>${esc(l)}</h2><span class="cnt">${g.length} deck${g.length === 1 ? "" : "s"}</span><span class="chev">▾</span></summary>
+      <div class="inner">${g.length ? `<div class="tlist">${g.map(row).join("")}</div>` : `<p class="muted">No ${esc(l)} decks yet.</p>`}</div></details>`; }).join("")}`;
+}
+AFTER.idecks = () => {
+  document.querySelectorAll("[data-dktr]").forEach(b => b.onclick = () => { S.dkTrack = b.dataset.dktr; render(); });
+  document.querySelectorAll("[data-dkacc]").forEach(d => d.addEventListener("toggle", () => { (S.dkOpen ||= {})[d.dataset.dkacc] = d.open; }));
+  document.querySelectorAll("[data-dko]").forEach(b => b.onclick = () => go("ideck", {dk: b.dataset.dko}));
+  document.querySelectorAll("[data-dkp]").forEach(b => b.onclick = () => present(byId("ieltsDecks", b.dataset.dkp), 1));
+  document.querySelectorAll("[data-dkd]").forEach(b => b.onclick = async () => { const d = byId("ieltsDecks", b.dataset.dkd);
+    if (!await confirmBox("Delete deck", `Delete <b>${esc(d.title)}</b> from the app? Coaches will no longer see it.`, "Delete")) return;
+    for (let n = 1; n <= d.count && !d.base; n++) await B.remove("ieltsDeckSlides", `${d.id}_${n}`).catch(() => {});
+    await B.remove("ieltsDecks", d.id); toast("Deck deleted"); });
+  $("#dkAdd") && ($("#dkAdd").onclick = addDeckForm);
+};
+function renderIDeck(){
+  const d = byId("ieltsDecks", S.dk); if (!d) return `<div class="card empty">This deck is no longer available. <button class="btn ghost sm" data-v2="idecks">Back</button></div>`;
+  const hid = new Set(d.hidden || []), shown = d.count - hid.size;
+  return DECK_CSS + `<div class="pagehead"><div><h1>${esc(d.title)}</h1><p>${esc(segTxt(d.segment))} · ${esc(trackTxt(d.track))} · ${shown} of ${d.count} slides showing</p></div>
+    <div class="btnrow"><button class="btn ghost" data-v2="idecks">← All decks</button><button class="btn" id="dkPres">▶ Present from the start</button></div></div>
+  <div class="banner" style="background:var(--tint);border-color:var(--line);color:var(--ink)">Tap a slide to present from it. Use <b>Hide</b> to skip a slide in class (for example in an emergency); hidden slides stay here and can be shown again at any time. Slide text can’t be changed here.</div>
+  <div class="dk-grid" id="dkGrid">${Array.from({length: d.count}, (_, i) => i + 1).map(n => `<div class="dk-card ${hid.has(n) ? "off" : ""}"><div class="dk-th" data-dkn="${n}" role="button" tabindex="0" aria-label="Present from slide ${n}"><span class="no">${n}</span>${hid.has(n) ? `<span class="hid">Hidden</span>` : ""}</div>
+    <div class="dk-bar"><span class="small">${(d.notes || [])[n - 1] ? "Has trainer notes" : "&nbsp;"}</span>${toggle(!hid.has(n), `data-dkh="${n}"`, ["Visible", "Hidden"]).replace("min-width:110px", "min-width:92px")}</div></div>`).join("")}</div>`;
+}
+AFTER.ideck = () => {
+  document.querySelectorAll("[data-v2]").forEach(x => x.onclick = () => go(x.dataset.v2));
+  const d = byId("ieltsDecks", S.dk); if (!d) return;
+  const grid = $("#dkGrid"); grid.addEventListener("contextmenu", e => e.preventDefault()); grid.addEventListener("dragstart", e => e.preventDefault());
+  grid.querySelectorAll("[data-dkn]").forEach(async el => { const n = +el.dataset.dkn; el.onclick = () => present(d, n); el.onkeydown = e => { if (e.key === "Enter") present(d, n); };
+    const src = await slideSrc(d, n); if (src) el.style.backgroundImage = `url("${src}")`; });
+  $("#dkPres").onclick = () => present(d, 1);
+  grid.querySelectorAll("[data-dkh]").forEach(b => b.onclick = async () => { const n = +b.dataset.dkh, cur = new Set(byId("ieltsDecks", d.id).hidden || []);
+    if (!cur.has(n) && cur.size >= d.count - 1) return toast("At least one slide must stay visible.");
+    cur.has(n) ? cur.delete(n) : cur.add(n); b.disabled = true;
+    try { await B.update("ieltsDecks", d.id, {hidden: [...cur].sort((x, y) => x - y), updatedAt: Date.now(), updatedBy: S.me.name}); toast(cur.has(n) ? `Slide ${n} hidden` : `Slide ${n} visible again`); }
+    catch(e){ toast(e.message, 5000); b.disabled = false; } });
+};
+function present(d, from){
+  const order = Array.from({length: d.count}, (_, i) => i + 1).filter(n => !(d.hidden || []).includes(n));
+  if (!order.length) return toast("All slides in this deck are hidden.");
+  let i = Math.max(0, order.indexOf(from)); if (order.indexOf(from) < 0) i = order.findIndex(n => n > from); if (i < 0) i = 0;
+  let notesOn = false; const el = document.createElement("div"); el.id = "pres"; el.tabIndex = -1;
+  el.innerHTML = `<div class="stage"><div class="slide" id="prSlide"></div><div class="shield"></div><div class="navz l" data-pr="-1"></div><div class="navz r" data-pr="1"></div></div><div class="notes" id="prNotes" hidden></div>
+    <div class="ctl"><button data-pr="-1" aria-label="Previous slide">◀</button><button data-pr="1" aria-label="Next slide">▶</button><span id="prPos"></span><span class="sp"></span><span class="small" style="opacity:.75;margin-right:6px">${esc(d.title)}</span><button id="prN">Notes</button><button id="prF">Full screen</button><button id="prX">Exit ✕</button></div>`;
+  document.body.appendChild(el); document.body.style.overflow = "hidden";
+  const show = async () => { const n = order[i]; $("#prPos").textContent = `Slide ${n} · ${i + 1} of ${order.length}`; const src = await slideSrc(d, n); if (order[i] === n) $("#prSlide").style.backgroundImage = src ? `url("${src}")` : "none";
+    const nt = (d.notes || [])[n - 1] || ""; $("#prNotes").textContent = nt || "No trainer notes for this slide."; $("#prNotes").hidden = !notesOn;
+    if (order[i + 1]) slideSrc(d, order[i + 1]).then(s => { if (s) { const im = new Image(); im.src = s; } }); };
+  const step = k => { const j = i + k; if (j >= 0 && j < order.length) { i = j; show(); } };
+  const close = () => { document.removeEventListener("keydown", key, true); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); el.remove(); document.body.style.overflow = ""; };
+  const key = e => { if (["ArrowRight","PageDown"," ","Enter"].includes(e.key)) { e.preventDefault(); step(1); } else if (["ArrowLeft","PageUp","Backspace"].includes(e.key)) { e.preventDefault(); step(-1); }
+    else if (e.key === "Escape") { if (!document.fullscreenElement) close(); } else if (e.key.toLowerCase() === "n") { notesOn = !notesOn; show(); } else if ((e.ctrlKey || e.metaKey) && ["s","p"].includes(e.key.toLowerCase())) e.preventDefault(); };
+  document.addEventListener("keydown", key, true);
+  el.addEventListener("contextmenu", e => e.preventDefault()); el.addEventListener("dragstart", e => e.preventDefault());
+  el.querySelectorAll("[data-pr]").forEach(b => b.onclick = () => step(+b.dataset.pr));
+  let sx = null; el.addEventListener("touchstart", e => { sx = e.touches[0].clientX; }, {passive: true}); el.addEventListener("touchend", e => { if (sx !== null) { const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1); sx = null; } });
+  $("#prN").onclick = () => { notesOn = !notesOn; show(); };
+  $("#prF").onclick = () => { if (document.fullscreenElement) document.exitFullscreen?.(); else el.requestFullscreen?.().catch(() => toast("Full screen isn’t available here — the slides still fill this window.")); };
+  $("#prX").onclick = close; el.focus(); show();
+}
+let pdfLib = null;
+async function loadPdfJs(){ if (pdfLib) return pdfLib; await new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"; sc.onload = res; sc.onerror = () => rej(new Error("Couldn’t load the PDF reader. Check the internet connection.")); document.head.appendChild(sc); });
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; return (pdfLib = window.pdfjsLib); }
+function addDeckForm(){
+  openModal("Add a trainer deck", `<p class="small" style="margin-top:0">In PowerPoint, choose <b>File › Export › PDF</b> (or Save as PDF), then pick that PDF here. Each page becomes a view-only slide. The PowerPoint file itself is never uploaded, so coaches can’t download or edit it.</p>
+    <label class="f" for="dkT">Deck title *</label><input type="text" id="dkT" placeholder="e.g. Academic Listening Training">
+    <div class="grid g2" style="gap:12px"><div><label class="f" for="dkS">Section</label><select id="dkS">${optList(I_SEGS, "listening")}</select></div><div><label class="f" for="dkK">Track</label><select id="dkK">${optList(I_TRACKS, "both")}</select></div></div>
+    <label class="f" for="dkF">Deck as PDF *</label><input type="file" id="dkF" accept="application/pdf,.pdf"><div class="hint" id="dkP"></div><div class="err"></div>`,
+  [{label: "Cancel", cls: "ghost"}, {label: "Add deck", fn: async () => {
+    const er = $(".modal .err"), title = $("#dkT").value.trim(), file = $("#dkF").files[0];
+    if (!title) { er.textContent = "Enter a title."; return false; } if (!file) { er.textContent = "Choose the PDF of the deck."; return false; }
+    try { const lib = await loadPdfJs(), pdf = await lib.getDocument({data: await file.arrayBuffer()}).promise, id = rid();
+      for (let n = 1; n <= pdf.numPages; n++) { $("#dkP").textContent = `Preparing slide ${n} of ${pdf.numPages}…`;
+        const pg = await pdf.getPage(n), vp0 = pg.getViewport({scale: 1}), vp = pg.getViewport({scale: 1400 / vp0.width}), cv = document.createElement("canvas"); cv.width = vp.width; cv.height = vp.height;
+        await pg.render({canvasContext: cv.getContext("2d"), viewport: vp}).promise; let img = cv.toDataURL("image/webp", 0.72); if (!img.startsWith("data:image/webp")) img = cv.toDataURL("image/jpeg", 0.8);
+        await B.set("ieltsDeckSlides", `${id}_${n}`, {img, deckId: id, n}); }
+      await B.set("ieltsDecks", id, {title, segment: $("#dkS").value, track: $("#dkK").value, count: pdf.numPages, notes: [], hidden: [], createdAt: Date.now(), updatedAt: Date.now(), updatedBy: S.me.name});
+      toast(`Deck added — ${pdf.numPages} slides`); }
+    catch(x){ er.textContent = x.message || String(x); return false; } }}]);
+}
+
 /* =================== mock tests: list & builder =================== */
 const ACC_CSS = `<style>
 .acc{background:#fff;border:1px solid var(--line);border-left:5px solid var(--c);border-radius:14px;margin-top:12px;box-shadow:0 2px 10px rgba(11,30,91,.04)}
@@ -5971,6 +6089,9 @@ service cloud.firestore {
     match /ieltsModules/{id} { allow read: if isMember(); allow write: if isTeacher(); }
     match /ieltsTests/{id} { allow read: if isMember(); allow write: if isTeacher(); }
     match /ieltsKeys/{id} { allow read, write: if isTeacher(); }
+    match /ieltsDecks/{id} { allow read: if isTeacher(); allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (role() == 'coach' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden', 'updatedAt', 'updatedBy'])); }
+    match /ieltsDeckSlides/{id} { allow read: if isTeacher(); allow write: if isAdmin(); }
     match /ieltsKeyHash/{id} { allow read: if isMember(); allow write: if isTeacher(); }
     match /ieltsBatches/{id} { allow read, write: if isTeacher(); }
     match /ieltsSubmissions/{id} {
@@ -6026,11 +6147,11 @@ AFTER.isetup = () => {
 };
 
 /* ---------- routing ---------- */
-const IVIEWS = { iprog:renderIProg, ipeople:renderIPeople, ibatches:renderIBatches, ibatch:renderIBatch, imodsA:renderIModsA, itestsA:renderITestsA, itedit:renderITEdit, isubs:renderISubs, imark:renderIMark,
+const IVIEWS = { idecks:renderIDecks, ideck:renderIDeck, iprog:renderIProg, ipeople:renderIPeople, ibatches:renderIBatches, ibatch:renderIBatch, imodsA:renderIModsA, itestsA:renderITestsA, itedit:renderITEdit, isubs:renderISubs, imark:renderIMark,
   idocsA:renderIDocsA, isetup:renderISetup, imods:renderIMods, itests:renderITests, itake:renderITake, imyres:renderIMyRes, iresult:renderIResult, idocs:renderIDocs };
-const IVIEW_PARENT = {ibatch:"ibatches", itedit:"itestsA", imark:"isubs", itake:"itests", iresult:"imyres"};
+const IVIEW_PARENT = {ideck:"idecks", ibatch:"ibatches", itedit:"itestsA", imark:"isubs", itake:"itests", iresult:"imyres"};
 const IKEEP = { itake: () => !!$("#itForm"), itedit: () => !!$("#edForm"), imark: () => !!$("#mkForm") && S.mkDirty };
-const IROLE = { iprog:["admin","coach","student"], ipeople:["admin"], isetup:["admin"], ibatches:["admin","coach"], ibatch:["admin","coach"], imodsA:["admin","coach"], itestsA:["admin","coach"], itedit:["admin","coach"], isubs:["admin","coach"], imark:["admin","coach"], idocsA:["admin","coach"],
+const IROLE = { idecks:["admin","coach"], ideck:["admin","coach"], iprog:["admin","coach","student"], ipeople:["admin"], isetup:["admin"], ibatches:["admin","coach"], ibatch:["admin","coach"], imodsA:["admin","coach"], itestsA:["admin","coach"], itedit:["admin","coach"], isubs:["admin","coach"], imark:["admin","coach"], idocsA:["admin","coach"],
   imods:["student"], itests:["student"], imyres:["student"], iresult:["student"], idocs:["student"], itake:["student","admin","coach"] };
 for (const k of Object.keys(IVIEWS)) { const fn = IVIEWS[k]; IVIEWS[k] = () => (IROLE[k] || []).includes(S.me?.role) ? fn() : `<div class="card empty">This page isn’t available for your sign-in.</div>`; }
 
