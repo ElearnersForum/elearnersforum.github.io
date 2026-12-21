@@ -5306,8 +5306,9 @@ function renderITestsA(){
 AFTER.itestsA = () => {
   document.querySelectorAll("[data-itseg]").forEach(b => b.onclick = () => { S.itSeg = b.dataset.itseg; render(); });
   document.querySelectorAll("[data-itnew]").forEach(b => b.onclick = () => { S.ed = newTestDraft(b.dataset.itnew); go("itedit"); });
-  document.querySelectorAll("[data-ited]").forEach(b => b.onclick = () => { const t = byId("ieltsTests", b.dataset.ited); S.ed = {...JSON.parse(JSON.stringify(t)), keys: {...(byId("ieltsKeys", t.id)?.answers || {})}}; go("itedit"); });
-  document.querySelectorAll("[data-itpv]").forEach(b => b.onclick = () => go("itake", {itPreview: b.dataset.itpv, it: null}));
+  document.querySelectorAll("[data-ited]").forEach(b => b.onclick = () => { const t = byId("ieltsTests", b.dataset.ited); S.ed = {...JSON.parse(JSON.stringify(t)), keys: {...(byId("ieltsKeys", t.id)?.answers || {})}};
+    if (S.ed.segment === "listening" && !S.ed.partAudio) { S.ed.partAudio = {1: S.ed.audioUrl || "", 2: "", 3: "", 4: ""}; S.ed.audioUrl = ""; S.ed.sections.forEach(x => x.part ||= 1); } go("itedit"); });
+  document.querySelectorAll("[data-itpv]").forEach(b => b.onclick = () => go("itake", {itPreview: b.dataset.itpv, it: null, itPvAns: {}, itPvDone: {}, itShut: {}}));
   document.querySelectorAll("[data-itcp]").forEach(b => b.onclick = async () => { const t = byId("ieltsTests", b.dataset.itcp); const {id, createdAt, visibleBatchIds, ...rest} = t;
     const nid = await B.add("ieltsTests", {...JSON.parse(JSON.stringify(rest)), title: t.title + " (copy)", visibleBatchIds: [], updatedAt: Date.now()});
     await B.set("ieltsKeys", nid, {answers: {...(byId("ieltsKeys", t.id)?.answers || {})}, updatedAt: Date.now()}); toast("Copy made — it starts hidden"); });
@@ -5315,11 +5316,19 @@ AFTER.itestsA = () => {
     if (!await confirmBox("Delete mock test", `Delete <b>${esc(t.title)}</b>?${n ? ` Its ${n} submission(s) are kept, with the answers students gave.` : ""}`, "Delete")) return;
     await B.remove("ieltsTests", t.id); await B.remove("ieltsKeys", t.id).catch(() => {}); toast("Test deleted"); });
 };
+const LISTEN_PARTS = [[1, "Everyday conversation"], [2, "Everyday monologue"], [3, "Academic or training discussion"], [4, "Academic lecture"]];
+const isMultiPart = t => t?.segment === "listening" && !!t.partAudio;
+function listenGroups(t){ // listening: the four parts, each with its own recording and its own sets of questions
+  const sets = (t.sections || []).map((s, si) => ({s, si}));
+  if (!isMultiPart(t)) return [{p: 0, audio: t.audioUrl, sets}];
+  return [1, 2, 3, 4].map(p => ({p, audio: t.partAudio[p] || "", sets: sets.filter(x => (+x.s.part || 1) === p)})).filter(g => g.sets.length || g.audio);
+}
 const newQ = (type = "text") => ({id: rid(), type, prompt: "", options: ""});
 function newTestDraft(seg){
-  const base = {id: null, title: "", track: "academic", segment: seg, minutes: {listening: 30, reading: 60, writing: 60, speaking: 15}[seg], instructions: "", audioUrl: "", paperUrl: "", allowPdf: seg === "writing", keys: {}, sections: [], tasks: [], parts: []};
+  const base = {id: null, title: "", track: "academic", segment: seg, minutes: {listening: 40, reading: 60, writing: 60, speaking: 15}[seg], instructions: "", audioUrl: "", paperUrl: "", allowPdf: seg === "writing", keys: {}, sections: [], tasks: [], parts: []};
   if (seg === "listening") Object.assign(base, {lockAudio: true, instantResult: true}); if (seg === "reading") base.instantResult = true;
-  if (isLR(seg)) base.sections = [1, 2, 3, 4].slice(0, seg === "listening" ? 4 : 3).map(n => ({id: rid(), title: `${seg === "listening" ? "Part" : "Passage"} ${n}`, passage: "", imageUrl: "", questions: []}));
+  if (seg === "listening") { base.partAudio = {1: "", 2: "", 3: "", 4: ""}; base.sections = LISTEN_PARTS.map(([n, d]) => ({id: rid(), part: n, title: d, passage: "", imageUrl: "", questions: []})); }
+  if (seg === "reading") base.sections = [1, 2, 3].map(n => ({id: rid(), title: `Passage ${n}`, passage: "", imageUrl: "", questions: []}));
   if (seg === "writing") base.tasks = [{id: rid(), title: "Task 1", prompt: "", imageUrl: "", minWords: 150, minutes: 20}, {id: rid(), title: "Task 2", prompt: "", imageUrl: "", minWords: 250, minutes: 40}];
   if (seg === "speaking") base.parts = [{id: rid(), title: "Part 1 · Introduction and interview", prompt: ""}, {id: rid(), title: "Part 2 · Long turn (cue card)", prompt: "Describe …\nYou should say:\n• \n• \n• \nand explain …\n\nYou have 1 minute to prepare and should speak for 1–2 minutes."}, {id: rid(), title: "Part 3 · Discussion", prompt: ""}];
   return base;
@@ -5342,18 +5351,18 @@ function renderITEdit(){
     <div><label class="f" for="edT" style="margin-top:0">Test title *</label><input type="text" id="edT" data-k="title" value="${esc(e.title)}" placeholder="e.g. Academic Listening · Mock 1"></div>
     <div class="grid g2" style="gap:12px"><div><label class="f" style="margin-top:0" for="edTr">Track</label><select id="edTr" data-k="track">${optList(I_TRACKS, e.track)}</select></div><div><label class="f" style="margin-top:0" for="edM">Time limit (minutes, 0 = none)</label><input type="number" id="edM" min="0" data-k="minutes" value="${esc(e.minutes ?? 0)}"></div></div></div>
     <label class="f" for="edI">Instructions for students</label><textarea id="edI" data-k="instructions" placeholder="Shown before the test starts">${esc(e.instructions)}</textarea>
-    ${e.segment === "listening" ? `<label class="f" for="edA">Audio link *</label><input type="url" id="edA" data-k="audioUrl" value="${esc(e.audioUrl)}" placeholder="Google Drive link or a direct .mp3 link"><div class="hint">Upload the MP3 to Google Drive and set it to “Anyone with the link can view”. YouTube links can’t be locked to play once, so use Drive or MP3.</div>` : ""}
+    ${e.segment === "listening" ? `<label class="f">Recordings — one for each part *</label><div class="grid g2" style="gap:10px">${LISTEN_PARTS.map(([n, d]) => `<div><label class="small" for="pa${n}"><b>Part ${n}</b> · ${esc(d)}</label><input type="url" id="pa${n}" data-pa="${n}" value="${esc(e.partAudio?.[n] || "")}" placeholder="Google Drive link or .mp3 link"></div>`).join("")}</div><div class="hint">The IELTS Listening test has 4 parts with 10 questions each (40 in total). Upload each MP3 to Google Drive and set it to “Anyone with the link can view”. YouTube links can’t be locked to play once, so use Drive or MP3.</div>` : ""}
     ${e.segment !== "speaking" ? `<label class="f" for="edP">Question paper link (optional)</label><input type="url" id="edP" data-k="paperUrl" value="${esc(e.paperUrl)}" placeholder="Link to the question paper PDF (Google Drive)"><div class="hint">${lr ? "Shown beside the answer boxes. With a paper link you only need to enter the answer key below." : "Optional extra material shown with the tasks."}</div>` : ""}
     ${e.segment === "listening" ? `<label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px"><input type="checkbox" data-k="lockAudio" ${e.lockAudio !== false ? "checked" : ""}> Keep the answer boxes locked until the recording has finished playing</label>` : ""}
     ${lr ? `<label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:14px"><input type="checkbox" data-k="instantResult" ${e.instantResult !== false ? "checked" : ""}> Mark automatically and show the score the moment the student submits</label>` : ""}
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:14px"><input type="checkbox" data-k="allowPdf" ${e.allowPdf ? "checked" : ""}> Let students attach a PDF to this test (e.g. handwritten answers)</label>
   </div>
-  ${lr ? `${e.sections.map((s, si) => `<div class="card" style="margin-top:14px"><div class="frow" style="border:0;padding:0"><input type="text" data-s="${si}" data-f="title" value="${esc(s.title)}" style="flex:1;font-weight:700"><button type="button" class="btn danger sm" data-sdel="${si}">Remove ${e.segment === "listening" ? "part" : "passage"}</button></div>
+  ${lr ? `${e.sections.map((s, si) => `<div class="card" style="margin-top:14px"><div class="frow" style="border:0;padding:0;gap:8px">${e.segment === "listening" ? `<select data-s="${si}" data-f="part" style="width:auto" aria-label="Part">${[1, 2, 3, 4].map(n => `<option value="${n}" ${(+s.part || 1) === n ? "selected" : ""}>Part ${n}</option>`).join("")}</select>` : ""}<input type="text" data-s="${si}" data-f="title" value="${esc(s.title)}" style="flex:1;font-weight:700" placeholder="${e.segment === "listening" ? "Set name, e.g. Form completion" : "Passage title"}"><button type="button" class="btn danger sm" data-sdel="${si}">Remove ${e.segment === "listening" ? "set" : "passage"}</button></div>
       <label class="f">${e.segment === "reading" ? "Passage text" : "Instructions for this set, as in the recording (e.g. Questions 1–5: Choose the correct letter, A, B or C)"}</label><textarea data-s="${si}" data-f="passage" style="min-height:${e.segment === "reading" ? 160 : 70}px">${esc(s.passage)}</textarea>
       <label class="f">Picture link (optional — map, diagram, form)</label><input type="url" data-s="${si}" data-f="imageUrl" value="${esc(s.imageUrl)}">
       ${s.questions.map((q, qi) => qRow(s, si, q, qi)).join("")}
       <div class="btnrow" style="margin-top:8px"><button type="button" class="btn ghost sm" data-qadd="${si}">+ 1 question</button><button type="button" class="btn ghost sm" data-qaddn="${si}">+ several questions</button></div></div>`).join("")}
-    <button type="button" class="btn ghost" id="edSAdd" style="margin-top:12px">+ Add ${e.segment === "listening" ? "part" : "passage"}</button>` : ""}
+    <button type="button" class="btn ghost" id="edSAdd" style="margin-top:12px">+ Add ${e.segment === "listening" ? "a set of questions" : "passage"}</button>${e.segment === "listening" ? `<div class="hint">A part can have more than one set, e.g. Part 2: Questions 11–15 multiple choice, Questions 16–20 matching. Choose the part on each set.</div>` : ""}` : ""}
   ${e.segment === "writing" ? e.tasks.map((t, ti) => `<div class="card" style="margin-top:14px"><div class="frow" style="border:0;padding:0"><input type="text" data-t="${ti}" data-f="title" value="${esc(t.title)}" style="flex:1;font-weight:700"><button type="button" class="btn danger sm" data-tdel="${ti}">Remove task</button></div>
       <label class="f">Task question</label><textarea data-t="${ti}" data-f="prompt" style="min-height:120px">${esc(t.prompt)}</textarea>
       <label class="f">Picture link (graph, chart, map — optional)</label><input type="url" data-t="${ti}" data-f="imageUrl" value="${esc(t.imageUrl)}">
@@ -5372,7 +5381,8 @@ AFTER.itedit = () => {
   const upd = el => { S.edDirty = true; const v = el.type === "checkbox" ? el.checked : el.value, fld = el.dataset.f;
     if (el.dataset.k) e[el.dataset.k] = el.dataset.k === "minutes" ? (+v || 0) : v;
     else if (el.dataset.key) e.keys[el.dataset.key] = v;
-    else if (el.dataset.s !== undefined) e.sections[+el.dataset.s][fld] = v;
+    else if (el.dataset.pa) (e.partAudio ||= {})[el.dataset.pa] = v;
+    else if (el.dataset.s !== undefined) { e.sections[+el.dataset.s][fld] = fld === "part" ? +v : v; if (fld === "part") { e.sections.sort((a, b) => (+a.part || 1) - (+b.part || 1)); rerender(); } }
     else if (el.dataset.q) { const [si, qi] = el.dataset.q.split(".").map(Number); e.sections[si].questions[qi][fld] = v; if (fld === "type") rerender(); }
     else if (el.dataset.t !== undefined) e.tasks[+el.dataset.t][fld] = fld === "minWords" ? (+v || 0) : v;
     else if (el.dataset.p !== undefined) e.parts[+el.dataset.p][fld] = v; };
@@ -5384,7 +5394,7 @@ AFTER.itedit = () => {
     [{label:"Cancel", cls:"ghost"}, {label:"Add", fn: () => { const k = Math.min(40, Math.max(1, +$("#qn").value || 0)), t = $("#qt").value; for (let i = 0; i < k; i++) e.sections[+b.dataset.qaddn].questions.push(newQ(t)); S.edDirty = true; setTimeout(rerender, 0); }}]));
   act("[data-qdel]", b => { const [si, qi] = b.dataset.qdel.split(".").map(Number); e.sections[si].questions.splice(qi, 1); });
   act("[data-sdel]", b => e.sections.splice(+b.dataset.sdel, 1));
-  act("#edSAdd", () => e.sections.push({id: rid(), title: `${e.segment === "listening" ? "Part" : "Passage"} ${e.sections.length + 1}`, passage: "", imageUrl: "", questions: []}));
+  act("#edSAdd", () => e.sections.push(e.segment === "listening" ? {id: rid(), part: +(e.sections.at(-1)?.part || 1), title: "", passage: "", imageUrl: "", questions: []} : {id: rid(), title: `Passage ${e.sections.length + 1}`, passage: "", imageUrl: "", questions: []}));
   act("[data-tdel]", b => e.tasks.splice(+b.dataset.tdel, 1));
   act("#edTAdd", () => e.tasks.push({id: rid(), title: `Task ${e.tasks.length + 1}`, prompt: "", imageUrl: "", minWords: 250}));
   act("[data-pdel]", b => e.parts.splice(+b.dataset.pdel, 1));
@@ -5392,7 +5402,10 @@ AFTER.itedit = () => {
   $("#edSave").onclick = async ev => {
     const er = $("#edErr"); er.textContent = "";
     if (!e.title.trim()) { er.textContent = "Give the test a title."; return; }
-    if (e.segment === "listening" && !safeUrl(e.audioUrl)) { er.textContent = "Add the audio link (it must start with https://)."; return; }
+    if (isMultiPart(e)) for (const n of [1, 2, 3, 4]) { const u = e.partAudio[n], has = e.sections.some(x => (+x.part || 1) === n && x.questions.length);
+      if (has && !u) { er.textContent = `Add the recording link for Part ${n}.`; return; }
+      if (u && !safeUrl(u) && !/^[\w.-]+\.(mp3|m4a|wav|ogg)$/i.test(u)) { er.textContent = `The Part ${n} recording link must start with https://`; return; } }
+    else if (e.segment === "listening" && !safeUrl(e.audioUrl)) { er.textContent = "Add the audio link (it must start with https://)."; return; }
     for (const [k, l] of [["audioUrl","Audio"],["paperUrl","Question paper"]]) if (e[k] && !safeUrl(e[k])) { er.textContent = `${l} link must start with https://`; return; }
     const qs = allQs(e);
     if (isLR(e.segment) && !qs.length) { er.textContent = "Add at least one question."; return; }
@@ -5430,7 +5443,7 @@ AFTER.itests = () => {
     if (!await confirmBox(prev ? `Attempt ${prev + 1}` : "Start test", `Start <b>${esc(t.title)}</b>${prev ? ` again (attempt ${prev + 1})` : ""} now?${prev ? " Your earlier attempts and results are kept." : ""}${t.minutes ? `<br><br>You have <b>${esc(t.minutes)} minutes</b>. The timer keeps running if you leave the page, and the test is submitted automatically when time is up.` : ""}`, "Start", "")) return;
     b.disabled = true; const me = byId("users", S.me.id) || S.me, now = Date.now();
     const rec = {testId: t.id, testTitle: t.title, segment: t.segment, track: t.track, minutes: +t.minutes || 0, studentPid: S.me.obsId, studentUid: S.me.id, studentName: me.name, studentUsername: me.username, batchIds: myBatchIds(), attempt: attemptsOf(t.id, S.me.obsId).length + 1, status: "draft", startedAt: now, updatedAt: now, answers: {}, files: []};
-    try { const id = await B.add("ieltsSubmissions", rec); go("itake", {it: {...rec, id}, itPreview: ""}); } catch(e){ toast(e.message, 5000); b.disabled = false; } });
+    try { const id = await B.add("ieltsSubmissions", rec); go("itake", {it: {...rec, id}, itPreview: "", itShut: {}}); } catch(e){ toast(e.message, 5000); b.disabled = false; } });
   document.querySelectorAll("[data-tcont]").forEach(b => b.onclick = () => { const x = byId("ieltsSubmissions", b.dataset.tcont); go("itake", {it: JSON.parse(JSON.stringify(x)), itPreview: ""}); });
   document.querySelectorAll("[data-tres]").forEach(b => b.onclick = () => go("iresult", {res: b.dataset.tres}));
 };
@@ -5451,11 +5464,22 @@ function renderITake(){
   const a = it.answers || {}; let n = 0;
   const paper = t.paperUrl ? `<div class="card" style="margin-top:14px"><div class="frow" style="border:0;padding:0"><h3 style="flex:1;margin:0">Question paper</h3><a class="btn ghost sm" href="${esc(safeUrl(t.paperUrl))}" target="_blank" rel="noopener">Open in a new tab ↗</a></div><div style="margin-top:10px">${mediaEmbed(t.paperUrl, "paper")}</div></div>` : "";
   let body = "";
-  const locked = t.segment === "listening" && t.lockAudio !== false && !ytId(t.audioUrl) && !(pv ? S.itPvAudio : it.audioDone);
-  if (isLR(t.segment)) body = `<style>#itQs:disabled input,#itQs:disabled label{opacity:.5;cursor:not-allowed}</style><fieldset id="itQs" ${locked ? "disabled" : ""} style="border:0;padding:0;margin:0;min-width:0">${locked ? `<div class="banner" style="margin-top:14px;background:var(--tint);border-color:var(--line);color:var(--ink)">🔒 The questions unlock when the recording has finished. Read them now so you know what to listen for.</div>` : ""}` + (t.sections || []).map((s, si) => { const from = n + 1, qs = s.questions || [], to = n + qs.length, done = qs.filter(q => String(a[q.id] ?? "").trim()).length;
-    return `<details class="card" data-set="${si}" style="margin-top:14px" ${S.itShut?.[si] ? "" : "open"}><summary style="cursor:pointer;list-style-position:outside"><b style="font-size:17px">${qs.length ? `Questions ${from}${to > from ? `–${to}` : ""}` : "Set"} · ${esc(s.title)}</b> <span class="small muted" data-setc="${si}" data-of="${qs.length}">${done} of ${qs.length} answered</span></summary>
+  const setHtml = ({s, si}) => { const from = n + 1, qs = s.questions || [], to = n + qs.length, done = qs.filter(q => String(a[q.id] ?? "").trim()).length;
+    return `<details class="card" data-set="${si}" style="margin-top:12px" ${S.itShut?.[si] ? "" : "open"}><summary style="cursor:pointer;list-style-position:outside"><b style="font-size:17px">${qs.length ? `Questions ${from}${to > from ? `–${to}` : ""}` : "Set"}${s.title ? ` · ${esc(s.title)}` : ""}</b> <span class="small muted" data-setc="${si}" data-of="${qs.length}">${done} of ${qs.length} answered</span></summary>
     ${s.passage ? `<div style="white-space:pre-wrap;line-height:1.6;margin:10px 0;${t.segment === "reading" ? "max-height:60vh;overflow:auto;padding-right:6px" : "font-weight:600"}">${esc(s.passage)}</div>` : ""}${imgTag(s.imageUrl)}
-    ${qs.map(q => { n++; return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="margin-bottom:6px"><b>${n}.</b> ${esc(q.prompt || "")}</div>${answerInput(q, a[q.id], false)}</div>`; }).join("")}</details>`; }).join("") + `</fieldset>`;
+    ${qs.map(q => { n++; return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="margin-bottom:6px"><b>${n}.</b> ${esc(q.prompt || "")}</div>${answerInput(q, a[q.id], false)}</div>`; }).join("")}</details>`; };
+  const doneP = p => pv ? !!S.itPvDone?.[p] : !!(it.partDone?.[p] || (p === 0 && it.audioDone));
+  if (t.segment === "reading") body = (t.sections || []).map((s, si) => setHtml({s, si})).join("");
+  if (t.segment === "listening") { const gs = listenGroups(t);
+    body = `<style>.lpart fieldset:disabled input,.lpart fieldset:disabled label{opacity:.5;cursor:not-allowed}</style>` + gs.map((g, gi) => {
+      const playable = g.audio && !ytId(g.audio), fin = !playable || doneP(g.p), ready = gs.slice(0, gi).every(x => !x.audio || ytId(x.audio) || doneP(x.p)), locked = playable && t.lockAudio !== false && !fin;
+      const count = g.sets.reduce((c, x) => c + (x.s.questions || []).length, 0), first = n + 1;
+      return `<div class="lpart" style="margin-top:18px"><div class="card" style="background:var(--tint)"><h2 style="margin:0 0 2px;font-size:20px">${g.p ? `Part ${g.p}` : "Recording"}${count ? ` · Questions ${first}–${first + count - 1}` : ""}</h2>${g.p ? `<div class="small muted">${esc(LISTEN_PARTS[g.p - 1][1])}</div>` : ""}
+        ${!g.audio ? `<p class="small muted" style="margin:8px 0 0">No recording added for this part yet.</p>` : ytId(g.audio) ? `<div style="margin-top:10px">${mediaEmbed(g.audio, "audio")}</div>` : `<audio data-aud="${g.p}" preload="${ready ? "auto" : "none"}" src="${esc(audioSrc(g.audio))}"></audio>
+        <div class="frow" style="border:0;padding:10px 0 0;gap:12px;align-items:center"><button type="button" class="btn" data-play="${g.p}" ${fin || !ready ? "disabled" : ""}>${fin ? "✓ Recording finished" : ready ? `▶ Play ${g.p ? `Part ${g.p}` : "recording"}` : `🔒 Finish Part ${gs[gi - 1]?.p} first`}</button>
+          <div style="flex:1;min-width:120px;height:10px;background:var(--line);border-radius:6px;overflow:hidden"><div data-bar="${g.p}" style="height:100%;width:${fin ? 100 : 0}%;background:#2563eb"></div></div><span data-time="${g.p}" class="small" style="min-width:90px;text-align:right">${fin ? "Done" : "0:00"}</span></div>
+        <div class="hint">The recording plays once and can’t be skipped or replayed${t.lockAudio !== false ? "; these questions unlock when it ends" : ""}.${pv && !fin ? ` <button type="button" class="btn ghost sm" data-skip="${g.p}">Skip (preview only)</button>` : ""}</div><div class="err" data-aerr="${g.p}"></div>`}</div>
+        <fieldset data-pq="${g.p}" ${locked ? "disabled" : ""} style="border:0;padding:0;margin:0;min-width:0">${locked ? `<p class="small muted" style="margin:10px 2px 0">🔒 Read the questions now. You can answer them when the recording ends.</p>` : ""}${g.sets.map(setHtml).join("")}</fieldset></div>`; }).join(""); }
   if (t.segment === "writing") body = (t.tasks || []).map(k => `<div class="card" style="margin-top:14px"><h3>${esc(k.title)}</h3><div style="white-space:pre-wrap;line-height:1.55;margin:10px 0">${esc(k.prompt)}</div>${imgTag(k.imageUrl)}
     <textarea data-ans="${esc(k.id)}" style="min-height:320px;font-size:15px;line-height:1.6" spellcheck="false" placeholder="Write your answer here">${esc(a[k.id] || "")}</textarea>
     <div class="small muted" style="margin-top:6px"><span data-wc="${esc(k.id)}">${wordCount(a[k.id])}</span> words${k.minWords ? ` · write at least ${esc(k.minWords)}` : ""}</div></div>`).join("");
@@ -5467,11 +5491,7 @@ function renderITake(){
   return `<div class="pagehead"><div><h1>${esc(t.title)}</h1><p>${esc(segTxt(t.segment))} · ${esc(trackTxt(t.track))}${pv ? " · <b>Preview — nothing is saved</b>" : ""}</p></div>${t.minutes && !pv ? `<div class="card" style="padding:8px 14px;text-align:center"><div class="small muted">Time left</div><div id="itTimer" style="font-size:22px;font-weight:800">--:--</div></div>` : ""}</div>
   <form id="itForm" onsubmit="return false">
   ${t.instructions ? `<div class="banner" style="background:var(--tint);border-color:var(--line);color:var(--ink);white-space:pre-wrap">${esc(t.instructions)}</div>` : ""}
-  ${t.segment === "listening" ? (ytId(t.audioUrl) ? `<div class="card"><h3>Recording</h3><div style="margin-top:10px">${mediaEmbed(t.audioUrl, "audio")}</div></div>` : (() => { const fin = pv ? S.itPvAudio : it.audioDone;
-    return `<div class="card"><h3>Recording</h3><audio id="itAudio" preload="auto" src="${esc(audioSrc(t.audioUrl))}"></audio>
-    <div class="frow" style="border:0;padding:10px 0 0;gap:12px;align-items:center"><button type="button" class="btn" id="itPlay" ${fin ? "disabled" : ""}>${fin ? "✓ Recording finished" : "▶ Play recording"}</button>
-      <div style="flex:1;min-width:120px;height:10px;background:var(--line);border-radius:6px;overflow:hidden"><div id="itBar" style="height:100%;width:${fin ? 100 : 0}%;background:#2563eb"></div></div><span id="itTime" class="small" style="min-width:90px;text-align:right">${fin ? "Done" : "0:00"}</span></div>
-    <div class="hint">Use headphones. The recording plays once and can’t be skipped or replayed${t.lockAudio !== false ? "; the answer boxes unlock when it ends" : ""}.${pv && !fin ? ` <button type="button" class="btn ghost sm" id="itSkip">Skip (preview only)</button>` : ""}</div><div class="err" id="itAErr"></div></div>`; })()) : ""}
+  ${t.segment === "listening" ? `<p class="small muted" style="margin:4px 2px 0">Use headphones. Play each part in order.</p>` : ""}
   ${paper}${body}
   ${t.allowPdf ? `<div class="card" style="margin-top:14px"><h3>Attach a PDF</h3><p class="small muted" style="margin:6px 0">For example, a scan of handwritten answers. It is saved to Google Drive for your coach.</p>
     ${files.length ? `<ul class="small">${files.map(f => `<li>${fileLink(f)}</li>`).join("")}</ul>` : ""}<button type="button" class="btn ghost sm" id="itPdf" ${pv ? "disabled" : ""}>${S.itUp ? "Uploading…" : "+ Attach PDF"}</button></div>` : ""}
@@ -5481,7 +5501,7 @@ function renderITake(){
 let itTick = null;
 async function saveIt(silent){
   if (!S.it || S.itPreview || S.it.status !== "draft") return;
-  try { await B.update("ieltsSubmissions", S.it.id, {answers: S.it.answers, files: S.it.files || [], updatedAt: Date.now()}); S.itDirty = false; const el = $("#itSaved"); if (el) el.textContent = "Saved " + new Date().toLocaleTimeString("en-IN", {hour:"2-digit", minute:"2-digit"}); }
+  try { await B.update("ieltsSubmissions", S.it.id, {answers: S.it.answers, files: S.it.files || [], ...(S.it.partDone ? {partDone: S.it.partDone} : {}), ...(S.it.audioDone ? {audioDone: true} : {}), updatedAt: Date.now()}); S.itDirty = false; const el = $("#itSaved"); if (el) el.textContent = "Saved " + new Date().toLocaleTimeString("en-IN", {hour:"2-digit", minute:"2-digit"}); }
   catch(e){ if (!silent) toast("Could not save: " + e.message, 5000); }
 }
 async function submitIt(auto){
@@ -5504,15 +5524,16 @@ AFTER.itake = () => {
   const setA = el => { it.answers[el.dataset.ans] = el.value; S.itDirty = true; const wc = f.querySelector(`[data-wc="${el.dataset.ans}"]`); if (wc) wc.textContent = wordCount(el.value);
     const d = el.closest("details[data-set]"); if (d) { const c = d.querySelector("[data-setc]"), ids = [...new Set([...d.querySelectorAll("[data-ans]")].map(x => x.dataset.ans))]; c.textContent = `${ids.filter(id => String(it.answers[id] ?? "").trim()).length} of ${c.dataset.of} answered`; } };
   f.querySelectorAll("details[data-set]").forEach(d => d.addEventListener("toggle", () => { (S.itShut ||= {})[d.dataset.set] = !d.open; }));
-  const au = $("#itAudio");
-  if (au) { const fmt = x => isFinite(x) ? `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}` : "--:--";
-    const finish = async () => { if (pv) S.itPvAudio = true; else { it.audioDone = true; S.itDirty = true; await saveIt(true); } rerender(); };
-    au.addEventListener("timeupdate", () => { const b = $("#itBar"), tt = $("#itTime"); if (b && au.duration) b.style.width = (au.currentTime / au.duration * 100) + "%"; if (tt) tt.textContent = `${fmt(au.currentTime)} / ${fmt(au.duration)}`; });
-    au.addEventListener("ended", finish);
-    au.addEventListener("pause", () => { const b = $("#itPlay"); if (b && !au.ended && !(pv ? S.itPvAudio : it.audioDone)) { b.disabled = false; b.textContent = "▶ Continue recording"; } });
-    au.addEventListener("error", () => { const e = $("#itAErr"); if (e) e.textContent = "The recording couldn’t be loaded. Check your internet connection and reload the page; if it still fails, tell your coach."; });
-    $("#itPlay") && ($("#itPlay").onclick = async e => { e.target.disabled = true; e.target.textContent = "Playing…"; try { await au.play(); } catch(x){ e.target.disabled = false; e.target.textContent = "▶ Play recording"; $("#itAErr").textContent = "The browser blocked playback. Tap Play again."; } });
-    $("#itSkip") && ($("#itSkip").onclick = () => { S.itPvAudio = true; rerender(); }); }
+  const fmt = x => isFinite(x) ? `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}` : "--:--";
+  const isDone = p => pv ? !!S.itPvDone?.[p] : !!(it.partDone?.[p] || (p === "0" && it.audioDone));
+  const markDone = async p => { if (pv) (S.itPvDone ||= {})[p] = true; else { it.partDone = {...(it.partDone || {}), [p]: true}; if (p === "0") it.audioDone = true; S.itDirty = true; await saveIt(true); } rerender(); };
+  f.querySelectorAll("audio[data-aud]").forEach(au => { const p = au.dataset.aud, q = k => f.querySelector(`[data-${k}="${p}"]`);
+    au.addEventListener("timeupdate", () => { const b = q("bar"), tt = q("time"); if (b && au.duration) b.style.width = (au.currentTime / au.duration * 100) + "%"; if (tt) tt.textContent = `${fmt(au.currentTime)} / ${fmt(au.duration)}`; });
+    au.addEventListener("ended", () => markDone(p));
+    au.addEventListener("pause", () => { const b = q("play"); if (b && !au.ended && !isDone(p)) { b.disabled = false; b.textContent = "▶ Continue recording"; } });
+    au.addEventListener("error", () => { const e = q("aerr"); if (e) e.textContent = "The recording couldn’t be loaded. Check your internet connection and reload the page; if it still fails, tell your coach."; });
+    const pb = q("play"); if (pb) pb.onclick = async () => { if (pb.disabled) return; f.querySelectorAll("audio[data-aud]").forEach(o => { if (o !== au) o.pause(); }); pb.disabled = true; pb.textContent = "Playing…"; try { await au.play(); } catch(x){ pb.disabled = false; pb.textContent = "▶ Play"; q("aerr").textContent = "The browser blocked playback. Tap Play again."; } };
+    const sk = q("skip"); if (sk) sk.onclick = () => { au.pause(); markDone(p); }; });
   f.addEventListener("input", e => { if (e.target.dataset.ans) setA(e.target); });
   f.addEventListener("change", e => { if (e.target.dataset.ans) setA(e.target); });
   if (pv) return;
