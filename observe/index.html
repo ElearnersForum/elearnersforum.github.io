@@ -2710,7 +2710,7 @@ const ALERT_EMAIL = "info@elearnersforum.com";
 /* ===================================================================== */
 
 const COLS = ["clientTypes","locations","clients","stores","modules","questions","questionnaires","users","reports","settings","attendance"];
-const ICOLS = ["ieltsConfig","ieltsBatches","ieltsModules","ieltsTests","ieltsKeys","ieltsSubmissions","ieltsUploads"]; // IELTS app
+const ICOLS = ["ieltsConfig","ieltsBatches","ieltsModules","ieltsTests","ieltsKeys","ieltsSubmissions","ieltsUploads","ieltsViews"]; // IELTS app
 const ALLCOLS = [...COLS, ...ICOLS];
 const DB = {}; ALLCOLS.forEach(c => DB[c] = []);
 const S = { me:null, view:null, reportId:null, scMode:"client", scClient:"", scForm:"", scRange:"all", qMod:"", qFind:"", qQn:"", qSel:new Set(), scPerson:"", rf:{client:"",store:"",observer:"",status:""} };
@@ -3056,9 +3056,9 @@ async function FirebaseBackend(cfg){
         DB.users = [me];
         unsubs.push(F.onSnapshot(F.doc(fs,"users",me.id), d => { if (d.exists()) { mine = {...d.data(), id:d.id}; Object.assign(S.me, mine); setUsers(); fn(); } }, () => {}));
         if (me.role === "coach") unsubs.push(F.onSnapshot(F.query(F.collection(fs,"users"), F.where("role","==","student")), snap => { others = toRows(snap); setUsers(); fn(); }, snapErr("students")));
-        const cols = me.role === "coach" ? ICOLS : ["ieltsConfig","ieltsModules","ieltsTests","ieltsSubmissions","ieltsUploads"];
+        const cols = me.role === "coach" ? ICOLS : ["ieltsConfig","ieltsModules","ieltsTests","ieltsSubmissions","ieltsUploads","ieltsViews"];
         for (const c of cols) {
-          const q = me.role === "student" && (c === "ieltsSubmissions" || c === "ieltsUploads") ? F.query(F.collection(fs,c), F.where("studentPid","==",me.obsId)) : F.collection(fs,c);
+          const q = me.role === "student" && (c === "ieltsSubmissions" || c === "ieltsUploads" || c === "ieltsViews") ? F.query(F.collection(fs,c), F.where("studentPid","==",me.obsId)) : F.collection(fs,c);
           unsubs.push(F.onSnapshot(q, snap => { DB[c] = toRows(snap); fn(); }, snapErr(c)));
         }
         return;
@@ -3154,16 +3154,16 @@ const NAV = {
     ["Observer app", [["dashboard","Scorecards"],["reports","Reports"],["observers","Observers"],["stores","Stores & assignment"],["share","Share access"]]],
     ["Attendance app", [["attendance","Attendance"]]],
     ["Question library", [["questionnaires","Questionnaires"],["questions","Questions"],["modules","Modules"]]],
-    ["IELTS app", [["ibatches","Batches & access"],["isubs","Submissions"],["itestsA","Mock tests"],["imodsA","Course modules"],["idocsA","Student documents"],["ipeople","Coaches & students"],["isetup","IELTS settings"]]],
+    ["IELTS app", [["iprog","Progress"],["ibatches","Batches & access"],["isubs","Submissions"],["itestsA","Mock tests"],["imodsA","Course modules"],["idocsA","Student documents"],["ipeople","Coaches & students"],["isetup","IELTS settings"]]],
     ["Clients & places", [["clients","Clients"],["clientTypes","Client types"],["locations","Locations"]]],
     ["Account", [["profile","My profile"],["settings","Settings"]]]
   ],
   coach: [
-    ["IELTS app", [["ibatches","Batches & access"],["isubs","Submissions"],["itestsA","Mock tests"],["imodsA","Course modules"],["idocsA","Student documents"]]],
+    ["IELTS app", [["iprog","Progress"],["ibatches","Batches & access"],["isubs","Submissions"],["itestsA","Mock tests"],["imodsA","Course modules"],["idocsA","Student documents"]]],
     ["Account", [["profile","My profile"]]]
   ],
   student: [
-    ["My IELTS course", [["imods","Course modules"],["itests","Mock tests"],["imyres","My results"],["idocs","My documents"]]],
+    ["My IELTS course", [["iprog","My progress"],["imods","Course modules"],["itests","Mock tests"],["imyres","My results"],["idocs","My documents"]]],
     ["Account", [["profile","My profile"]]]
   ],
   observer: [
@@ -4976,6 +4976,9 @@ const wordCount = s => (String(s || "").trim().match(/\S+/g) || []).length;
 const roundHalf = x => Math.round(x * 2) / 2;
 const bandTxt = b => b === null || b === undefined || b === "" ? "—" : (+b).toFixed(1).replace(/\.0$/, "");
 const rerender = () => { S.forceRender = true; try { render(); } finally { S.forceRender = false; } };
+const attemptsOf = (testId, pid) => DB.ieltsSubmissions.filter(x => x.testId === testId && x.studentPid === pid).sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0));
+const attemptNo = x => x.attempt || (attemptsOf(x.testId, x.studentPid).findIndex(y => y.id === x.id) + 1) || 1;
+const attTxt = x => `Attempt ${attemptNo(x)}`;
 const activeSub = (testId, pid) => DB.ieltsSubmissions.filter(x => x.testId === testId && x.studentPid === pid && x.status !== "retake").sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0))[0];
 const subState = x => !x ? "Not started" : x.status === "draft" ? "In progress" : x.released ? "Result shared" : (x.band !== undefined && x.band !== null && x.band !== "") ? "Marked, not shared" : "Awaiting marking";
 const statePill = st => `<span class="pill ${st === "Result shared" ? "good" : st === "Awaiting marking" ? "low" : st === "In progress" || st === "Marked, not shared" ? "ok" : ""}">${esc(st)}</span>`;
@@ -5171,7 +5174,7 @@ function renderIBatch(){
       return `<div class="frow"><span style="flex:1;min-width:180px"><b>${esc(m.title)}</b><br><span class="small muted">${esc(segTxt(m.segment))} · ${esc(trackTxt(m.track))}</span></span>${toggle(on, `data-mu="${esc(m.id)}"`, ["Unlocked", "Locked"])}</div>`; }).join("") : `<p class="muted">No modules yet — add them under Course modules.</p>`}</div>
   </div>
   <div class="card" style="margin-top:16px"><h3>Students in this batch</h3>${studs.length ? `<table class="t" style="margin-top:8px"><thead><tr><th>Student</th><th>Submitted tests</th><th>Awaiting marking</th><th>Documents</th></tr></thead><tbody>${studs.map(u => { const subs = DB.ieltsSubmissions.filter(x => x.studentPid === u.obsId && x.status === "submitted");
-      return `<tr><td data-l="Student"><b>${esc(u.name)}</b> <span class="muted small">(${esc(u.username)})</span></td><td data-l="Submitted tests">${subs.length}</td><td data-l="Awaiting marking">${subs.filter(x => !x.released && (x.band === undefined || x.band === null || x.band === "")).length}</td><td data-l="Documents">${DB.ieltsUploads.filter(d => d.studentPid === u.obsId).length}</td></tr>`; }).join("")}</tbody></table>` : `<p class="muted">No students yet. Use Edit on the batch list to add them.</p>`}</div>`;
+      return `<tr><td data-l="Student"><b>${esc(u.name)}</b> <span class="muted small">(${esc(u.username)})</span></td><td data-l="Submitted tests">${subs.length}${subs.length ? ` <span class="small muted">(${new Set(subs.map(y => y.testId)).size} test(s))</span>` : ""}</td><td data-l="Awaiting marking">${subs.filter(x => !x.released && (x.band === undefined || x.band === null || x.band === "")).length}</td><td data-l="Documents">${DB.ieltsUploads.filter(d => d.studentPid === u.obsId).length}</td></tr>`; }).join("")}</tbody></table>` : `<p class="muted">No students yet. Use Edit on the batch list to add them.</p>`}</div>`;
 }
 AFTER.ibatch = () => {
   document.querySelectorAll("[data-v2]").forEach(x => x.onclick = () => go(x.dataset.v2));
@@ -5222,9 +5225,50 @@ function renderIMods(){ // student
   const ms = DB.ieltsModules.filter(m => visibleToMe(m.unlockedBatchIds)).sort(sortTitle);
   return `<div class="pagehead"><div><h1>Course modules</h1><p>Your lessons and materials. New modules appear here as your coach delivers them.</p></div></div>
   ${ms.length ? `<div class="grid g2">${ms.map(m => `<div class="card"><span class="pill">${esc(segTxt(m.segment))}</span><h3 style="margin:8px 0 4px">${esc(m.title)}</h3>${m.description ? `<p class="small" style="white-space:pre-wrap;margin:6px 0">${esc(m.description)}</p>` : ""}
-    ${(m.resources || []).length ? `<div class="btnrow" style="margin-top:10px">${m.resources.map(r => `<a class="btn ghost sm" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.label)} ↗</a>`).join("")}</div>` : ""}</div>`).join("")}</div>`
+    ${(m.resources || []).length ? `<div class="btnrow" style="margin-top:10px">${m.resources.map(r => `<a class="btn ghost sm" href="${esc(r.url)}" target="_blank" rel="noopener" data-mopen="${esc(m.id)}">${esc(r.label)} ↗</a>`).join("")}</div>` : ""}</div>`).join("")}</div>`
   : `<div class="card empty">No modules unlocked yet. Your coach will unlock them as the course goes on.</div>`}`;
 }
+
+AFTER.imods = () => document.querySelectorAll("[data-mopen]").forEach(a => a.addEventListener("click", () => logModuleOpen(a.dataset.mopen)));
+const viewId = (pid, mid) => `${pid}_${mid}`;
+const opensOf = (pid, mid) => +(byId("ieltsViews", viewId(pid, mid))?.count || 0);
+function logModuleOpen(mid){ const id = viewId(S.me.obsId, mid), me = byId("users", S.me.id) || S.me;
+  B.set("ieltsViews", id, {studentPid: S.me.obsId, studentName: me.name, moduleId: mid, count: opensOf(S.me.obsId, mid) + 1, lastAt: Date.now(), ...(opensOf(S.me.obsId, mid) ? {} : {firstAt: Date.now()})}).catch(e => console.warn(e)); }
+
+/* =================== progress: attempt counts =================== */
+const doneAttempts = (tid, pid) => attemptsOf(tid, pid).filter(y => y.status !== "draft");
+const bestBand = xs => { const b = xs.map(y => y.released || isTeacher() ? (y.band ?? (isLR(y.segment) ? y.autoBand : null)) : null).filter(v => v !== null && v !== undefined && v !== "").map(Number); return b.length ? Math.max(...b) : null; };
+function renderIProg(){
+  if (S.me.role === "student") {
+    const pid = S.me.obsId, ts = testsSorted().filter(t => visibleToMe(t.visibleBatchIds) || attemptsOf(t.id, pid).length), ms = DB.ieltsModules.filter(m => visibleToMe(m.unlockedBatchIds)).sort(sortTitle);
+    const segTot = I_SEGS.map(([k, l]) => [l, DB.ieltsSubmissions.filter(y => y.studentPid === pid && y.segment === k && y.status !== "draft").length]);
+    return `<div class="pagehead"><div><h1>My progress</h1><p>How many times you have attempted each mock test and opened each module.</p></div></div>
+    <div class="grid g2" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">${segTot.map(([l, n]) => `<div class="card" style="text-align:center"><div class="small muted">${esc(l)} attempts</div><div style="font-size:30px;font-weight:800">${n}</div></div>`).join("")}</div>
+    <div class="card" style="margin-top:14px"><h3>Mock tests</h3>${ts.length ? `<table class="t" style="margin-top:8px"><thead><tr><th>Test</th><th>Section</th><th>Attempts</th><th>Latest band</th><th>Best band</th></tr></thead><tbody>${ts.map(t => { const xs = doneAttempts(t.id, pid), rel = xs.filter(y => y.released);
+      return `<tr><td data-l="Test"><b>${esc(t.title)}</b></td><td data-l="Section">${esc(segTxt(t.segment))}</td><td data-l="Attempts"><b>${xs.length}</b></td><td data-l="Latest band">${rel.length ? bandTxt(rel.at(-1).band) : "—"}</td><td data-l="Best band">${bandTxt(bestBand(xs))}</td></tr>`; }).join("")}</tbody></table>` : `<p class="muted">No mock tests open yet.</p>`}</div>
+    <div class="card" style="margin-top:14px"><h3>Course modules</h3>${ms.length ? `<table class="t" style="margin-top:8px"><thead><tr><th>Module</th><th>Section</th><th>Times opened</th><th>Last opened</th></tr></thead><tbody>${ms.map(m => { const v = byId("ieltsViews", viewId(pid, m.id));
+      return `<tr><td data-l="Module"><b>${esc(m.title)}</b></td><td data-l="Section">${esc(segTxt(m.segment))}</td><td data-l="Times opened"><b>${v?.count || 0}</b></td><td data-l="Last opened">${v?.lastAt ? fmtDT(v.lastAt) : "—"}</td></tr>`; }).join("")}</tbody></table>` : `<p class="muted">No modules unlocked yet.</p>`}</div>`;
+  }
+  const bs = iBatches(), f = S.pf ||= {batch: ""}; if (f.batch && !bs.some(b => b.id === f.batch)) f.batch = "";
+  const b = byId("ieltsBatches", f.batch), pids = f.batch ? (b?.studentPids || []) : [...new Set(bs.flatMap(x => x.studentPids || []))].concat(S.me.role === "admin" ? ieltsUsers("student").map(u => u.obsId) : []);
+  const studs = [...new Set(pids)].map(pidUser).filter(Boolean).sort(sortName);
+  const inScope = x => !f.batch || !b || !x.track || x.track === "both" || b.track === "both" || x.track === b.track;
+  const ts = testsSorted().filter(t => inScope(t) && (!f.batch || (t.visibleBatchIds || []).includes(f.batch) || studs.some(u => attemptsOf(t.id, u.obsId).length)));
+  const ms = [...DB.ieltsModules].sort(sortTitle).filter(m => inScope(m) && (!f.batch || (m.unlockedBatchIds || []).includes(f.batch)));
+  const cell = (n, sub, l = "") => `<td data-l="${esc(l)}" style="text-align:center">${n ? `<b>${n}</b>${sub ? `<div class="small muted">${sub}</div>` : ""}` : `<span class="muted">0</span>`}</td>`;
+  const head = (xs, key) => xs.map(x => `<th style="min-width:110px;text-align:center;white-space:normal" title="${esc(x[key])}">${esc(x[key])}<div class="small muted" style="font-weight:400">${esc(segTxt(x.segment))}</div></th>`).join("");
+  const tTot = t => studs.reduce((s, u) => s + doneAttempts(t.id, u.obsId).length, 0), mTot = m => studs.reduce((s, u) => s + opensOf(u.obsId, m.id), 0);
+  return `<div class="pagehead"><div><h1>Progress</h1><p>Attempts by each student at each mock test, and how often each opened each module. Best band shown under the count.</p></div></div>
+  <div class="card" style="padding:12px 16px"><label class="f" style="margin-top:0" for="pfB">Batch</label><select id="pfB" style="max-width:360px"><option value="">${S.me.role === "admin" ? "All students" : "All my batches"}</option>${bs.map(x => `<option value="${esc(x.id)}" ${x.id === f.batch ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
+  ${!studs.length ? `<div class="card empty" style="margin-top:14px">No students in ${f.batch ? "this batch" : "your batches"} yet.</div>` : `
+  <div class="card" style="margin-top:14px"><h3>Mock test attempts</h3>${ts.length ? `<div style="margin-top:8px;overflow-x:auto"><table class="t"><thead><tr><th>Student</th><th style="text-align:center">Total</th>${head(ts, "title")}</tr></thead><tbody>
+    ${studs.map(u => { const all = ts.map(t => doneAttempts(t.id, u.obsId)); return `<tr><td data-l="Student"><b>${esc(u.name)}</b></td><td data-l="Total attempts" style="text-align:center"><b>${all.reduce((s, x) => s + x.length, 0)}</b></td>${all.map((xs, i) => cell(xs.length, xs.length && bestBand(xs) !== null ? "best " + bandTxt(bestBand(xs)) : "", ts[i].title)).join("")}</tr>`; }).join("")}
+    <tr style="background:var(--tint)"><td data-l="Student"><b>All students</b></td><td data-l="Total attempts" style="text-align:center"><b>${ts.reduce((s, t) => s + tTot(t), 0)}</b></td>${ts.map(t => cell(tTot(t), "", t.title)).join("")}</tr></tbody></table></div>` : `<p class="muted">No mock tests yet.</p>`}</div>
+  <div class="card" style="margin-top:14px"><h3>Module opens</h3>${ms.length ? `<div style="margin-top:8px;overflow-x:auto"><table class="t"><thead><tr><th>Student</th><th style="text-align:center">Total</th>${head(ms, "title")}</tr></thead><tbody>
+    ${studs.map(u => { const all = ms.map(m => opensOf(u.obsId, m.id)); return `<tr><td data-l="Student"><b>${esc(u.name)}</b></td><td data-l="Total opens" style="text-align:center"><b>${all.reduce((s, n) => s + n, 0)}</b></td>${all.map((n, i) => cell(n, "", ms[i].title)).join("")}</tr>`; }).join("")}
+    <tr style="background:var(--tint)"><td data-l="Student"><b>All students</b></td><td data-l="Total opens" style="text-align:center"><b>${ms.reduce((s, m) => s + mTot(m), 0)}</b></td>${ms.map(m => cell(mTot(m), "", m.title)).join("")}</tr></tbody></table></div><div class="hint">Counted each time a student opens a module’s material from the app.</div>` : `<p class="muted">No modules ${f.batch ? "unlocked for this batch" : "yet"}.</p>`}</div>`}`;
+}
+AFTER.iprog = () => { const s = $("#pfB"); if (s) s.onchange = () => { S.pf.batch = s.value; render(); }; };
 
 /* =================== mock tests: list & builder =================== */
 function renderITestsA(){
@@ -5347,19 +5391,21 @@ AFTER.itedit = () => {
 /* =================== student: mock tests, taking a test =================== */
 function renderITests(){
   const ts = testsSorted().filter(t => visibleToMe(t.visibleBatchIds));
-  const card = t => { const x = activeSub(t.id, S.me.obsId), st = subState(x);
+  const card = t => { const all = attemptsOf(t.id, S.me.obsId), x = all.at(-1), draft = all.find(y => y.status === "draft"), done = all.filter(y => y.status !== "draft"), st = draft ? "In progress" : subState(x);
     return `<div class="card"><div class="frow" style="border:0;padding:0"><span class="pill">${esc(segTxt(t.segment))}</span>${statePill(st)}</div><h3 style="margin:8px 0 4px">${esc(t.title)}</h3>
       <p class="small muted">${esc(trackTxt(t.track))}${t.minutes ? ` · ${esc(t.minutes)} minutes` : ""}${isLR(t.segment) ? ` · ${allQs(t).length} questions` : t.segment === "writing" ? ` · ${(t.tasks || []).length} task(s)` : ` · ${(t.parts || []).length} part(s)`}</p>
-      <div class="btnrow" style="margin-top:10px">${!x ? `<button class="btn sm" data-tstart="${esc(t.id)}">Start test</button>` : x.status === "draft" ? `<button class="btn sm" data-tcont="${esc(x.id)}">Continue</button>` : `<button class="btn ghost sm" data-tres="${esc(x.id)}">View submission</button>`}</div></div>`; };
+      ${done.length ? `<p class="small" style="margin:4px 0 0">${done.length} attempt(s)${done.some(y => y.released) ? ` · best band <b>${bandTxt(Math.max(...done.filter(y => y.released).map(y => +y.band)))}</b>` : ""}</p>` : ""}
+      <div class="btnrow" style="margin-top:10px">${draft ? `<button class="btn sm" data-tcont="${esc(draft.id)}">Continue attempt ${attemptNo(draft)}</button>` : `<button class="btn sm" data-tstart="${esc(t.id)}">${done.length ? "Take again" : "Start test"}</button>`}${done.length ? `<button class="btn ghost sm" data-tres="${esc(done.at(-1).id)}">Last result</button>` : ""}</div></div>`; };
   return `<div class="pagehead"><div><h1>Mock tests</h1><p>Tests your coach has opened for you. Your answers save as you go.</p></div></div>
   ${ts.length ? I_SEGS.map(([k, l]) => { const g = ts.filter(t => t.segment === k); return g.length ? `<h2 style="margin:14px 0 10px">${esc(l)}</h2><div class="grid g2">${g.map(card).join("")}</div>` : ""; }).join("")
   : `<div class="card empty">No mock tests are open for you yet. Your coach will make them visible when it’s time.</div>`}`;
 }
 AFTER.itests = () => {
   document.querySelectorAll("[data-tstart]").forEach(b => b.onclick = async () => { const t = byId("ieltsTests", b.dataset.tstart);
-    if (!await confirmBox("Start test", `Start <b>${esc(t.title)}</b> now?${t.minutes ? `<br><br>You have <b>${esc(t.minutes)} minutes</b>. The timer keeps running if you leave the page, and the test is submitted automatically when time is up.` : ""}`, "Start", "")) return;
+    const prev = attemptsOf(t.id, S.me.obsId).filter(y => y.status !== "draft").length;
+    if (!await confirmBox(prev ? `Attempt ${prev + 1}` : "Start test", `Start <b>${esc(t.title)}</b>${prev ? ` again (attempt ${prev + 1})` : ""} now?${prev ? " Your earlier attempts and results are kept." : ""}${t.minutes ? `<br><br>You have <b>${esc(t.minutes)} minutes</b>. The timer keeps running if you leave the page, and the test is submitted automatically when time is up.` : ""}`, "Start", "")) return;
     b.disabled = true; const me = byId("users", S.me.id) || S.me, now = Date.now();
-    const rec = {testId: t.id, testTitle: t.title, segment: t.segment, track: t.track, minutes: +t.minutes || 0, studentPid: S.me.obsId, studentUid: S.me.id, studentName: me.name, studentUsername: me.username, batchIds: myBatchIds(), status: "draft", startedAt: now, updatedAt: now, answers: {}, files: []};
+    const rec = {testId: t.id, testTitle: t.title, segment: t.segment, track: t.track, minutes: +t.minutes || 0, studentPid: S.me.obsId, studentUid: S.me.id, studentName: me.name, studentUsername: me.username, batchIds: myBatchIds(), attempt: attemptsOf(t.id, S.me.obsId).length + 1, status: "draft", startedAt: now, updatedAt: now, answers: {}, files: []};
     try { const id = await B.add("ieltsSubmissions", rec); go("itake", {it: {...rec, id}, itPreview: ""}); } catch(e){ toast(e.message, 5000); b.disabled = false; } });
   document.querySelectorAll("[data-tcont]").forEach(b => b.onclick = () => { const x = byId("ieltsSubmissions", b.dataset.tcont); go("itake", {it: JSON.parse(JSON.stringify(x)), itPreview: ""}); });
   document.querySelectorAll("[data-tres]").forEach(b => b.onclick = () => go("iresult", {res: b.dataset.tres}));
@@ -5461,7 +5507,7 @@ function renderIMyRes(){
   const xs = DB.ieltsSubmissions.filter(x => x.studentPid === S.me.obsId && x.status !== "retake").sort((a, b) => (b.submittedAt || b.startedAt || 0) - (a.submittedAt || a.startedAt || 0));
   return `<div class="pagehead"><div><h1>My results</h1><p>Your submitted tests, bands and your coach’s feedback.</p></div></div>
   ${xs.length ? `<table class="t"><thead><tr><th>Test</th><th>Section</th><th>Date</th><th>Band</th><th>Status</th><th></th></tr></thead><tbody>${xs.map(x => { const st = subState(x);
-    return `<tr><td data-l="Test"><b>${esc(x.testTitle)}</b></td><td data-l="Section">${esc(segTxt(x.segment))}</td><td data-l="Date">${fmtDate(x.submittedAt || x.startedAt)}</td>
+    return `<tr><td data-l="Test"><b>${esc(x.testTitle)}</b><div class="small muted">${attTxt(x)}</div></td><td data-l="Section">${esc(segTxt(x.segment))}</td><td data-l="Date">${fmtDate(x.submittedAt || x.startedAt)}</td>
     <td data-l="Band">${x.released ? `<b style="font-size:18px">${bandTxt(x.band)}</b>` : "—"}</td><td data-l="Status">${statePill(st === "Marked, not shared" ? "Awaiting marking" : st)}</td>
     <td class="act">${x.status === "draft" ? `<button class="btn sm" data-tcont="${esc(x.id)}">Continue</button>` : `<button class="btn ghost sm" data-tres="${esc(x.id)}">Open</button>`}</td></tr>`; }).join("")}</tbody></table>`
   : `<div class="card empty">No tests taken yet. Open Mock tests to start one.</div>`}`;
@@ -5489,7 +5535,7 @@ function critView(x){ const c = CRIT[x.segment]; if (!c || !x.criteria) return "
 function renderIResult(){
   const x = byId("ieltsSubmissions", S.res); if (!x) return `<div class="card empty">Loading… <button class="btn ghost sm" data-v2="imyres">My results</button></div>`;
   const t = byId("ieltsTests", x.testId);
-  return `<div class="pagehead"><div><h1>${esc(x.testTitle)}</h1><p>${esc(segTxt(x.segment))} · submitted ${fmtDT(x.submittedAt)}</p></div><button class="btn ghost" data-v2="imyres">← My results</button></div>
+  return `<div class="pagehead"><div><h1>${esc(x.testTitle)}</h1><p>${esc(segTxt(x.segment))} · ${attTxt(x)} · submitted ${fmtDT(x.submittedAt)}</p></div><button class="btn ghost" data-v2="imyres">← My results</button></div>
   ${x.released ? `<div class="card" style="text-align:center"><div class="small muted">Band</div><div style="font-size:44px;font-weight:800;line-height:1.1">${bandTxt(x.band)}</div>${isLR(x.segment) && x.total ? `<div class="small muted">${esc(x.raw)} / ${esc(x.total)} correct</div>` : ""}</div>
     ${x.feedback ? `<div class="card" style="margin-top:14px"><h3>Feedback from your coach</h3><div style="white-space:pre-wrap;line-height:1.6;margin-top:8px">${esc(x.feedback)}</div></div>` : ""}${critView(x) ? `<div class="card" style="margin-top:14px"><h3>Band by criterion</h3>${critView(x)}</div>` : ""}`
   : `<div class="banner" style="background:var(--tint);border-color:var(--line);color:var(--ink)"><b>Submitted.</b> Your coach will review it and share your band and feedback here.</div>`}
@@ -5507,12 +5553,12 @@ function renderISubs(){
   if (f.state) xs = xs.filter(x => subState(x) === f.state);
   xs.sort((a, b) => (b.submittedAt || b.updatedAt || 0) - (a.submittedAt || a.updatedAt || 0));
   const states = ["Awaiting marking", "Marked, not shared", "Result shared", "In progress"];
-  return `<div class="pagehead"><div><h1>Submissions</h1><p>Listening and Reading are marked against your answer key automatically. Add bands and feedback, then share the result with the student.</p></div></div>
+  return `<div class="pagehead"><div><h1>Submissions</h1><p>Every attempt is listed. Listening and Reading are marked against your answer key automatically. Add bands and feedback, then share the result with the student.</p></div></div>
   <div class="card" style="padding:12px 16px"><div class="grid g2" style="gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
     <div><label class="f" style="margin-top:0" for="sfB">Batch</label><select id="sfB"><option value="">All my batches</option>${bs.map(b => `<option value="${esc(b.id)}" ${b.id === f.batch ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></div>
     <div><label class="f" style="margin-top:0" for="sfS">Section</label><select id="sfS"><option value="">All</option>${optList(I_SEGS, f.seg)}</select></div>
     <div><label class="f" style="margin-top:0" for="sfT">Status</label><select id="sfT"><option value="">All</option>${states.map(s => `<option ${s === f.state ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div></div></div>
-  ${xs.length ? `<table class="t" style="margin-top:12px"><thead><tr><th>Student</th><th>Test</th><th>Submitted</th><th>Score / band</th><th>Status</th><th></th></tr></thead><tbody>${xs.map(x => `<tr><td data-l="Student"><b>${esc(x.studentName)}</b></td><td data-l="Test">${esc(x.testTitle)}<div class="small muted">${esc(segTxt(x.segment))}</div></td>
+  ${xs.length ? `<table class="t" style="margin-top:12px"><thead><tr><th>Student</th><th>Test</th><th>Submitted</th><th>Score / band</th><th>Status</th><th></th></tr></thead><tbody>${xs.map(x => `<tr><td data-l="Student"><b>${esc(x.studentName)}</b></td><td data-l="Test">${esc(x.testTitle)}<div class="small muted">${esc(segTxt(x.segment))} · ${attTxt(x)}</div></td>
     <td data-l="Submitted">${x.submittedAt ? fmtDT(x.submittedAt) : `<span class="muted">started ${fmtDT(x.startedAt)}</span>`}</td>
     <td data-l="Score / band">${isLR(x.segment) && x.autoMarked ? `${esc(x.raw)}/${esc(x.total)} · ` : ""}${bandTxt(x.band ?? (isLR(x.segment) ? x.autoBand : null))}</td><td data-l="Status">${statePill(subState(x))}</td>
     <td class="act">${x.status === "draft" ? "" : `<button class="btn sm" data-mk="${esc(x.id)}">${subState(x) === "Awaiting marking" ? "Mark" : "Open"}</button>`}</td></tr>`).join("")}</tbody></table>`
@@ -5527,7 +5573,7 @@ function renderIMark(){
   const t = byId("ieltsTests", x.testId), key = byId("ieltsKeys", x.testId)?.answers || {}, c = CRIT[x.segment];
   const lr = isLR(x.segment), m = lr && t ? markLR(t, key, x.answers) : null, sug = m ? suggestBand(t.segment, t.track, m.raw, m.total) : null;
   const critIn = (pre, v) => `<div class="grid g2" style="gap:8px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">${c.map(([k, l]) => `<div><label class="f" style="margin-top:4px">${esc(l)}</label><input type="number" min="0" max="9" step="0.5" data-cr="${pre}${k}" value="${esc(v?.[k] ?? "")}"></div>`).join("")}</div>`;
-  return `<div class="pagehead"><div><h1>${esc(x.studentName)}</h1><p>${esc(x.testTitle)} · ${esc(segTxt(x.segment))} · submitted ${fmtDT(x.submittedAt)}${x.autoSubmitted ? " (time ran out)" : ""}</p></div><button class="btn ghost" data-v2="isubs">← Submissions</button></div>
+  return `<div class="pagehead"><div><h1>${esc(x.studentName)}</h1><p>${esc(x.testTitle)} · ${esc(segTxt(x.segment))} · ${attTxt(x)} · submitted ${fmtDT(x.submittedAt)}${x.autoSubmitted ? " (time ran out)" : ""}</p></div><button class="btn ghost" data-v2="isubs">← Submissions</button></div>
   <form id="mkForm" onsubmit="return false"><div class="grid g2" style="align-items:start;grid-template-columns:minmax(0,3fr) minmax(280px,2fr)">
   <div class="card"><h3>Answers</h3>${t ? "" : `<p class="small muted">This test has been deleted; showing the saved answers only.</p>`}${answersView(x, t, {teacher: true, key})}${filesView(x)}</div>
   <div class="card" style="position:sticky;top:calc(var(--toph,60px) + 12px)"><h3>Marking</h3>
@@ -5541,7 +5587,7 @@ function renderIMark(){
     <div class="err" id="mkErr"></div>
     <div class="btnrow" style="margin-top:12px"><button type="button" class="btn" id="mkRel">${x.released ? "Save (result stays shared)" : "Save & share with student"}</button><button type="button" class="btn ghost" id="mkSave">${x.released ? "Save & un-share" : "Save without sharing"}</button></div>
     <p class="small muted" style="margin-top:10px">${x.released ? `Shared with the student ${fmtDT(x.releasedAt)}${x.markedBy ? ` · marked by ${esc(x.markedBy)}` : ""}.` : "The student sees the band and feedback only after you share it."}</p>
-    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><button type="button" class="btn ghost sm" id="mkRetake">Allow a retake</button><div class="hint">Keeps this attempt on record and lets the student start the test again.</div>
+    ${(() => { const all = attemptsOf(x.testId, x.studentPid).filter(y => y.status !== "draft"); return all.length > 1 ? `<hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><h4 style="margin:0 0 6px">All attempts at this test</h4>${all.map(y => `<div class="frow" style="padding:6px 0"><span style="flex:1">${attTxt(y)} · ${fmtDate(y.submittedAt)}</span><b style="margin-right:8px">${bandTxt(y.band ?? (isLR(y.segment) ? y.autoBand : null))}</b>${y.id === x.id ? `<span class="pill">Open</span>` : `<button type="button" class="btn ghost sm" data-mkgo="${esc(y.id)}">Open</button>`}</div>`).join("")}` : ""; })()}
   </div></div></form>`;
 }
 AFTER.imark = () => {
@@ -5562,8 +5608,7 @@ AFTER.imark = () => {
     try { await B.update("ieltsSubmissions", x.id, patch); S.mkDirty = false; toast(release ? "Saved and shared with the student ✓" : "Saved — not shared yet"); go("isubs"); } catch(e){ er.textContent = e.message; btn.disabled = false; } };
   $("#mkRel").onclick = e => save(true, e.target);
   $("#mkSave").onclick = e => save(false, e.target);
-  $("#mkRetake").onclick = async () => { if (!await confirmBox("Allow a retake", `Let <b>${esc(x.studentName)}</b> take <b>${esc(x.testTitle)}</b> again? This attempt stays on record but no longer shows on their results.`, "Allow retake", "")) return;
-    await B.update("ieltsSubmissions", x.id, {status: "retake", retakeAt: Date.now(), retakeBy: S.me.name, prevStatus: x.status}); S.mkDirty = false; toast("Retake allowed"); go("isubs"); };
+  document.querySelectorAll("[data-mkgo]").forEach(b => b.onclick = async () => { if (!S.mkDirty || await confirmBox("Leave without saving?", "Your marks and feedback are not saved yet.", "Leave")) { S.mkDirty = false; go("imark", {mk: b.dataset.mkgo}); } });
 };
 
 /* =================== documents =================== */
@@ -5676,6 +5721,11 @@ service cloud.firestore {
         && !request.resource.data.keys().hasAny(markingKeys()));
       allow delete: if isAdmin();
     }
+    match /ieltsViews/{id} {
+      allow read: if isTeacher() || (isStudent() && resource.data.studentPid == me().obsId);
+      allow create, update: if isStudent() && request.resource.data.studentPid == me().obsId && id == me().obsId + '_' + request.resource.data.moduleId;
+      allow delete: if isAdmin();
+    }
     match /ieltsUploads/{id} {
       allow read: if isTeacher() || (isStudent() && resource.data.studentPid == me().obsId);
       allow create: if isStudent() && request.resource.data.studentPid == me().obsId;
@@ -5716,11 +5766,11 @@ AFTER.isetup = () => {
 };
 
 /* ---------- routing ---------- */
-const IVIEWS = { ipeople:renderIPeople, ibatches:renderIBatches, ibatch:renderIBatch, imodsA:renderIModsA, itestsA:renderITestsA, itedit:renderITEdit, isubs:renderISubs, imark:renderIMark,
+const IVIEWS = { iprog:renderIProg, ipeople:renderIPeople, ibatches:renderIBatches, ibatch:renderIBatch, imodsA:renderIModsA, itestsA:renderITestsA, itedit:renderITEdit, isubs:renderISubs, imark:renderIMark,
   idocsA:renderIDocsA, isetup:renderISetup, imods:renderIMods, itests:renderITests, itake:renderITake, imyres:renderIMyRes, iresult:renderIResult, idocs:renderIDocs };
 const IVIEW_PARENT = {ibatch:"ibatches", itedit:"itestsA", imark:"isubs", itake:"itests", iresult:"imyres"};
 const IKEEP = { itake: () => !!$("#itForm"), itedit: () => !!$("#edForm"), imark: () => !!$("#mkForm") && S.mkDirty };
-const IROLE = { ipeople:["admin"], isetup:["admin"], ibatches:["admin","coach"], ibatch:["admin","coach"], imodsA:["admin","coach"], itestsA:["admin","coach"], itedit:["admin","coach"], isubs:["admin","coach"], imark:["admin","coach"], idocsA:["admin","coach"],
+const IROLE = { iprog:["admin","coach","student"], ipeople:["admin"], isetup:["admin"], ibatches:["admin","coach"], ibatch:["admin","coach"], imodsA:["admin","coach"], itestsA:["admin","coach"], itedit:["admin","coach"], isubs:["admin","coach"], imark:["admin","coach"], idocsA:["admin","coach"],
   imods:["student"], itests:["student"], imyres:["student"], iresult:["student"], idocs:["student"], itake:["student","admin","coach"] };
 for (const k of Object.keys(IVIEWS)) { const fn = IVIEWS[k]; IVIEWS[k] = () => (IROLE[k] || []).includes(S.me?.role) ? fn() : `<div class="card empty">This page isn’t available for your sign-in.</div>`; }
 
