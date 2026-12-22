@@ -6364,19 +6364,55 @@ window.addEventListener("beforeunload", () => { if (S.view === "itake" && S.itDi
 
 /* =================== results (student) =================== */
 function renderIMyRes(){
-  const xs = DB.ieltsSubmissions.filter(x => x.studentPid === S.me.obsId && x.status !== "retake").sort((a, b) => (b.submittedAt || b.startedAt || 0) - (a.submittedAt || a.startedAt || 0));
-  const card = DB.ieltsCards.find(c => c.studentPid === S.me.obsId);
-  return `<div class="pagehead"><div><h1>My results</h1><p>Your band score card, submitted tests and your coach’s feedback.</p></div></div>
-  <div style="margin-bottom:16px">${card?.json ? scoreCardHtml(JSON.parse(card.json), {sharedAt: card.sharedAt}) : `<div class="card" style="display:flex;gap:12px;align-items:center"><span style="font-size:26px">🎓</span><div><b>Your IELTS Band Score Card</b><div class="small muted">Your coach will share it here once your tests are marked.</div></div></div>`}</div>
-  ${xs.length ? `<table class="t"><thead><tr><th>Test</th><th>Section</th><th>Date</th><th>Result</th><th>Status</th><th></th></tr></thead><tbody>${xs.map(x => { const st = subState(x);
-    return `<tr><td data-l="Test"><b>${esc(x.testTitle)}</b><div class="small muted">${attTxt(x)}</div></td><td data-l="Section">${esc(segTxt(x.segment))}</td><td data-l="Date">${fmtDate(x.submittedAt || x.startedAt)}</td>
-    <td data-l="Result">${x.released ? `<b style="font-size:18px">${bandTxt(x.band)}</b>` : isLR(x.segment) && x.autoMarked ? `<b>${esc(x.raw)} / ${esc(x.total)}</b>` : "—"}</td><td data-l="Status">${statePill(st === "Marked, not shared" ? "Awaiting marking" : st)}</td>
-    <td class="act">${x.status === "draft" ? `<button class="btn sm" data-tcont="${esc(x.id)}">Continue</button>` : `<button class="btn ghost sm" data-tres="${esc(x.id)}">Open</button>`}</td></tr>`; }).join("")}</tbody></table>`
-  : `<div class="card empty">No tests taken yet. Open Mock tests to start one.</div>`}`;
+  const all = DB.ieltsSubmissions.filter(x => x.studentPid === S.me.obsId && x.status !== "retake").sort((a, b) => (b.submittedAt || b.startedAt || 0) - (a.submittedAt || a.startedAt || 0));
+  const card = DB.ieltsCards.find(c => c.studentPid === S.me.obsId), fseg = S.myrSeg || "", open = S.myrOpen ||= {};
+  const xs = all.filter(x => !fseg || x.segment === fseg);
+  const lrBand = x => { if (!x.autoMarked) return null; const t = byId("ieltsTests", x.testId); const b = x.autoBand ?? suggestBand(x.segment, t?.track || x.track, +x.raw, +x.total); return b === null || b === undefined ? null : +b; };
+  const bandOf = x => isLR(x.segment) ? lrBand(x) : x.released && x.band !== undefined && x.band !== "" && x.band !== null ? +x.band : null;
+  const crBox = (label, v) => `<div class="mrcr"><span>${esc(label)}</span><b>${v === undefined || v === null || v === "" ? "—" : bandTxt(v)}</b></div>`;
+  const detail = x => { const t = byId("ieltsTests", x.testId);
+    if (x.status === "draft") return `<p class="small muted" style="margin:0">You haven't submitted this test yet.</p>`;
+    if (isLR(x.segment)) { if (!x.autoMarked) return `<p class="small muted" style="margin:0">Being marked — check back shortly.</p>`;
+      const qs = t ? allQs(t) : [], m = x.marks || {}, a = x.answers || {}, wrong = qs.map((q, i) => ({q, n: i + 1})).filter(({q}) => !m[q.id]), b = lrBand(x), blanks = wrong.filter(({q}) => !hasAns(a[q.id])).length;
+      const ans = q => { const v = a[q.id]; if (!hasAns(v)) return `<span class="muted">left blank</span>`; const o = q.type === "mcq" ? optLetters(q).find(([L]) => L === v) : null; return esc(v) + (o ? ` · ${esc(o[1])}` : ""); };
+      return `<div class="mrstats"><div><span>Correct</span><b>${esc(x.raw)} / ${esc(x.total)}</b></div><div><span>Band</span><b>${b === null ? "—" : bandTxt(b)}</b>${+x.total !== 40 ? `<small>estimate</small>` : ""}</div><div><span>Mistakes</span><b>${wrong.length}</b>${blanks ? `<small>${blanks} left blank</small>` : ""}</div></div>
+        ${wrong.length ? `<h4 style="margin:14px 0 6px">Questions to review</h4><div class="mrwrong">${wrong.map(({q, n}) => `<div class="mrw"><span class="mrn">Q${n}</span><div><div class="small">${esc(q.prompt || "")}</div><div class="small" style="margin-top:3px"><span class="muted">Your answer:</span> <b style="color:#b91c1c">${ans(q)}</b></div></div></div>`).join("")}</div>` : `<p style="margin:12px 0 0"><b>🎉 No mistakes — every answer was correct.</b></p>`}
+        <div class="btnrow" style="margin-top:12px"><button class="btn ghost sm" data-tres="${esc(x.id)}">See all answers</button></div>`; }
+    if (!x.released) return `<p class="small muted" style="margin:0">Your coach is marking this test. Your band and feedback will appear here once it's shared.</p>`;
+    const c = CRIT[x.segment] || [], cr = x.criteria || {};
+    const blocks = x.segment === "writing" ? (t?.tasks || Object.keys(cr).map(id => ({id, title: "Task"}))).map(k => `<h4 style="margin:12px 0 6px">${esc(k.title)} <span class="small muted" style="font-weight:400">· ${wordCount(x.answers?.[k.id])} words</span></h4><div class="mrcrs">${c.map(([ck, l]) => crBox(l, cr[k.id]?.[ck])).join("")}</div>`).join("")
+      : `<div class="mrcrs" style="margin-top:10px">${c.map(([ck, l]) => crBox(l, cr[ck])).join("")}</div>`;
+    return `<div class="mrstats"><div><span>Overall band</span><b>${bandTxt(x.band)}</b></div></div>${blocks}
+      ${x.feedback ? `<h4 style="margin:14px 0 6px">Feedback and corrections from your coach</h4><div class="mrfb">${esc(x.feedback)}</div>` : ""}
+      <div class="btnrow" style="margin-top:12px"><button class="btn ghost sm" data-tres="${esc(x.id)}">See my answers</button></div>`; };
+  const row = x => { const b = x.status === "draft" ? null : bandOf(x), est = isLR(x.segment) && x.autoMarked && +x.total !== 40;
+    const right = x.status === "draft" ? `<button class="btn sm" data-tcont="${esc(x.id)}">Continue</button>` : b !== null ? `<span class="mrband"><small>Band${est ? " (est.)" : ""}</small>${bandTxt(b)}</span>` : `<span class="pill low">${isLR(x.segment) ? "Marking" : "With coach"}</span>`;
+    return `<details class="mrrow" style="--c:${SEGC[x.segment] || "#475569"}" data-myr="${esc(x.id)}" ${open[x.id] ? "open" : ""}><summary><span class="mric">${SEGI[x.segment] || "📌"}</span>
+      <span class="mrt"><b>${esc(x.testTitle)}</b><span class="small muted">${esc(segTxt(x.segment))} · ${fmtDate(x.submittedAt || x.startedAt)}${attemptNo(x) > 1 ? ` · ${attTxt(x)}` : ""}</span></span>${right}<span class="chev" aria-hidden="true">▾</span></summary>
+      <div class="mrbody">${detail(x)}</div></details>`; };
+  return `<style>
+  .mrrow{background:#fff;border:1px solid var(--line);border-left:4px solid var(--c);border-radius:14px;margin-top:8px}.mrrow[open]{box-shadow:0 4px 16px rgba(11,30,91,.06)}
+  .mrrow summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:12px 14px}.mrrow summary::-webkit-details-marker{display:none}
+  .mric{font-size:20px}.mrt{display:flex;flex-direction:column;min-width:0}.mrt b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mrband{display:flex;flex-direction:column;align-items:flex-end;font-size:24px;font-weight:800;color:var(--ink);line-height:1}.mrband small{font-size:11px;font-weight:600;color:var(--muted);margin-bottom:3px}
+  .mrrow .chev{transition:transform .2s;color:var(--muted)}.mrrow[open] .chev{transform:rotate(180deg)}
+  .mrbody{padding:2px 16px 16px;border-top:1px solid var(--line)}
+  .mrstats{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.mrstats>div{background:#f3f7fe;border-radius:10px;padding:8px 14px;display:flex;flex-direction:column;min-width:110px}.mrstats span{font-size:12px;color:var(--muted)}.mrstats b{font-size:20px}.mrstats small{font-size:11px;color:var(--muted)}
+  .mrcrs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.mrcr{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}.mrcr span{font-size:12px;color:var(--muted)}.mrcr b{font-size:18px}
+  .mrwrong{display:grid;gap:6px}.mrw{display:flex;gap:10px;align-items:flex-start;border:1px solid #fecaca;background:#fffafa;border-radius:10px;padding:8px 10px}.mrn{font-weight:800;color:#b91c1c;min-width:34px}
+  .mrfb{white-space:pre-wrap;line-height:1.6;background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:12px}
+  @media(max-width:700px){.mrt b{white-space:normal}.mrcrs{grid-template-columns:repeat(2,minmax(0,1fr))}.mrband{font-size:20px}.mrrow summary{gap:8px;padding:10px 12px}}
+  </style>
+  <div class="pagehead"><div><h1>My results</h1><p>Your band for every test. Tap a test to see your scores and what to work on.</p></div></div>
+  <div style="margin-bottom:14px">${card?.json ? scoreCardHtml(JSON.parse(card.json), {sharedAt: card.sharedAt}) : `<div class="card" style="display:flex;gap:12px;align-items:center"><span style="font-size:26px">🎓</span><div><b>Your IELTS Band Score Card</b><div class="small muted">Your coach will share it here once your tests are marked.</div></div></div>`}</div>
+  <div class="segrow"><div class="seg"><button type="button" class="segb" aria-pressed="${!fseg}" data-myrs="">All <small>${all.length}</small></button>${I_SEGS.map(([k, l]) => `<button type="button" class="segb" aria-pressed="${fseg === k}" data-myrs="${k}">${SEGI[k]} ${esc(l)} <small>${all.filter(x => x.segment === k).length}</small></button>`).join("")}</div></div>
+  ${xs.length ? xs.map(row).join("") : `<div class="card empty" style="margin-top:10px">${all.length ? "No tests in this section yet." : "No tests taken yet. Open Mock tests to start one."}</div>`}`;
 }
 AFTER.imyres = () => {
-  document.querySelectorAll("[data-tcont]").forEach(b => b.onclick = () => go("itake", {it: JSON.parse(JSON.stringify(byId("ieltsSubmissions", b.dataset.tcont))), itPreview: ""}));
+  document.querySelectorAll("[data-tcont]").forEach(b => b.onclick = e => { e.preventDefault(); go("itake", {it: JSON.parse(JSON.stringify(byId("ieltsSubmissions", b.dataset.tcont))), itPreview: ""}); });
   document.querySelectorAll("[data-tres]").forEach(b => b.onclick = () => go("iresult", {res: b.dataset.tres}));
+  document.querySelectorAll("[data-myrs]").forEach(b => b.onclick = () => { S.myrSeg = b.dataset.myrs; render(); });
+  document.querySelectorAll("[data-myr]").forEach(d => d.addEventListener("toggle", () => { (S.myrOpen ||= {})[d.dataset.myr] = d.open; }));
 };
 function answersView(x, t, opts){ // shared by the student's result and the coach's marking sheet
   const a = x.answers || {}, key = opts.key || {}, marks = x.marks || {}, showMark = opts.teacher || x.released || (isLR(x.segment) && x.autoMarked);
