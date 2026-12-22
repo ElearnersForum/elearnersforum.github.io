@@ -253,7 +253,7 @@ body[data-role=admin] select,body[data-role=coach] select,body[data-role=admin] 
 .segx{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .segx input,.segx select{width:220px;max-width:100%;margin:0}
 .linkb{border:0;background:none;color:#2563eb;font:inherit;font-weight:700;font-size:13px;cursor:pointer;padding:6px 6px;border-radius:8px}.linkb:hover{background:#eef4ff}
-@media(max-width:700px){.segrow>.seg{flex:1 1 100%}.segx{margin-left:0;flex:1 1 100%}.segx input,.segx select{width:auto;flex:1 1 160px}.segx .linkb{padding:4px 2px}}
+@media(max-width:700px){.segrow>.seg{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));overflow:visible}.segb{white-space:normal;justify-content:center;text-align:center;padding:9px 8px}.segx{margin-left:0;flex:1 1 100%}.segx input,.segx select{width:auto;flex:1 1 160px}.segx .linkb{padding:4px 2px}}
 .tpill{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;vertical-align:middle;margin-left:6px;white-space:nowrap}
 .tpill.academic{background:#e6efff;color:#1d4ed8}.tpill.general{background:#dcf5f1;color:#0f766e}.tpill.none{background:#fff4e5;color:#b45309}
 .bcard{position:relative;overflow:hidden;padding:18px 18px 16px!important}
