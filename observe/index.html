@@ -253,7 +253,7 @@ body[data-role=admin] select,body[data-role=coach] select,body[data-role=admin] 
 .segx{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .segx input,.segx select{width:220px;max-width:100%;margin:0}
 .linkb{border:0;background:none;color:#2563eb;font:inherit;font-weight:700;font-size:13px;cursor:pointer;padding:6px 6px;border-radius:8px}.linkb:hover{background:#eef4ff}
-@media(max-width:700px){.segrow>.seg{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));overflow:visible}.segb{white-space:normal;justify-content:center;text-align:center;padding:9px 8px}.segx{margin-left:0;flex:1 1 100%}.segx input,.segx select{width:auto;flex:1 1 160px}.segx .linkb{padding:4px 2px}}
+@media(max-width:700px){.segrow>.seg{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));overflow:visible}.segb{white-space:normal;justify-content:center;text-align:center;padding:9px 8px}.segrow>.seg.seg2{grid-template-columns:1fr 1fr}.seg2 .segb{white-space:nowrap}.segx{margin-left:0;flex:1 1 100%}.segx input,.segx select{width:auto;flex:1 1 160px}.segx .linkb{padding:4px 2px}}
 .tpill{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;vertical-align:middle;margin-left:6px;white-space:nowrap}
 .tpill.academic{background:#e6efff;color:#1d4ed8}.tpill.general{background:#dcf5f1;color:#0f766e}.tpill.none{background:#fff4e5;color:#b45309}
 .bcard{position:relative;overflow:hidden;padding:18px 18px 16px!important}
@@ -6092,7 +6092,7 @@ function renderITests(){
   const doneN = path.filter(r => r.done.length).length;
   return STU_CSS + `<div class="stu" style="--c:${SEGC[k]}">
     <div class="pagehead"><div><h1>Mock tests</h1><p>Complete each test to unlock the next one. Your answers save as you go.</p></div></div>
-    <div class="segrow"><div class="seg">${segs.map(([sk, sl]) => { const p = myPath(sk); return `<button type="button" class="segb" style="--c:${SEGC[sk]}" data-tseg="${sk}" aria-pressed="${sk === k}">${SEGI[sk]} ${esc(sl)} <small>${p.filter(r => r.done.length).length}/${p.length}</small></button>`; }).join("")}</div></div>
+    <div class="segrow"><div class="seg seg2">${segs.map(([sk, sl]) => { const p = myPath(sk); return `<button type="button" class="segb" style="--c:${SEGC[sk]}" data-tseg="${sk}" aria-pressed="${sk === k}">${SEGI[sk]} ${esc(sl)} <small>${p.filter(r => r.done.length).length}/${p.length}</small></button>`; }).join("")}</div></div>
     <div class="card" style="border-radius:16px;margin-bottom:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div class="ring" style="--p:${path.length ? Math.round(doneN / path.length * 100) : 0};--c:${SEGC[k]}"><span>${doneN}/${path.length}</span></div><div><div class="kicker">${SEGI[k]} ${esc(segTxt(k))}</div><h3 style="margin:2px 0">${doneN === path.length ? "Section complete — great work!" : `${path.length - doneN} test${path.length - doneN === 1 ? "" : "s"} to go`}</h3><div class="small muted">Retake any completed test as often as you like.</div></div></div>
     <div class="path">${path.map(step).join("")}</div></div>`;
 }
