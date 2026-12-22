@@ -6462,18 +6462,19 @@ AFTER.imark = () => {
   document.querySelectorAll("[data-v2]").forEach(el => el.onclick = async () => { if (!S.mkDirty || await confirmBox("Leave without saving?", "Your marks and feedback are not saved yet.", "Leave")) { S.mkDirty = false; go(el.dataset.v2); } });
   const f = $("#mkForm"); if (!f) return; const x = byId("ieltsSubmissions", S.mk), t = byId("ieltsTests", x.testId), key = byId("ieltsKeys", x.testId)?.answers || {}, c = CRIT[x.segment];
   const crit = () => { const out = {}; f.querySelectorAll("[data-cr]").forEach(i => { const [a, b] = i.dataset.cr.includes(".") ? i.dataset.cr.split(".") : ["", i.dataset.cr]; const v = i.value === "" ? null : +i.value; if (a) (out[a] ||= {})[b] = v; else out[b] = v; }); return out; };
-  const suggest = () => { if (!c) return; const cr = crit(), avg = o => { const v = c.map(([k]) => o?.[k]).filter(n => n !== null && n !== undefined && !isNaN(n)); return v.length === c.length ? v.reduce((s, n) => s + n, 0) / v.length : null; };
+  const suggest = (auto) => { if (!c) return; const cr = crit(), avg = o => { const v = c.map(([k]) => o?.[k]).filter(n => n !== null && n !== undefined && !isNaN(n)); return v.length === c.length ? v.reduce((s, n) => s + n, 0) / v.length : null; };
     let s = null; if (x.segment === "speaking") s = avg(cr);
     else { const ts = (t?.tasks || []).map(k => avg(cr[k.id])); if (ts.length && ts.every(v => v !== null)) s = ts.length === 2 ? (ts[0] + 2 * ts[1]) / 3 : ts.reduce((a, b) => a + b, 0) / ts.length; }
-    $("#mkSug").innerHTML = s === null ? "Fill in every criterion to see a suggested overall band." : `Suggested overall band: <b>${bandTxt(roundHalf(s))}</b>${x.segment === "writing" && (t?.tasks || []).length === 2 ? " (Task 2 counts double)" : ""}. Adjust if needed.`; };
-  f.addEventListener("input", e => { S.mkDirty = true; if (e.target.dataset.cr) suggest(); });
+    $("#mkSug").innerHTML = s === null ? "Fill in every criterion to see a suggested overall band." : `Overall band worked out from the scores: <b>${bandTxt(roundHalf(s))}</b>${x.segment === "writing" && (t?.tasks || []).length === 2 ? " (Task 2 counts double)" : ""}. It updates as you change any score.`;
+    if (auto && s !== null && $("#mkBand")) { const nb = roundHalf(s); if (String($("#mkBand").value) !== String(nb)) { $("#mkBand").value = nb; const bb = $("#mkBand"); bb.style.transition = "background .6s"; bb.style.background = "#fef9c3"; setTimeout(() => bb.style.background = "", 700); } } };
+  f.addEventListener("input", e => { S.mkDirty = true; if (e.target.dataset.cr) suggest(true); });
   if (innerWidth > 900) { const g = document.querySelector(".mkgrid"), th = $(".top")?.offsetHeight || 60; if (g) setTimeout(() => window.scrollTo({top: Math.max(0, g.getBoundingClientRect().top + scrollY - th - 12), behavior: "smooth"}), 250); }
   document.querySelectorAll("[data-bguide]").forEach(b => b.onclick = () => bandGuideModal(b.dataset.bguide, (t?.tasks || []).find(k => k.id === b.dataset.bguide)?.title || "Task", f));
   if ($("#mkCb")) $("#mkCb").onclick = () => commentBankModal();
   if ($("#mkAi")) $("#mkAi").onclick = async () => { const b = $("#mkAi"), note = $("#mkAiNote"); b.disabled = true; b.textContent = "✨ Marking…"; note.textContent = "Gemini is reading the answers — this takes about 10–30 seconds.";
     try { const o = await aiSuggest(x, t);
       for (const [tid, v] of Object.entries(o.tasks || {})) for (const k of ["ta", "cc", "lr", "gra"]) { const i = f.querySelector(`[data-cr="${tid}.${k}"]`); if (i && v[k] !== undefined && v[k] !== null) i.value = v[k]; }
-      suggest(); const sb = $("#mkSug")?.querySelector("b"); if (sb && $("#mkBand").value === "") $("#mkBand").value = parseFloat(sb.textContent) || "";
+      suggest(true);
       const fb = $("#mkFb"); if (o.feedback) fb.value = (fb.value.trim() ? fb.value.trim() + "\n\n" : "") + o.feedback; S.mkDirty = true;
       note.innerHTML = `✨ AI suggestion filled in${o.model ? ` (${esc(o.model)})` : ""}. <b>Check the bands and feedback before you share.</b>`; b.textContent = "✨ AI suggestion again"; }
     catch(e){ note.innerHTML = `<span style="color:#b91c1c">${esc(e.message)}</span>`; b.textContent = "✨ AI suggestion"; }
