@@ -5239,11 +5239,11 @@ const parseRes = txt => lines(txt).map(l => { const i = l.lastIndexOf("|"); cons
 function renderIModsA(){
   const tf = S.mdTrack || "", open = S.mdOpen ||= {};
   const ms = [...DB.ieltsModules].sort(sortTitle).filter(m => !tf || m.track === tf || m.track === "both");
-  const row = m => { const ub = (m.unlockedBatchIds || []).map(batchName).filter(Boolean), rs = m.resources || [];
+  const row = m => { const ub = (m.unlockedBatchIds || []).map(batchName).filter(Boolean), rs = m.resources || [], dk = m.deckId ? byId("ieltsDecks", m.deckId) : null;
     return `<div class="trow mrow"><span class="mnum">${esc(m.order || "–")}</span>
-      <div class="tt"><b>${esc(m.title)}</b><div class="small muted">${esc(trackTxt(m.track))} · ${rs.length} material${rs.length === 1 ? "" : "s"}${m.description ? ` · ${esc(m.description.length > 90 ? m.description.slice(0, 90) + "…" : m.description)}` : ""}</div></div>
+      <div class="tt"><b>${esc(m.title)}</b><div class="small muted">${esc(trackTxt(m.track))}${dk ? ` · 📊 ${esc(dk.title)} (${dk.count || 0} slides)` : ""} · ${rs.length} material${rs.length === 1 ? "" : "s"}${m.description ? ` · ${esc(m.description.length > 90 ? m.description.slice(0, 90) + "…" : m.description)}` : ""}</div></div>
       <div class="tv">${ub.length ? ub.map(x => `<span class="pill good" title="${esc(x)}">🔓 ${esc(x)}</span>`).join(" ") : `<span class="pill">🔒 Locked for all batches</span>`}</div>
-      <div class="ta"><button class="btn ghost sm" data-ime="${esc(m.id)}">Edit</button><button class="btn danger sm" data-imd="${esc(m.id)}">Delete</button></div></div>`; };
+      <div class="ta">${dk ? `<button class="btn sm" data-mdp="${esc(dk.id)}">▶ Present</button>` : ""}<button class="btn ghost sm" data-ime="${esc(m.id)}">Edit</button><button class="btn danger sm" data-imd="${esc(m.id)}">Delete</button></div></div>`; };
   return ACC_CSS + `<style>.mnum{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;background:#eef3fc;color:var(--ink)}
   .acc .trow.mrow{grid-template-columns:40px minmax(0,1.6fr) minmax(0,1.1fr) auto}
   @media(max-width:1100px){.acc .trow.mrow{grid-template-columns:40px minmax(0,1fr) auto}.acc .trow.mrow .tv{grid-column:2/4;grid-row:2}.acc .trow.mrow .ta{grid-column:3;grid-row:1;justify-content:flex-end}}
@@ -5257,6 +5257,7 @@ function renderIModsA(){
   : `<div class="card empty" style="margin-top:12px">No modules yet. Add each lesson with links to its deck, handout or video, then unlock it for a batch under Batches & access.</div>`}`;
 }
 AFTER.imodsA = () => {
+  document.querySelectorAll("[data-mdp]").forEach(b => b.onclick = () => present(byId("ieltsDecks", b.dataset.mdp), 1));
   document.querySelectorAll("[data-mdtr]").forEach(b => b.onclick = () => { S.mdTrack = b.dataset.mdtr; render(); });
   document.querySelectorAll("[data-mdacc]").forEach(d => d.addEventListener("toggle", () => { (S.mdOpen ||= {})[d.dataset.mdacc] = d.open; }));
   document.querySelectorAll("[data-mdall]").forEach(b => b.onclick = () => { S.mdOpen = Object.fromEntries(I_MSEGS.map(([k]) => [k, b.dataset.mdall === "1"])); render(); });
@@ -5270,14 +5271,15 @@ function iModForm(m){
     <label class="f" for="imt">Module title *</label><input type="text" id="imt" value="${esc(m?.title || "")}" placeholder="e.g. Listening 1 · Section 1 strategies">
     <div class="grid g2" style="gap:12px"><div><label class="f" for="ims">Section</label><select id="ims">${optList(I_MSEGS, m?.segment || "listening")}</select></div>
     <div><label class="f" for="imk">Track</label><select id="imk">${optList(I_TRACKS, m?.track || "both")}</select></div></div>
-    <label class="f" for="imo">Order (1, 2, 3 …)</label><input type="number" id="imo" min="0" value="${esc(m?.order ?? "")}">
+    <div class="grid g2" style="gap:12px"><div><label class="f" for="imo">Order (1, 2, 3 …)</label><input type="number" id="imo" min="0" value="${esc(m?.order ?? "")}"></div>
+    <div><label class="f" for="imdk">Trainer deck for this module</label><select id="imdk"><option value="">No deck</option>${[...DB.ieltsDecks].sort(sortTitle).map(d => `<option value="${esc(d.id)}" ${m?.deckId === d.id ? "selected" : ""}>${esc(d.title)}</option>`).join("")}</select></div></div>
     <label class="f" for="imdsc">What this module covers</label><textarea id="imdsc">${esc(m?.description || "")}</textarea>
     <label class="f" for="imr">Materials — one per line: Name | link</label><textarea id="imr" style="min-height:120px" placeholder="Session deck | https://drive.google.com/file/d/…&#10;Practice audio | https://…">${esc(m ? resLines(m) : "")}</textarea>
     <div class="hint">Paste Google Drive, YouTube or website links. In Google Drive, set each file to “Anyone with the link can view” so students can open it.</div><div class="err"></div>`,
   [{label:"Cancel", cls:"ghost"}, {label: m ? "Save" : "Add module", fn: async () => {
     const title = $("#imt").value.trim(); if (!title) { $(".modal .err").textContent = "Enter a module title."; return false; }
     const bad = lines($("#imr").value).filter(l => !safeUrl(l.slice(l.lastIndexOf("|") + 1).trim())); if (bad.length) { $(".modal .err").textContent = `This line has no valid link (it must start with https://): ${bad[0]}`; return false; }
-    const rec = {title, segment: $("#ims").value, track: $("#imk").value, order: $("#imo").value, description: $("#imdsc").value.trim(), resources: parseRes($("#imr").value), updatedAt: Date.now()};
+    const rec = {title, segment: $("#ims").value, track: $("#imk").value, order: $("#imo").value, description: $("#imdsc").value.trim(), deckId: $("#imdk").value, resources: parseRes($("#imr").value), updatedAt: Date.now()};
     if (m) await B.update("ieltsModules", m.id, rec); else await B.add("ieltsModules", {...rec, unlockedBatchIds: []});
     toast(m ? "Module saved" : "Module added — unlock it for a batch under Batches & access", 4000);
   }}]);
