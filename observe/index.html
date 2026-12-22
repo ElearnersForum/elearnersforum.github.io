@@ -5131,6 +5131,10 @@ async function driveUpload(blob, fileName, category){
   if (!j.ok) throw new Error(j.error || "Google Drive didn’t accept the file.");
   return {fileId:j.id, url:j.url, name:j.name || fileName, at:Date.now()};
 }
+// Email the student's coach(es) and the office about a submission (through the same Google script as uploads)
+async function notifySubmit(subId){ const url = safeUrl(icfg().uploadUrl); if (!url || B.mode === "demo") return;
+  try { await fetch(url, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify({action:"notify", idToken: await B.idToken(), submissionId: subId, appUrl: appLink()})}); }
+  catch(e){ console.warn("submission email", e); } }
 function pickFile(accept){ return new Promise(res => { const i = document.createElement("input"); i.type = "file"; i.accept = accept; i.onchange = () => res(i.files[0] || null); i.click(); }); }
 const fileLink = f => f && safeUrl(f.url) ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name || "Open file")}</a>` : esc(f?.name || "—");
 
@@ -6107,7 +6111,7 @@ async function submitIt(auto){
   try { const now = Date.now(), wc = t.segment === "writing" ? Object.fromEntries((t.tasks || []).map(k => [k.id, wordCount(it.answers[k.id])])) : {};
     const patch = {answers: it.answers, files: it.files || [], wordCounts: wc, status: "submitted", submittedAt: now, updatedAt: now, autoSubmitted: !!auto};
     if (isLR(t.segment) && t.instantResult !== false) { const m = await markInstant(t, it.answers).catch(() => null); if (m) Object.assign(patch, m, {autoBand: suggestBand(t.segment, t.track, m.raw, m.total), autoMarked: true, autoMarkedAt: now}); }
-    await B.update("ieltsSubmissions", it.id, patch);
+    await B.update("ieltsSubmissions", it.id, patch); notifySubmit(it.id);
     it.status = "submitted"; S.itDirty = false; toast(auto ? "Time is up — your test has been submitted." : patch.autoMarked ? `Submitted — you scored ${patch.raw} / ${patch.total}` : "Test submitted ✓", 4000); go("iresult", {res: it.id}); }
   catch(e){ toast("Could not submit: " + e.message + " — please try again.", 6000); }
   finally { S.itSubmitting = false; }
@@ -6298,11 +6302,14 @@ function renderIDocsA(){
 AFTER.idocsA = () => { const q = $("#dq"); q.oninput = () => { S.dq = q.value; rerender(); const n = $("#dq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }; };
 
 /* =================== IELTS settings (admin) =================== */
-const APPS_SCRIPT = () => `/* ElearnersForum IELTS uploads — saves student files into one Google Drive folder.
+const APPS_SCRIPT = () => `/* ElearnersForum IELTS — saves student files into one Google Drive folder, and emails the coach
+   and the office when a student submits a mock test.
    1) Paste the Drive folder ID below.  2) Deploy > New deployment > Web app,
       Execute as: Me, Who has access: Anyone.  3) Copy the Web app URL into the app. */
 var FOLDER_ID = "PASTE_YOUR_DRIVE_FOLDER_ID_HERE";
 var FIREBASE_API_KEY = "${FIREBASE_CONFIG ? FIREBASE_CONFIG.apiKey : "PASTE_FIREBASE_API_KEY"}";
+var PROJECT_ID = "${FIREBASE_CONFIG ? FIREBASE_CONFIG.projectId : "PASTE_FIREBASE_PROJECT_ID"}";
+var OFFICE_EMAIL = "info@elearnersforum.com";
 var MAX_BYTES = 25 * 1024 * 1024;
 
 function doGet() { return out({ ok: true, service: "ElearnersForum IELTS uploads" }); }
@@ -6310,10 +6317,12 @@ function doGet() { return out({ ok: true, service: "ElearnersForum IELTS uploads
 function doPost(e) {
   try {
     var req = JSON.parse(e.postData.contents);
-    // Only people signed in to the ElearnersForum app can upload
+    // Only people signed in to the ElearnersForum app can use this
     var chk = UrlFetchApp.fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + FIREBASE_API_KEY, {
       method: "post", contentType: "application/json", payload: JSON.stringify({ idToken: req.idToken }), muteHttpExceptions: true });
-    if (chk.getResponseCode() !== 200) return out({ ok: false, error: "Please sign in again, then retry the upload." });
+    if (chk.getResponseCode() !== 200) return out({ ok: false, error: "Please sign in again, then retry." });
+    var uid = (JSON.parse(chk.getContentText()).users || [{}])[0].localId;
+    if (req.action === "notify") return out(notify(uid, String(req.submissionId || ""), String(req.appUrl || "")));
     var type = String(req.mimeType || "");
     if (!/^(application\\/pdf|audio\\/|video\\/webm)/.test(type)) return out({ ok: false, error: "Only PDF and audio files can be uploaded." });
     var bytes = Utilities.base64Decode(req.data);
@@ -6323,8 +6332,47 @@ function doPost(e) {
     var stamp = Utilities.formatDate(new Date(), "Asia/Kolkata", "yyyy-MM-dd HHmm");
     var file = folder.createFile(Utilities.newBlob(bytes, type, stamp + " - " + clean(req.fileName || "upload")));
     return out({ ok: true, id: file.getId(), url: file.getUrl(), name: file.getName() });
-  } catch (err) { return out({ ok: false, error: "Upload failed: " + err }); }
+  } catch (err) { return out({ ok: false, error: "Failed: " + err }); }
 }
+
+/* ---------- submission email to the student's coach(es) and the office ---------- */
+function notify(uid, subId, appUrl) {
+  if (!/^[\\w-]{1,80}$/.test(subId)) return { ok: false, error: "Bad submission" };
+  var user = doc("users/" + uid), sb = doc("ieltsSubmissions/" + subId);
+  if (!user || !sb || user.role !== "student" || sb.studentPid !== user.obsId) return { ok: false, error: "Not your submission" };
+  if (sb.status !== "submitted") return { ok: false, error: "Not submitted yet" };
+  if (sb.notifiedAt) return { ok: true, already: true };
+  var test = doc("ieltsTests/" + sb.testId) || {};
+  var batches = (user.batchIds || []).map(function (id) { return doc("ieltsBatches/" + id); }).filter(Boolean);
+  var coachPids = {}; batches.forEach(function (b) { (b.coachPids || []).forEach(function (p) { coachPids[p] = 1; }); });
+  var coaches = list("users").filter(function (u) { return u.role === "coach" && coachPids[u.obsId] && !u.disabled && !u.deleted; });
+  var to = coaches.map(function (c) { return String(c.email || "").trim(); }).filter(function (m) { return /^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(m); });
+  to.push(OFFICE_EMAIL);
+  var seg = { listening: "Listening", reading: "Reading", writing: "Writing", speaking: "Speaking" }[sb.segment] || sb.segment;
+  var course = { academic: "Academic", general: "General Training" }[user.track || test.track] || "";
+  var when = Utilities.formatDate(new Date(Number(sb.submittedAt) || Date.now()), "Asia/Kolkata", "d MMM yyyy, h:mm a") + " IST";
+  var score = sb.autoMarked ? (sb.raw + " / " + sb.total + (sb.autoBand ? " (about Band " + sb.autoBand + ")" : "") + " — marked automatically") : "Waiting for the coach to mark";
+  var rows = [["Student", user.name + " (" + user.username + ")"], ["Course type", course], ["Batch", batches.map(function (b) { return b.name; }).join(", ") || "—"],
+    ["Coach", coaches.map(function (c) { return c.name; }).join(", ") || "—"], ["Section", seg], ["Test", test.title || "—"], ["Submitted", when], ["Result", score]];
+  var html = '<div style="font-family:Arial,sans-serif;color:#0b1e5b"><h2 style="margin:0 0 12px">New IELTS mock test submission</h2><table cellpadding="6" style="border-collapse:collapse">' +
+    rows.map(function (r) { return '<tr><td style="color:#4a5b85">' + esc(r[0]) + '</td><td><b>' + esc(r[1]) + '</b></td></tr>'; }).join("") + '</table>' +
+    (/^https:\\/\\//.test(appUrl) ? '<p style="margin-top:16px"><a href="' + esc(appUrl) + '" style="background:#2563eb;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open the ElearnersForum App</a></p>' : "") +
+    '<p style="color:#4a5b85;font-size:12px">Sent automatically by the ElearnersForum IELTS app.</p></div>';
+  MailApp.sendEmail({ to: to.join(","), subject: "IELTS submission: " + user.name + " — " + seg + " · " + (test.title || ""), htmlBody: html, name: "ElearnersForum IELTS" });
+  patch("ieltsSubmissions/" + subId, { notifiedAt: Date.now() });
+  return { ok: true, sentTo: to.length };
+}
+function api(path) { return "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents/" + path; }
+function hdr() { return { Authorization: "Bearer " + ScriptApp.getOAuthToken() }; }
+function doc(path) { var r = UrlFetchApp.fetch(api(path), { headers: hdr(), muteHttpExceptions: true }); return r.getResponseCode() === 200 ? fields(JSON.parse(r.getContentText()).fields || {}) : null; }
+function list(col) { var outl = [], tok = ""; do { var r = JSON.parse(UrlFetchApp.fetch(api(col) + "?pageSize=300" + (tok ? "&pageToken=" + tok : ""), { headers: hdr() }).getContentText());
+  (r.documents || []).forEach(function (d) { outl.push(fields(d.fields || {})); }); tok = r.nextPageToken || ""; } while (tok); return outl; }
+function patch(path, obj) { var f = {}; Object.keys(obj).forEach(function (k) { f[k] = { integerValue: String(obj[k]) }; });
+  UrlFetchApp.fetch(api(path) + "?" + Object.keys(obj).map(function (k) { return "updateMask.fieldPaths=" + k; }).join("&"), { method: "patch", contentType: "application/json", headers: hdr(), payload: JSON.stringify({ fields: f }), muteHttpExceptions: true }); }
+function val(v) { if (!v) return null; if ("stringValue" in v) return v.stringValue; if ("integerValue" in v) return Number(v.integerValue); if ("doubleValue" in v) return v.doubleValue;
+  if ("booleanValue" in v) return v.booleanValue; if ("nullValue" in v) return null; if ("arrayValue" in v) return (v.arrayValue.values || []).map(val); if ("mapValue" in v) return fields(v.mapValue.fields || {}); return null; }
+function fields(f) { var o = {}; Object.keys(f).forEach(function (k) { o[k] = val(f[k]); }); return o; }
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 function sub(parent, name) { var it = parent.getFoldersByName(name); return it.hasNext() ? it.next() : parent.createFolder(name); }
 function clean(s) { return String(s).replace(/[\\\\\\/:*?"<>|#%]+/g, "-").slice(0, 120); }
 function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
