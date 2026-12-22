@@ -2711,7 +2711,7 @@ const ALERT_EMAIL = "info@elearnersforum.com";
 
 const COLS = ["clientTypes","locations","clients","stores","modules","questions","questionnaires","users","reports","settings","attendance"];
 const ICOLS = ["ieltsConfig","ieltsBatches","ieltsModules","ieltsTests","ieltsKeys","ieltsSubmissions","ieltsUploads","ieltsViews","ieltsKeyHash","ieltsDecks"]; // IELTS app
-const ALLCOLS = [...COLS, ...ICOLS];
+const ALLCOLS = [...COLS, ...ICOLS, "ieltsSessions"];
 const DB = {}; ALLCOLS.forEach(c => DB[c] = []);
 const S = { me:null, view:null, reportId:null, scMode:"client", scClient:"", scForm:"", scRange:"all", qMod:"", qFind:"", qQn:"", qSel:new Set(), scPerson:"", rf:{client:"",store:"",observer:"",status:""} };
 let B = null; // backend
@@ -3063,7 +3063,7 @@ async function FirebaseBackend(cfg){
         }
         return;
       }
-      if (me.role === "admin") for (const c of ICOLS) unsubs.push(F.onSnapshot(F.collection(fs,c), snap => { DB[c] = toRows(snap); fn(); }, snapErr(c)));
+      if (me.role === "admin") for (const c of [...ICOLS, "ieltsSessions"]) unsubs.push(F.onSnapshot(F.collection(fs,c), snap => { DB[c] = toRows(snap); fn(); }, snapErr(c)));
       for (const c of COLS) {
         if (c === "users" && me.role !== "admin") { DB.users = [me];
           unsubs.push(F.onSnapshot(F.doc(fs,"users",me.id), d => { if (d.exists()) { const p = {...d.data(), id:d.id}; Object.assign(S.me, p); DB.users = [p]; fn(); } }, () => {})); continue; }
@@ -3154,7 +3154,7 @@ const NAV = {
     ["Observer app", [["dashboard","Scorecards"],["reports","Reports"],["observers","Observers"],["stores","Stores & assignment"],["share","Share access"]]],
     ["Attendance app", [["attendance","Attendance"]]],
     ["Question library", [["questionnaires","Questionnaires"],["questions","Questions"],["modules","Modules"]]],
-    ["IELTS app", [["iprog","Progress"],["istuds","Students"],["ibatches","Batches & access"],["isubs","Submissions"],["itestsA","Mock tests"],["idecks","Trainer decks"],["imodsA","Course modules"],["idocsA","Student documents"],["ipeople","Coaches & students"],["isetup","IELTS settings"]]],
+    ["IELTS app", [["iprog","Progress"],["icoaches","Coaches"],["istuds","Students"],["ibatches","Batches & access"],["isubs","Submissions"],["itestsA","Mock tests"],["idecks","Trainer decks"],["imodsA","Course modules"],["idocsA","Student documents"],["ipeople","Coaches & students"],["isetup","IELTS settings"]]],
     ["Clients & places", [["clients","Clients"],["clientTypes","Client types"],["locations","Locations"]]],
     ["Account", [["profile","My profile"],["settings","Settings"]]]
   ],
@@ -3212,7 +3212,7 @@ function renderChrome(){
   tabs.querySelectorAll("button[data-v]").forEach(b => b.onclick = () => { setMenu(false); go(b.dataset.v); });
   chip.hidden = false;
   chip.innerHTML = `<span class="who"><strong>${esc(S.me.name)}</strong> · ${roleLabel(S.me.role)}</span><button type="button" id="logout">Sign out</button>`;
-  $("#logout").onclick = async () => { if (S.view === "form") await flushDraft(); await B.logout(); };
+  $("#logout").onclick = async () => { if (S.view === "form") await flushDraft(); if (S.me?.role === "coach") await coachSessionEnd(); await B.logout(); };
 }
 
 function render(){
@@ -5255,6 +5255,84 @@ function coachVisForm(m){
   }}]);
   document.querySelectorAll('input[name="cv"]').forEach(x => x.onchange = () => { $("#cvList").style.display = x.value === "some" && x.checked ? "block" : (document.querySelector('input[name="cv"]:checked').value === "some" ? "block" : "none"); });
 }
+// ---- coach sign-in / sign-out history (admin sees it under IELTS › Coaches) ----
+const SESS_GAP = 30 * 6e4; let sessTimer = null;
+const sessKey = me => "efSess_" + (me.id || me.uid);
+async function coachSessionStart(me){
+  try { const k = sessKey(me), now = Date.now(); let cur = null; try { cur = JSON.parse(localStorage.getItem(k) || "null"); } catch(e){}
+    if (cur && now - (cur.last || 0) < SESS_GAP) { await B.update("ieltsSessions", cur.id, {lastSeenAt: now}).catch(() => {}); }
+    else { const id = await B.add("ieltsSessions", {uid: me.id || me.uid, pid: me.obsId || "", name: me.name || "", loginAt: now, lastSeenAt: now, device: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "Phone/tablet" : "Computer"}); cur = {id}; }
+    cur.last = now; try { localStorage.setItem(k, JSON.stringify(cur)); } catch(e){}
+    clearInterval(sessTimer); const beat = () => { if (S.me?.role !== "coach") return clearInterval(sessTimer); const t = Date.now(); B.update("ieltsSessions", cur.id, {lastSeenAt: t}).catch(() => {}); cur.last = t; try { localStorage.setItem(k, JSON.stringify(cur)); } catch(e){} };
+    sessTimer = setInterval(beat, 2 * 6e4); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") beat(); });
+  } catch(e){ console.warn("session log", e); }
+}
+async function coachSessionEnd(){
+  try { const k = sessKey(S.me), cur = JSON.parse(localStorage.getItem(k) || "null"); clearInterval(sessTimer);
+    if (cur?.id) { const t = Date.now(); await B.update("ieltsSessions", cur.id, {logoutAt: t, lastSeenAt: t}).catch(() => {}); }
+    localStorage.removeItem(k); } catch(e){}
+}
+// ---- admin: Coaches page ----
+function renderICoaches(){
+  const cs = ieltsUsers("coach"), open = S.coOpen ||= {}, tab = S.coTab ||= {};
+  const scored = y => { const v = y.band !== undefined && y.band !== null && y.band !== "" ? y.band : isLR(y.segment) && y.autoMarked ? y.autoBand : null; return v === null || v === undefined || v === "" ? null : +v; };
+  const half = v => Math.round(v * 2) / 2, avg = a => a.length ? half(a.reduce((x, y) => x + y, 0) / a.length) : null;
+  const subsOf = pid => DB.ieltsSubmissions.filter(y => y.studentPid === pid && y.status !== "draft");
+  const stuAvg = pid => { const sb = subsOf(pid), seg = {}; for (const [k] of I_SEGS) seg[k] = avg(sb.filter(y => y.segment === k).map(scored).filter(v => v !== null));
+    return {seg, all: avg(Object.values(seg).filter(v => v !== null)), n: sb.length, last: Math.max(0, ...sb.map(y => y.submittedAt || 0))}; };
+  const sessOf = u => (DB.ieltsSessions || []).filter(x => x.uid === u.id || (u.obsId && x.pid === u.obsId)).sort((a, b) => (b.loginAt || 0) - (a.loginAt || 0));
+  const outTxt = x => x.logoutAt ? fmtDT(x.logoutAt) : (Date.now() - (x.lastSeenAt || 0) < SESS_GAP ? `<span class="pill good">Online now</span>` : `<span class="muted">No sign-out · last seen ${esc(fmtDT(x.lastSeenAt))}</span>`);
+  const durTxt = ms => !ms || ms < 6e4 ? "under 1 min" : ms < 36e5 ? `${Math.round(ms / 6e4)} min` : `${Math.floor(ms / 36e5)} h ${Math.round(ms % 36e5 / 6e4)} min`;
+  const bandCell = v => v === null ? `<span class="muted">—</span>` : `<b>${bandTxt(v)}</b>`;
+  const card = u => { const cb = DB.ieltsBatches.filter(b => (b.coachPids || []).includes(u.obsId)), studs = [...new Set(cb.flatMap(b => b.studentPids || []))].map(pidUser).filter(Boolean).sort(sortName);
+    const st = studs.map(x => [x, stuAvg(x.obsId)]), atts = st.reduce((n, [, a]) => n + a.n, 0), ses = sessOf(u), lastIn = ses[0], t = tab[u.id] || "s";
+    const ov = avg(st.map(([, a]) => a.all).filter(v => v !== null));
+    return `<details class="cocard" data-coid="${esc(u.id)}" ${open[u.id] ? "open" : ""}><summary>
+      <span class="av">${esc((u.name || "?").replace(/\(.*?\)/g, "").trim().split(/\s+/).map(x => x[0]).slice(0, 2).join("").toUpperCase())}</span>
+      <span class="who"><b>${esc(u.name)}</b><span class="small muted">@${esc(u.username)} · ${cb.length ? cb.map(b => esc(b.name)).join(", ") : "No batch yet"}</span></span>
+      <span class="kv"><span class="small muted">Students</span><b>${studs.length}</b></span>
+      <span class="kv"><span class="small muted">Attempts</span><b>${atts}</b></span>
+      <span class="kv"><span class="small muted">Avg band</span><b>${ov === null ? "—" : bandTxt(ov)}</b></span>
+      <span class="kv wide"><span class="small muted">Last sign-in</span><b style="font-size:13.5px">${lastIn ? esc(fmtDT(lastIn.loginAt)) : "Never"}</b></span>
+      <span>${u.disabled ? `<span class="pill low">Disabled</span>` : `<span class="pill good">Active</span>`}</span><span class="chev" aria-hidden="true">▾</span></summary>
+      <div class="codet">
+        <div class="btnrow" style="margin:0 0 12px"><button class="btn ghost sm" data-ipe="${esc(u.id)}">Edit coach</button><button class="btn ghost sm" data-ipp="${esc(u.id)}">Reset password</button><button class="btn ghost sm" data-ipm="${esc(u.id)}">Sign-in message</button><button class="btn ghost sm" data-ipo="${esc(u.id)}">${u.disabled ? "Enable" : "Disable"}</button><button class="btn danger sm" data-ipd="${esc(u.id)}">Remove coach</button></div>
+        <div class="chips" style="margin-bottom:10px"><button type="button" class="tab" style="--c:#0b2a6f" data-cotab="${esc(u.id)}|s" aria-pressed="${t === "s"}">Students & scores (${studs.length})</button><button type="button" class="tab" style="--c:#0b2a6f" data-cotab="${esc(u.id)}|l" aria-pressed="${t === "l"}">Sign-in & sign-out (${ses.length})</button></div>
+        ${t === "s" ? (studs.length ? `<div class="cotbl"><div class="coh"><span>Student</span><span>Batch</span><span>Attempts</span>${I_SEGS.map(([k, l]) => `<span>${SEGI[k]} ${esc(l)}</span>`).join("")}<span>Average</span><span>Last attempt</span></div>
+          ${st.map(([x, a]) => `<div class="cor"><span><b>${esc(x.name)}</b></span><span class="small muted">${esc(DB.ieltsBatches.filter(b => (x.batchIds || []).includes(b.id) && cb.some(c => c.id === b.id)).map(b => b.name).join(", "))}</span><span data-l="Attempts"><b>${a.n}</b></span>${I_SEGS.map(([k, l]) => `<span data-l="${esc(l)}">${bandCell(a.seg[k])}</span>`).join("")}<span data-l="Average" class="avgc">${bandCell(a.all)}</span><span data-l="Last attempt" class="small muted">${a.last ? esc(fmtDate(a.last)) : "—"}</span></div>`).join("")}</div>
+          <p class="small muted" style="margin:8px 0 0">Average band per section = mean of every scored attempt in that section (Writing & Speaking once marked), rounded to the nearest half band.</p>`
+          : `<div class="empty2" style="padding:18px">No students yet. Add this coach to a batch with Edit coach.</div>`)
+        : (ses.length ? `<div class="cotbl lg"><div class="coh"><span>Signed in</span><span>Signed out</span><span>Time in app</span><span>Device</span></div>
+          ${ses.slice(0, 30).map(x => `<div class="cor"><span data-l="Signed in"><b>${esc(fmtDT(x.loginAt))}</b></span><span data-l="Signed out">${outTxt(x)}</span><span data-l="Time in app">${durTxt((x.logoutAt || x.lastSeenAt || x.loginAt) - x.loginAt)}</span><span data-l="Device" class="small muted">${esc(x.device || "—")}</span></div>`).join("")}</div>
+          ${ses.length > 30 ? `<p class="small muted">Showing the latest 30 of ${ses.length}.</p>` : ""}<p class="small muted" style="margin:8px 0 0">If a coach closes the app without signing out, you see when they were last active instead.</p>`
+          : `<div class="empty2" style="padding:18px">No sign-ins recorded yet. Sign-ins are recorded from now on.</div>`)}
+      </div></details>`; };
+  return STU_CSS + `<style>
+  .stu .cocard{background:#fff;border:1px solid var(--line);border-radius:16px;margin-top:10px;box-shadow:0 2px 10px rgba(11,30,91,.04)}.stu .cocard[open]{border-color:#b9cdf0}
+  .stu .cocard summary{list-style:none;display:grid;grid-template-columns:auto minmax(160px,1.6fr) repeat(3,minmax(64px,.5fr)) minmax(150px,1fr) auto auto;gap:14px;align-items:center;padding:14px 18px;cursor:pointer}
+  .stu .cocard summary::-webkit-details-marker{display:none}
+  .stu .av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;background:linear-gradient(135deg,#0b2a6f,#2563eb)}
+  .stu .who{display:flex;flex-direction:column;min-width:0}.stu .kv{display:flex;flex-direction:column}.stu .kv b{font-size:18px}
+  .stu .chev{color:var(--muted);transition:transform .2s}.stu .cocard[open] .chev{transform:rotate(180deg)}
+  .stu .codet{padding:2px 18px 18px;border-top:1px solid #eef2f9;padding-top:14px}
+  .stu .cotbl{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .stu .coh,.stu .cor{display:grid;grid-template-columns:minmax(130px,1.4fr) minmax(110px,1.2fr) repeat(7,minmax(70px,.7fr));gap:10px;align-items:center;padding:10px 14px}
+  .stu .cotbl.lg .coh,.stu .cotbl.lg .cor{grid-template-columns:minmax(150px,1fr) minmax(200px,1.6fr) minmax(100px,.7fr) minmax(100px,.7fr)}
+  .stu .coh{background:#f5f8fe;font-size:12px;font-weight:700;color:var(--muted)}.stu .cor{border-top:1px solid #eef2f9;font-size:14px}.stu .avgc b{color:#2563eb}
+  .stu .chips{display:flex;gap:8px;flex-wrap:wrap}
+  @media(max-width:1000px){.stu .cocard summary{grid-template-columns:auto minmax(0,1fr) auto auto}.stu .cocard summary .kv{grid-row:2}.stu .cocard summary .kv:nth-of-type(1){grid-column:1/2}
+    .stu .cocard summary{grid-template-columns:auto repeat(3,minmax(0,1fr)) auto}.stu .cocard summary .who{grid-column:2/5}.stu .cocard summary .kv{grid-row:2}.stu .cocard summary .kv.wide{grid-column:2/5;grid-row:3}.stu .cocard summary>span:nth-last-child(2){grid-column:5;grid-row:1}.stu .cocard summary .chev{grid-column:5;grid-row:2}
+    .stu .coh{display:none}.stu .cor,.stu .cotbl.lg .cor{grid-template-columns:repeat(3,minmax(0,1fr))}.stu .cor>span:first-child{grid-column:1/-1}.stu .cor>span:nth-child(2){grid-column:1/-1}
+    .stu .cor>span[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted);font-weight:600}}
+  </style><div class="stu">
+  <div class="pagehead"><div><h1>Coaches</h1><p>Each coach’s students, their average scores and attempts, and when the coach signed in and out. Tap a coach to open the details.</p></div><button class="btn" data-ipadd="coach">+ Add coach</button></div>
+  ${cs.length ? cs.map(card).join("") : `<div class="empty2"><div style="font-size:40px">🧑‍🏫</div><h2>No coaches yet</h2><p>Add a coach and choose the batches they run.</p></div>`}</div>`;
+}
+AFTER.icoaches = () => {
+  AFTER.ipeople();
+  document.querySelectorAll("[data-coid]").forEach(d => d.addEventListener("toggle", () => { (S.coOpen ||= {})[d.dataset.coid] = d.open; }));
+  document.querySelectorAll("[data-cotab]").forEach(b => b.onclick = () => { const [id, t] = b.dataset.cotab.split("|"); (S.coTab ||= {})[id] = t; render(); });
+};
 function renderIModsA(){
   const tf = S.mdTrack || "", open = S.mdOpen ||= {};
   const admin = S.me.role === "admin", ms = [...DB.ieltsModules].sort(sortTitle).filter(coachSees).filter(m => !tf || m.track === tf || m.track === "both");
@@ -6227,6 +6305,10 @@ service cloud.firestore {
     match /ieltsDecks/{id} { allow read: if isTeacher(); allow create, delete: if isAdmin();
       allow update: if isAdmin() || (role() == 'coach' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden', 'updatedAt', 'updatedBy'])); }
     match /ieltsDeckSlides/{id} { allow read: if isTeacher(); allow write: if isAdmin(); }
+    match /ieltsSessions/{id} { allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if role() == 'coach' && request.resource.data.uid == request.auth.uid;
+      allow update: if role() == 'coach' && resource.data.uid == request.auth.uid && request.resource.data.uid == resource.data.uid;
+      allow delete: if isAdmin(); }
     match /ieltsKeyHash/{id} { allow read: if isMember(); allow write: if isTeacher(); }
     match /ieltsBatches/{id} { allow read, write: if isTeacher(); }
     match /ieltsSubmissions/{id} {
@@ -6282,11 +6364,11 @@ AFTER.isetup = () => {
 };
 
 /* ---------- routing ---------- */
-const IVIEWS = { istuds:renderIStuds, istud:renderIStud, idecks:renderIDecks, ideck:renderIDeck, iprog:renderIProg, ipeople:renderIPeople, ibatches:renderIBatches, ibatch:renderIBatch, imodsA:renderIModsA, itestsA:renderITestsA, itedit:renderITEdit, isubs:renderISubs, imark:renderIMark,
+const IVIEWS = { icoaches:renderICoaches, istuds:renderIStuds, istud:renderIStud, idecks:renderIDecks, ideck:renderIDeck, iprog:renderIProg, ipeople:renderIPeople, ibatches:renderIBatches, ibatch:renderIBatch, imodsA:renderIModsA, itestsA:renderITestsA, itedit:renderITEdit, isubs:renderISubs, imark:renderIMark,
   idocsA:renderIDocsA, isetup:renderISetup, imods:renderIMods, itests:renderITests, itake:renderITake, imyres:renderIMyRes, iresult:renderIResult, idocs:renderIDocs };
 const IVIEW_PARENT = {istud:"istuds", ideck:"idecks", ibatch:"ibatches", itedit:"itestsA", imark:"isubs", itake:"itests", iresult:"imyres"};
 const IKEEP = { itake: () => !!$("#itForm"), itedit: () => !!$("#edForm"), imark: () => !!$("#mkForm") && S.mkDirty };
-const IROLE = { istuds:["admin","coach"], istud:["admin","coach"], idecks:["admin","coach"], ideck:["admin","coach"], iprog:["admin","coach","student"], ipeople:["admin"], isetup:["admin"], ibatches:["admin","coach"], ibatch:["admin","coach"], imodsA:["admin","coach"], itestsA:["admin","coach"], itedit:["admin","coach"], isubs:["admin","coach"], imark:["admin","coach"], idocsA:["admin","coach"],
+const IROLE = { icoaches:["admin"], istuds:["admin","coach"], istud:["admin","coach"], idecks:["admin","coach"], ideck:["admin","coach"], iprog:["admin","coach","student"], ipeople:["admin"], isetup:["admin"], ibatches:["admin","coach"], ibatch:["admin","coach"], imodsA:["admin","coach"], itestsA:["admin","coach"], itedit:["admin","coach"], isubs:["admin","coach"], imark:["admin","coach"], idocsA:["admin","coach"],
   imods:["student"], itests:["student"], imyres:["student"], iresult:["student"], idocs:["student"], itake:["student","admin","coach"] };
 for (const k of Object.keys(IVIEWS)) { const fn = IVIEWS[k]; IVIEWS[k] = () => (IROLE[k] || []).includes(S.me?.role) ? fn() : `<div class="card empty">This page isn’t available for your sign-in.</div>`; }
 
@@ -6299,7 +6381,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   catch(e){ console.error(e); $("#view").innerHTML = `<div class="card empty">Could not connect to the online database. Check the internet connection and the Firebase settings, then reload.<br><small>${esc(e.message)}</small></div>`; return; }
   if (S.attendId) { render(); return; } // participant attendance page: no sign-in
   await B.start((me, msg) => {
-    S.me = me; S.loginMsg = msg || "";
+    S.me = me; S.loginMsg = msg || ""; if (me?.role === "coach") coachSessionStart(me);
     if (me) { B.subscribe(me, () => { if (me.role === "admin") tagLibraryRoles(); if (!isIeltsRole(me)) { convertNatraj(); syncDrafts(); } if (me.role === "admin" || me.role === "coach") autoMarkAll(); render(); });
       S.view = me.role === "admin" ? "dashboard" : me.role === "coach" ? "iprog" : me.role === "student" ? "iprog" : "observe"; S.formReady = false; }
     else { S.view = null; ALLCOLS.forEach(c => DB[c] = []); }
