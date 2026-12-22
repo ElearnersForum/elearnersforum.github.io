@@ -5022,6 +5022,15 @@ const batchName = id => byId("ieltsBatches", id)?.name || "";
 const sortTitle = (a, b) => ((+a.order || 999) - (+b.order || 999)) || String(a.title || "").localeCompare(String(b.title || ""));
 const testsSorted = () => [...DB.ieltsTests].sort((a, b) => I_SEGS.findIndex(x => x[0] === a.segment) - I_SEGS.findIndex(x => x[0] === b.segment) || ((+a.order || 999) - (+b.order || 999)) || String(a.title || "").localeCompare(String(b.title || ""), "en", {numeric: true}));
 /* Students work through each section in order: a test opens once the one before it has been submitted */
+// Did the student listen? Built from what the test page records while the recording plays
+const fmtSec = x => `${Math.floor((x || 0) / 60)}:${String(Math.floor((x || 0) % 60)).padStart(2, "0")}`;
+function listenInfo(x, t){ if (!x || x.segment !== "listening") return null;
+  const parts = Object.keys(t?.partAudio || {}).filter(k => t.partAudio[k]).sort(); const keys = parts.length ? parts : Object.keys(x.listen || {}).sort(); if (!keys.length) return null;
+  const rows = keys.map(k => { const l = (x.listen || {})[k] || {}, done = !!(l.finishedAt || x.partDone?.[k] || (k === "0" && x.audioDone));
+    return {k, done, started: !!l.startedAt, heard: l.heard || 0, dur: l.dur || 0, at: l.finishedAt || l.startedAt || 0}; });
+  const full = rows.every(r => r.done), none = rows.every(r => !r.started && !r.done);
+  return {rows, full, none, txt: full ? "Listened in full" : none ? "Recording not played" : "Recording not finished"}; }
+const listenPill = (x, t) => { const L = listenInfo(x, t); return L ? `<span class="pill ${L.full ? "good" : L.none ? "low" : "ok"}" title="${esc(L.rows.map(r => `${r.k === "0" ? "Recording" : "Part " + r.k}: ${r.done ? "finished" : r.started ? `played ${fmtSec(r.heard)}${r.dur ? " of " + fmtSec(r.dur) : ""}` : "not played"}`).join(" · "))}">🎧 ${L.txt}</span>` : ""; };
 // Admin: clear one student's attempts at one test so it starts fresh
 function bindResets(){ document.querySelectorAll("[data-rst]").forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation();
   const [tid, pid] = b.dataset.rst.split("|"), t = byId("ieltsTests", tid), u = pidUser(pid), xs = attemptsOf(tid, pid); if (!t || !u || !xs.length) return;
@@ -5604,7 +5613,7 @@ function renderIProg(){
       <span class="chev" aria-hidden="true">▾</span></summary>
       <div class="sdet">${paths.filter(([, p]) => p.length).map(([k, p]) => `<div class="secc" style="--c:${SEGC[k]}"><div class="sech"><span class="kicker">${SEGI[k]} ${esc(segTxt(k))}</span><span class="small muted">${p.filter(r => r.done.length).length} of ${p.length} done</span></div>
         ${p.map(r => { const l = r.done.at(-1), st = r.draft ? "ip" : r.done.length ? "done" : r.unlocked ? "cur" : "lk", best = bestBand(r.done);
-          return `<div class="mini ${st}"><span class="mn">${st === "done" ? "✓" : st === "lk" ? "🔒" : r.i + 1}</span><span class="mt">${esc(r.t.title.replace(/^.*?· /, ""))}</span><span class="mr">${st === "lk" ? "Locked" : st === "ip" ? "In progress" : r.done.length ? `${r.done.length}× · ${scoreTxt(l)}${best !== null ? ` · best ${bandTxt(best)}` : ""}` : "Not started"}</span>${l ? `<button type="button" class="btn ghost sm" data-mk="${esc(l.id)}">Open</button>` : ""}${isAdm && r.all.length ? `<button type="button" class="btn ghost sm" data-rst="${esc(r.t.id)}|${esc(u.obsId)}" title="Delete this student's attempts at this test">↺ Reset</button>` : ""}</div>`; }).join("")}</div>`).join("") || `<p class="muted">No tests open for this student yet.</p>`}
+          return `<div class="mini ${st}"><span class="mn">${st === "done" ? "✓" : st === "lk" ? "🔒" : r.i + 1}</span><span class="mt">${esc(r.t.title.replace(/^.*?· /, ""))}</span><span class="mr">${st === "lk" ? "Locked" : st === "ip" ? "In progress" : r.done.length ? `${r.done.length}× · ${scoreTxt(l)}${best !== null ? ` · best ${bandTxt(best)}` : ""}` : "Not started"}${l ? " " + listenPill(l, r.t) : ""}</span>${l ? `<button type="button" class="btn ghost sm" data-mk="${esc(l.id)}">Open</button>` : ""}${isAdm && r.all.length ? `<button type="button" class="btn ghost sm" data-rst="${esc(r.t.id)}|${esc(u.obsId)}" title="Delete this student's attempts at this test">↺ Reset</button>` : ""}</div>`; }).join("")}</div>`).join("") || `<p class="muted">No tests open for this student yet.</p>`}
         ${(() => { const ms = DB.ieltsModules.filter(coachSees).filter(m => trackFits(m, u) && (m.unlockedBatchIds || []).some(id => (u.batchIds || []).includes(id))).sort(sortTitle); return ms.length ? `<div class="secc" style="--c:#0b2a6f"><div class="sech"><span class="kicker">📚 Course modules</span><span class="small muted">${ms.filter(m => opensOf(u.obsId, m.id)).length} of ${ms.length} opened</span></div>${ms.map(m => { const v = byId("ieltsViews", viewId(u.obsId, m.id));
           return `<div class="mini ${v?.count ? "done" : ""}"><span class="mn">${SEGI[m.segment] || "📌"}</span><span class="mt">${esc(m.title)}</span><span class="mr">${v?.count ? `Opened ${v.count}× · ${fmtDate(v.lastAt)}` : "Not opened"}</span></div>`; }).join("")}</div>` : ""; })()}
       </div></details>`; };
@@ -6104,7 +6113,7 @@ function renderITake(){
 let itTick = null;
 async function saveIt(silent){
   if (!S.it || S.itPreview || S.it.status !== "draft") return;
-  try { await B.update("ieltsSubmissions", S.it.id, {answers: S.it.answers, files: S.it.files || [], ...(S.it.partDone ? {partDone: S.it.partDone} : {}), ...(S.it.audioDone ? {audioDone: true} : {}), updatedAt: Date.now()}); S.itDirty = false; const el = $("#itSaved"); if (el) el.textContent = "Saved " + new Date().toLocaleTimeString("en-IN", {hour:"2-digit", minute:"2-digit"}); }
+  try { await B.update("ieltsSubmissions", S.it.id, {answers: S.it.answers, files: S.it.files || [], ...(S.it.partDone ? {partDone: S.it.partDone} : {}), ...(S.it.audioDone ? {audioDone: true} : {}), ...(S.it.listen ? {listen: S.it.listen} : {}), updatedAt: Date.now()}); S.itDirty = false; const el = $("#itSaved"); if (el) el.textContent = "Saved " + new Date().toLocaleTimeString("en-IN", {hour:"2-digit", minute:"2-digit"}); }
   catch(e){ if (!silent) toast("Could not save: " + e.message, 5000); }
 }
 async function submitIt(auto){
@@ -6113,7 +6122,7 @@ async function submitIt(auto){
     if (!await confirmBox("Submit test", `${blanks ? `<b>${blanks}</b> ${isLR(t.segment) ? "question(s)" : t.segment === "writing" ? "task(s)" : "part(s)"} still empty. ` : ""}Submit your answers now? You can’t change them afterwards.`, "Submit", "")) return; }
   S.itSubmitting = true;
   try { const now = Date.now(), wc = t.segment === "writing" ? Object.fromEntries((t.tasks || []).map(k => [k.id, wordCount(it.answers[k.id])])) : {};
-    const patch = {answers: it.answers, files: it.files || [], wordCounts: wc, status: "submitted", submittedAt: now, updatedAt: now, autoSubmitted: !!auto};
+    const patch = {answers: it.answers, files: it.files || [], wordCounts: wc, status: "submitted", submittedAt: now, updatedAt: now, autoSubmitted: !!auto, ...(it.listen ? {listen: it.listen} : {}), ...(it.partDone ? {partDone: it.partDone} : {})};
     if (isLR(t.segment) && t.instantResult !== false) { const m = await markInstant(t, it.answers).catch(() => null); if (m) Object.assign(patch, m, {autoBand: suggestBand(t.segment, t.track, m.raw, m.total), autoMarked: true, autoMarkedAt: now}); }
     await B.update("ieltsSubmissions", it.id, patch); notifySubmit(it.id);
     it.status = "submitted"; S.itDirty = false; toast(auto ? "Time is up — your test has been submitted." : patch.autoMarked ? `Submitted — you scored ${patch.raw} / ${patch.total}` : "Test submitted ✓", 4000); go("iresult", {res: it.id}); }
@@ -6132,7 +6141,11 @@ AFTER.itake = () => {
   const markDone = async p => { if (pv) (S.itPvDone ||= {})[p] = true; else { it.partDone = {...(it.partDone || {}), [p]: true}; if (p === "0") it.audioDone = true; S.itDirty = true; await saveIt(true); } rerender(); };
   f.querySelectorAll("audio[data-aud]").forEach(au => { const p = au.dataset.aud, q = k => f.querySelector(`[data-${k}="${p}"]`);
     au.addEventListener("timeupdate", () => { const b = q("bar"), tt = q("time"); if (b && au.duration) b.style.width = (au.currentTime / au.duration * 100) + "%"; if (tt) tt.textContent = `${fmt(au.currentTime)} / ${fmt(au.duration)}`; });
-    au.addEventListener("ended", () => markDone(p));
+    const lg = patchL => { if (pv) return; const cur = (it.listen ||= {})[p] || {}; it.listen[p] = {...cur, ...patchL(cur)}; S.itDirty = true; };
+    au.addEventListener("play", () => lg(c => ({startedAt: c.startedAt || Date.now(), plays: (c.plays || 0) + 1, dur: Math.round(au.duration || 0) || c.dur || 0})));
+    au.addEventListener("timeupdate", () => { if (pv) return; const c = (it.listen ||= {})[p] || {}, pos = Math.round(au.currentTime); if (pos > (c.heard || 0)) { it.listen[p] = {...c, heard: pos, dur: Math.round(au.duration || 0) || c.dur || 0}; S.itDirty = true; } });
+    au.addEventListener("pause", () => { if (!pv && !au.ended) saveIt(true); });
+    au.addEventListener("ended", () => { lg(c => ({heard: Math.round(au.duration || c.heard || 0), finishedAt: Date.now()})); markDone(p); });
     au.addEventListener("pause", () => { const b = q("play"); if (b && !au.ended && !isDone(p)) { b.disabled = false; b.textContent = "▶ Continue recording"; } });
     au.addEventListener("error", () => { const e = q("aerr"); if (e) e.textContent = "The recording couldn’t be loaded. Check your internet connection and reload the page; if it still fails, tell your coach."; });
     const pb = q("play"); if (pb) pb.onclick = async () => { if (pb.disabled) return; f.querySelectorAll("audio[data-aud]").forEach(o => { if (o !== au) o.pause(); }); pb.disabled = true; pb.textContent = "Playing…"; try { await au.play(); } catch(x){ pb.disabled = false; pb.textContent = "▶ Play"; q("aerr").textContent = "The browser blocked playback. Tap Play again."; } };
@@ -6227,7 +6240,7 @@ function renderISubs(){
     <div><label class="f" style="margin-top:0" for="sfB">Batch</label><select id="sfB"><option value="">All my batches</option>${bs.map(b => `<option value="${esc(b.id)}" ${b.id === f.batch ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></div>
     <div><label class="f" style="margin-top:0" for="sfS">Section</label><select id="sfS"><option value="">All</option>${optList(I_SEGS, f.seg)}</select></div>
     <div><label class="f" style="margin-top:0" for="sfT">Status</label><select id="sfT"><option value="">All</option>${states.map(s => `<option ${s === f.state ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div></div></div>
-  ${xs.length ? `<table class="t" style="margin-top:12px"><thead><tr><th>Student</th><th>Test</th><th>Submitted</th><th>Score / band</th><th>Status</th><th></th></tr></thead><tbody>${xs.map(x => `<tr><td data-l="Student"><b>${esc(x.studentName)}</b></td><td data-l="Test">${esc(x.testTitle)}<div class="small muted">${esc(segTxt(x.segment))} · ${attTxt(x)}</div></td>
+  ${xs.length ? `<table class="t" style="margin-top:12px"><thead><tr><th>Student</th><th>Test</th><th>Submitted</th><th>Score / band</th><th>Status</th><th></th></tr></thead><tbody>${xs.map(x => `<tr><td data-l="Student"><b>${esc(x.studentName)}</b></td><td data-l="Test">${esc(x.testTitle)}<div class="small muted">${esc(segTxt(x.segment))} · ${attTxt(x)}</div>${x.segment === "listening" ? `<div style="margin-top:4px">${listenPill(x, byId("ieltsTests", x.testId))}</div>` : ""}</td>
     <td data-l="Submitted">${x.submittedAt ? fmtDT(x.submittedAt) : `<span class="muted">started ${fmtDT(x.startedAt)}</span>`}</td>
     <td data-l="Score / band">${isLR(x.segment) && x.autoMarked ? `${esc(x.raw)}/${esc(x.total)} · ` : ""}${bandTxt(x.band ?? (isLR(x.segment) ? x.autoBand : null))}</td><td data-l="Status">${statePill(subState(x))}</td>
     <td class="act">${x.status === "draft" ? "" : `<button class="btn sm" data-mk="${esc(x.id)}">${subState(x) === "Awaiting marking" ? "Mark" : "Open"}</button>`}</td></tr>`).join("")}</tbody></table>`
@@ -6244,7 +6257,7 @@ function renderIMark(){
   const critIn = (pre, v) => `<div class="grid g2" style="gap:8px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">${c.map(([k, l]) => `<div><label class="f" style="margin-top:4px">${esc(l)}</label><input type="number" min="0" max="9" step="0.5" data-cr="${pre}${k}" value="${esc(v?.[k] ?? "")}"></div>`).join("")}</div>`;
   return `<div class="pagehead"><div><h1>${esc(x.studentName)}</h1><p>${esc(x.testTitle)} · ${esc(segTxt(x.segment))} · ${attTxt(x)} · submitted ${fmtDT(x.submittedAt)}${x.autoSubmitted ? " (time ran out)" : ""}</p></div><button class="btn ghost" data-v2="isubs">← Submissions</button></div>
   <form id="mkForm" onsubmit="return false"><div class="grid g2" style="align-items:start;grid-template-columns:minmax(0,3fr) minmax(280px,2fr)">
-  <div class="card"><h3>Answers</h3>${t ? "" : `<p class="small muted">This test has been deleted; showing the saved answers only.</p>`}${answersView(x, t, {teacher: true, key})}${filesView(x)}</div>
+  <div class="card">${(() => { const L = listenInfo(x, t); return L ? `<h3>Listening</h3><div style="display:grid;gap:6px;margin:6px 0 16px">${L.rows.map(r => `<div class="frow" style="padding:8px 12px;border:1px solid var(--line);border-radius:10px;gap:10px"><b style="min-width:70px">${r.k === "0" ? "Recording" : "Part " + r.k}</b><span style="flex:1">${r.done ? `✓ Listened to the end${r.at ? ` · ${esc(fmtDT(r.at))}` : ""}` : r.started ? `Played ${fmtSec(r.heard)}${r.dur ? ` of ${fmtSec(r.dur)}` : ""} · not finished` : "Not played"}</span><span class="pill ${r.done ? "good" : r.started ? "ok" : "low"}">${r.done ? "Finished" : r.started ? "Partly" : "Not played"}</span></div>`).join("")}</div>` : ""; })()}<h3>Answers</h3>${t ? "" : `<p class="small muted">This test has been deleted; showing the saved answers only.</p>`}${answersView(x, t, {teacher: true, key})}${filesView(x)}</div>
   <div class="card" style="position:sticky;top:calc(var(--toph,60px) + 12px)"><h3>Marking</h3>
     ${lr ? `<p style="margin:8px 0"><b style="font-size:22px">${m ? m.raw : "—"} / ${m ? m.total : "—"}</b> correct${sug !== null ? ` · suggested band <b>${bandTxt(sug)}</b>` : m && m.total !== 40 ? ` <span class="small muted">(band table needs 40 questions)</span>` : ""}</p>${m && x.raw !== undefined && x.raw !== m.raw ? `<p class="small muted">The answer key changed since auto-marking (was ${esc(x.raw)}). Saving updates it.</p>` : ""}` : ""}
     ${x.segment === "writing" ? (t?.tasks || []).map(k => `<h4 style="margin:12px 0 2px">${esc(k.title)}</h4>${critIn(k.id + ".", x.criteria?.[k.id])}`).join("") : ""}
