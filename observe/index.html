@@ -6303,77 +6303,107 @@ function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setM
 `;
 const FIRESTORE_RULES = `rules_version = '2';
 service cloud.firestore {
-  match /databases/{database}/documents {
+  match /databases/{db}/documents {
     function signedIn() { return request.auth != null; }
-    function profile() { return /databases/$(database)/documents/users/$(request.auth.uid); }
-    function me() { return get(profile()).data; }
-    function role() { return signedIn() && exists(profile()) && me().active == true ? me().role : 'none'; }
-    function isAdmin() { return role() == 'admin'; }
-    function isStaff() { return role() in ['admin', 'observer']; }      // observation app
-    function isTeacher() { return role() in ['admin', 'coach']; }       // IELTS staff
-    function isStudent() { return role() == 'student'; }
-    function isMember() { return role() in ['admin', 'observer', 'coach', 'student']; }
-    function setupDone() { return exists(/databases/$(database)/documents/meta/setup); }
+    function hasProfile() { return signedIn() && exists(/databases/$(db)/documents/users/$(request.auth.uid)); }
+    function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
+    function active() { return hasProfile() && me().active == true; }
+    function admin() { return active() && me().role == 'admin'; }
+    function staff() { return active() && me().role in ['admin', 'observer']; }      // observation & attendance apps
+    function teacher() { return active() && me().role in ['admin', 'coach']; }       // IELTS staff
+    function coach() { return active() && me().role == 'coach'; }
+    function student() { return active() && me().role == 'student'; }
+    function firstSetup() { return signedIn() && !exists(/databases/$(db)/documents/meta/setup); }
     function markingKeys() { return ['band', 'feedback', 'criteria', 'released', 'releasedAt', 'markedAt', 'markedBy', 'reveal', 'verified']; }
 
-    // sign-in
-    match /meta/{id} { allow read: if true; allow create: if signedIn() && !setupDone(); allow update, delete: if isAdmin(); }
-    match /logins/{u} { allow get: if true; allow list: if false; allow write: if isAdmin() || (signedIn() && !setupDone()); }
+    // username -> sign-in lookup (no passwords are stored here)
+    match /logins/{username} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if admin() || firstSetup();
+    }
+    match /meta/setup {
+      allow get: if true;
+      allow create: if firstSetup();
+      allow update, delete: if false;
+    }
     match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isAdmin() || (role() == 'coach' && resource.data.role == 'student'));
-      allow create: if isAdmin() || (signedIn() && request.auth.uid == uid && !setupDone());
-      allow update: if isAdmin()
-        || (signedIn() && request.auth.uid == uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'active', 'disabled', 'deleted', 'replacedBy', 'uid', 'obsId', 'username', 'batchIds']))
-        || (role() == 'coach' && resource.data.role == 'student' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['batchIds']));
-      allow delete: if isAdmin();
+      allow read: if signedIn() && (request.auth.uid == uid || staff() || (coach() && resource.data.role == 'student'));
+      allow create: if admin() || (firstSetup() && request.auth.uid == uid && request.resource.data.role == 'admin');
+      allow update: if admin()
+        || (active() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','email','phone','updatedAt','pwChangedAt','pwChangedBy']))
+        || (coach() && resource.data.role == 'student' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['batchIds', 'updatedAt']));
+      allow delete: if admin();
     }
 
-    // observation app (admin and observers only)
-    match /clientTypes/{id} { allow read, write: if isStaff(); }
-    match /locations/{id} { allow read, write: if isStaff(); }
-    match /clients/{id} { allow read, write: if isStaff(); }
-    match /stores/{id} { allow read, write: if isStaff(); }
-    match /modules/{id} { allow read, write: if isStaff(); }
-    match /questions/{id} { allow read, write: if isStaff(); }
-    match /questionnaires/{id} { allow read, write: if isStaff(); }
-    match /settings/{id} { allow read, write: if isStaff(); }
-    match /reports/{id} { allow read, write: if isStaff(); }
-    match /attendance/{id} { allow create: if true; allow read, update, delete: if isStaff(); }
+    // ---------- Observer app ----------
+    match /reports/{id} {
+      allow read: if admin() || (active() && resource.data.observerId == me().obsId);
+      allow create: if admin() || (active() && request.resource.data.observerId == me().obsId);
+      allow update: if admin() || (active() && resource.data.observerId == me().obsId && resource.data.status == 'draft');
+      allow delete: if admin() || (active() && resource.data.observerId == me().obsId && resource.data.status == 'draft');
+    }
+    match /clientTypes/{id} { allow read: if staff(); allow write: if admin(); }
+    match /locations/{id} { allow read: if staff(); allow write: if admin(); }
+    match /clients/{id} { allow read: if staff(); allow write: if admin(); }
+    match /stores/{id} { allow read: if staff(); allow write: if admin(); }
+    match /modules/{id} { allow read: if staff(); allow write: if admin(); }
+    match /questions/{id} { allow read: if staff(); allow write: if admin(); }
+    match /questionnaires/{id} { allow read: if staff(); allow write: if admin(); }
+    match /settings/{id} { allow read: if staff(); allow write: if admin(); }
 
-    // IELTS app
-    match /ieltsConfig/{id} { allow read: if isMember(); allow write: if isAdmin(); }
-    match /ieltsModules/{id} { allow read: if isMember(); allow write: if isTeacher(); }
-    match /ieltsTests/{id} { allow read: if isMember(); allow write: if isTeacher(); }
-    match /ieltsKeys/{id} { allow read, write: if isTeacher(); }
-    match /ieltsDecks/{id} { allow read: if isTeacher(); allow create, delete: if isAdmin();
-      allow update: if isAdmin() || (role() == 'coach' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden', 'updatedAt', 'updatedBy'])); }
-    match /ieltsDeckSlides/{id} { allow read: if isTeacher(); allow write: if isAdmin(); }
-    match /ieltsSessions/{id} { allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
-      allow create: if role() == 'coach' && request.resource.data.uid == request.auth.uid;
-      allow update: if role() == 'coach' && resource.data.uid == request.auth.uid && request.resource.data.uid == resource.data.uid;
-      allow delete: if isAdmin(); }
-    match /ieltsKeyHash/{id} { allow read: if isMember(); allow write: if isTeacher(); }
-    match /ieltsBatches/{id} { allow read, write: if isTeacher(); }
+    // ---------- Attendance app ----------
+    // anyone with the QR link can add one record with only these fields; staff can read; admin can delete
+    match /attendance/{id} {
+      function txt(f, n) { return request.resource.data[f] is string && request.resource.data[f].size() > 0 && request.resource.data[f].size() <= n; }
+      allow create: if request.resource.data.keys().hasOnly(['date','name','clientName','trainerName','program','location','designation','at','createdAt','serverAt'])
+        && request.resource.data.serverAt == request.time
+        && txt('date', 10) && txt('name', 100) && txt('clientName', 100) && txt('trainerName', 100) && txt('program', 120) && txt('location', 100) && txt('designation', 80);
+      allow read: if staff();
+      allow update: if false;
+      allow delete: if admin();
+    }
+
+    // ---------- IELTS app ----------
+    match /ieltsConfig/{id} { allow read: if active(); allow write: if admin(); }
+    match /ieltsModules/{id} { allow read: if active(); allow write: if teacher(); }
+    match /ieltsTests/{id} { allow read: if active(); allow write: if teacher(); }
+    match /ieltsKeys/{id} { allow read, write: if teacher(); }
+    match /ieltsKeyHash/{id} { allow read: if active(); allow write: if teacher(); }
+    match /ieltsBatches/{id} { allow read, write: if teacher(); }
+    match /ieltsDecks/{id} {
+      allow read: if teacher();
+      allow create, delete: if admin();
+      allow update: if admin() || (coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden', 'updatedAt', 'updatedBy']));
+    }
+    match /ieltsDeckSlides/{id} { allow read: if teacher(); allow write: if admin(); }
+    match /ieltsSessions/{id} {
+      allow read: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if coach() && request.resource.data.uid == request.auth.uid;
+      allow update: if coach() && resource.data.uid == request.auth.uid && request.resource.data.uid == resource.data.uid;
+      allow delete: if admin();
+    }
     match /ieltsSubmissions/{id} {
-      allow read: if isTeacher() || (isStudent() && resource.data.studentPid == me().obsId);
-      allow create: if isStudent() && request.resource.data.studentPid == me().obsId && request.resource.data.status == 'draft' && !request.resource.data.keys().hasAny(markingKeys());
-      allow update: if isTeacher() || (isStudent() && resource.data.studentPid == me().obsId && resource.data.status == 'draft'
+      allow read: if teacher() || (student() && resource.data.studentPid == me().obsId);
+      allow create: if student() && request.resource.data.studentPid == me().obsId && request.resource.data.status == 'draft' && !request.resource.data.keys().hasAny(markingKeys());
+      allow update: if teacher() || (student() && resource.data.studentPid == me().obsId && resource.data.status == 'draft'
         && request.resource.data.studentPid == resource.data.studentPid && request.resource.data.status in ['draft', 'submitted']
         && !request.resource.data.keys().hasAny(markingKeys()));
-      allow delete: if isAdmin();
+      allow delete: if admin();
     }
     match /ieltsViews/{id} {
-      allow read: if isTeacher() || (isStudent() && resource.data.studentPid == me().obsId);
-      allow create, update: if isStudent() && request.resource.data.studentPid == me().obsId && id == me().obsId + '_' + request.resource.data.moduleId;
-      allow delete: if isAdmin();
+      allow read: if teacher() || (student() && resource.data.studentPid == me().obsId);
+      allow create, update: if student() && request.resource.data.studentPid == me().obsId && id == me().obsId + '_' + request.resource.data.moduleId;
+      allow delete: if admin();
     }
     match /ieltsUploads/{id} {
-      allow read: if isTeacher() || (isStudent() && resource.data.studentPid == me().obsId);
-      allow create: if isStudent() && request.resource.data.studentPid == me().obsId;
-      allow update, delete: if isTeacher();
+      allow read: if teacher() || (student() && resource.data.studentPid == me().obsId);
+      allow create: if student() && request.resource.data.studentPid == me().obsId;
+      allow update, delete: if teacher();
     }
   }
-}`;
+}
+`;
 function renderISetup(){
   const c = icfg();
   return `<div class="pagehead"><div><h1>IELTS settings</h1><p>Two one-time steps: lock down who can see what, and connect the Google Drive folder for student uploads.</p></div></div>
