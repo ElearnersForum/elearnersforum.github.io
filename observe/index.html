@@ -5199,7 +5199,7 @@ function renderIBatch(){ return ACC_CSS + renderIBatch0(); }
 function renderIBatch0(){
   const b = byId("ieltsBatches", S.ib); if (!b) return `<div class="card empty">This batch no longer exists. <button class="btn ghost sm" data-v2="ibatches">Back</button></div>`;
   const fit = x => S.ibAll || !x.track || x.track === "both" || b.track === "both" || x.track === b.track;
-  const mods = [...DB.ieltsModules].filter(fit).sort(sortTitle), tests = testsSorted().filter(fit);
+  const mods = [...DB.ieltsModules].filter(fit).filter(coachSees).sort(sortTitle), tests = testsSorted().filter(fit);
   const studs = (b.studentPids || []).map(pidUser).filter(Boolean);
   return `<div class="pagehead"><div><h1>${esc(b.name)}</h1><p>${esc(trackTxt(b.track))} · ${studs.length} student(s)</p></div><button class="btn ghost" data-v2="ibatches">← All batches</button></div>
   <label style="display:flex;gap:8px;align-items:center;margin:0 0 12px;font-size:14px"><input type="checkbox" id="ibAll" ${S.ibAll ? "checked" : ""}> Also show modules and tests from the other track</label>
@@ -5236,14 +5236,33 @@ AFTER.ibatch = () => {
 /* =================== course modules =================== */
 const resLines = m => (m.resources || []).map(r => `${r.label} | ${r.url}`).join("\n");
 const parseRes = txt => lines(txt).map(l => { const i = l.lastIndexOf("|"); const label = (i >= 0 ? l.slice(0, i) : "").trim(), url = (i >= 0 ? l.slice(i + 1) : l).trim(); return {label: label || "Open", url}; }).filter(r => safeUrl(r.url));
+const coachSees = m => S.me?.role !== "coach" || !m.coachVis || m.coachVis === "all" || (m.coachVis === "some" && (m.coachShow || []).includes(S.me.obsId));
+const deckSeen = d => { if (S.me?.role !== "coach") return true; const ln = DB.ieltsModules.filter(m => m.deckId === d.id); return !ln.length || ln.some(coachSees); };
+const coachList = () => DB.users.filter(u => u.role === "coach" && u.obsId).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+const coachVisTxt = m => !m.coachVis || m.coachVis === "all" ? "All coaches" : m.coachVis === "none" ? "Hidden from coaches" : `${(m.coachShow || []).filter(pid => coachList().some(u => u.obsId === pid)).length} coach(es) only`;
+function coachVisForm(m){
+  const cs = coachList(), v = m.coachVis || "all", on = new Set(m.coachShow || []);
+  openModal("Coach access", `<p class="small muted" style="margin-top:0">Who can see <b>${esc(m.title)}</b>${m.deckId && byId("ieltsDecks", m.deckId) ? ` and its presentation <b>${esc(byId("ieltsDecks", m.deckId).title)}</b>` : ""}? Students are not affected: they still follow the batch unlocks.</p>
+    <label class="cvopt"><input type="radio" name="cv" value="all" ${v === "all" ? "checked" : ""}> <span><b>Visible to all coaches</b></span></label>
+    <label class="cvopt"><input type="radio" name="cv" value="none" ${v === "none" ? "checked" : ""}> <span><b>Hidden from all coaches</b></span></label>
+    <label class="cvopt"><input type="radio" name="cv" value="some" ${v === "some" ? "checked" : ""}> <span><b>Only the coaches I tick</b></span></label>
+    <div id="cvList" style="margin:6px 0 0 28px;display:${v === "some" ? "block" : "none"}">${cs.length ? cs.map(u => `<label class="cvopt sm"><input type="checkbox" value="${esc(u.obsId)}" ${on.has(u.obsId) ? "checked" : ""}> ${esc(u.name)} <span class="muted small">(${esc(u.username || "")})</span></label>`).join("") : `<div class="small muted">No coach logins yet. Add coaches under People.</div>`}</div>
+    <style>.cvopt{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-top:8px;cursor:pointer}.cvopt.sm{padding:6px 10px;margin-top:6px}.cvopt input{width:auto;margin:0}</style><div class="err"></div>`,
+  [{label:"Cancel", cls:"ghost"}, {label:"Save", fn: async () => {
+    const val = document.querySelector('input[name="cv"]:checked').value, pick = [...document.querySelectorAll("#cvList input:checked")].map(x => x.value);
+    if (val === "some" && !pick.length) { $(".modal .err").textContent = "Tick at least one coach, or choose Hidden from all coaches."; return false; }
+    await B.update("ieltsModules", m.id, {coachVis: val, coachShow: val === "some" ? pick : [], updatedAt: Date.now()}); toast("Coach access saved");
+  }}]);
+  document.querySelectorAll('input[name="cv"]').forEach(x => x.onchange = () => { $("#cvList").style.display = x.value === "some" && x.checked ? "block" : (document.querySelector('input[name="cv"]:checked').value === "some" ? "block" : "none"); });
+}
 function renderIModsA(){
   const tf = S.mdTrack || "", open = S.mdOpen ||= {};
-  const ms = [...DB.ieltsModules].sort(sortTitle).filter(m => !tf || m.track === tf || m.track === "both");
+  const admin = S.me.role === "admin", ms = [...DB.ieltsModules].sort(sortTitle).filter(coachSees).filter(m => !tf || m.track === tf || m.track === "both");
   const row = m => { const ub = (m.unlockedBatchIds || []).map(batchName).filter(Boolean), rs = m.resources || [], dk = m.deckId ? byId("ieltsDecks", m.deckId) : null;
     return `<div class="trow mrow"><span class="mnum">${esc(m.order || "–")}</span>
       <div class="tt"><b>${esc(m.title)}</b><div class="small muted">${esc(trackTxt(m.track))}${dk ? ` · 📊 ${esc(dk.title)} (${dk.count || 0} slides)` : ""} · ${rs.length} material${rs.length === 1 ? "" : "s"}${m.description ? ` · ${esc(m.description.length > 90 ? m.description.slice(0, 90) + "…" : m.description)}` : ""}</div></div>
-      <div class="tv">${ub.length ? ub.map(x => `<span class="pill good" title="${esc(x)}">🔓 ${esc(x)}</span>`).join(" ") : `<span class="pill">🔒 Locked for all batches</span>`}</div>
-      <div class="ta">${dk ? `<button class="btn sm" data-mdp="${esc(dk.id)}">▶ Present</button>` : ""}<button class="btn ghost sm" data-ime="${esc(m.id)}">Edit</button><button class="btn danger sm" data-imd="${esc(m.id)}">Delete</button></div></div>`; };
+      <div class="tv">${ub.length ? ub.map(x => `<span class="pill good" title="${esc(x)}">🔓 ${esc(x)}</span>`).join(" ") : `<span class="pill">🔒 Locked for all batches</span>`}${admin ? ` <span class="pill ${m.coachVis === "none" ? "low" : ""}" style="cursor:pointer" data-cvb="${esc(m.id)}" title="Change coach access">${m.coachVis === "none" ? "🚫" : "👁"} ${esc(coachVisTxt(m))}</span>` : ""}</div>
+      <div class="ta">${dk ? `<button class="btn sm" data-mdp="${esc(dk.id)}">▶ Present</button>` : ""}${admin ? `<button class="btn ghost sm" data-cvb="${esc(m.id)}">Coach access</button>` : ""}<button class="btn ghost sm" data-ime="${esc(m.id)}">Edit</button><button class="btn danger sm" data-imd="${esc(m.id)}">Delete</button></div></div>`; };
   return ACC_CSS + `<style>.mnum{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;background:#eef3fc;color:var(--ink)}
   .acc .trow.mrow{grid-template-columns:40px minmax(0,1.6fr) minmax(0,1.1fr) auto}
   @media(max-width:1100px){.acc .trow.mrow{grid-template-columns:40px minmax(0,1fr) auto}.acc .trow.mrow .tv{grid-column:2/4;grid-row:2}.acc .trow.mrow .ta{grid-column:3;grid-row:1;justify-content:flex-end}}
@@ -5258,6 +5277,7 @@ function renderIModsA(){
 }
 AFTER.imodsA = () => {
   document.querySelectorAll("[data-mdp]").forEach(b => b.onclick = () => present(byId("ieltsDecks", b.dataset.mdp), 1));
+  document.querySelectorAll("[data-cvb]").forEach(b => b.onclick = () => coachVisForm(byId("ieltsModules", b.dataset.cvb)));
   document.querySelectorAll("[data-mdtr]").forEach(b => b.onclick = () => { S.mdTrack = b.dataset.mdtr; render(); });
   document.querySelectorAll("[data-mdacc]").forEach(d => d.addEventListener("toggle", () => { (S.mdOpen ||= {})[d.dataset.mdacc] = d.open; }));
   document.querySelectorAll("[data-mdall]").forEach(b => b.onclick = () => { S.mdOpen = Object.fromEntries(I_MSEGS.map(([k]) => [k, b.dataset.mdall === "1"])); render(); });
@@ -5407,7 +5427,7 @@ function renderIProg(){
       <div class="sdet">${paths.filter(([, p]) => p.length).map(([k, p]) => `<div class="secc" style="--c:${SEGC[k]}"><div class="sech"><span class="kicker">${SEGI[k]} ${esc(segTxt(k))}</span><span class="small muted">${p.filter(r => r.done.length).length} of ${p.length} done</span></div>
         ${p.map(r => { const l = r.done.at(-1), st = r.draft ? "ip" : r.done.length ? "done" : r.unlocked ? "cur" : "lk", best = bestBand(r.done);
           return `<div class="mini ${st}"><span class="mn">${st === "done" ? "✓" : st === "lk" ? "🔒" : r.i + 1}</span><span class="mt">${esc(r.t.title.replace(/^.*?· /, ""))}</span><span class="mr">${st === "lk" ? "Locked" : st === "ip" ? "In progress" : r.done.length ? `${r.done.length}× · ${scoreTxt(l)}${best !== null ? ` · best ${bandTxt(best)}` : ""}` : "Not started"}</span>${l ? `<button type="button" class="btn ghost sm" data-mk="${esc(l.id)}">Open</button>` : ""}</div>`; }).join("")}</div>`).join("") || `<p class="muted">No tests open for this student yet.</p>`}
-        ${(() => { const ms = DB.ieltsModules.filter(m => (m.unlockedBatchIds || []).some(id => (u.batchIds || []).includes(id))).sort(sortTitle); return ms.length ? `<div class="secc" style="--c:#0b2a6f"><div class="sech"><span class="kicker">📚 Course modules</span><span class="small muted">${ms.filter(m => opensOf(u.obsId, m.id)).length} of ${ms.length} opened</span></div>${ms.map(m => { const v = byId("ieltsViews", viewId(u.obsId, m.id));
+        ${(() => { const ms = DB.ieltsModules.filter(coachSees).filter(m => (m.unlockedBatchIds || []).some(id => (u.batchIds || []).includes(id))).sort(sortTitle); return ms.length ? `<div class="secc" style="--c:#0b2a6f"><div class="sech"><span class="kicker">📚 Course modules</span><span class="small muted">${ms.filter(m => opensOf(u.obsId, m.id)).length} of ${ms.length} opened</span></div>${ms.map(m => { const v = byId("ieltsViews", viewId(u.obsId, m.id));
           return `<div class="mini ${v?.count ? "done" : ""}"><span class="mn">${SEGI[m.segment] || "📌"}</span><span class="mt">${esc(m.title)}</span><span class="mr">${v?.count ? `Opened ${v.count}× · ${fmtDate(v.lastAt)}` : "Not opened"}</span></div>`; }).join("")}</div>` : ""; })()}
       </div></details>`; };
   return STU_CSS + `<style>
@@ -5547,7 +5567,7 @@ const DECK_CSS = `<style>
 const deckFit = (d, tf) => !tf || d.track === tf || d.track === "both";
 function renderIDecks(){
   const tf = S.dkTrack || "", open = S.dkOpen ||= {}, admin = S.me.role === "admin";
-  const ds = [...DB.ieltsDecks].sort((a, b) => String(a.title).localeCompare(String(b.title), "en", {numeric: true})).filter(d => deckFit(d, tf));
+  const ds = [...DB.ieltsDecks].sort((a, b) => String(a.title).localeCompare(String(b.title), "en", {numeric: true})).filter(d => deckFit(d, tf)).filter(deckSeen);
   const row = d => { const h = (d.hidden || []).length;
     return `<div class="trow"><div class="tt"><b>${esc(d.title)}</b><div class="small muted">${esc(trackTxt(d.track))} · ${d.count} slides${h ? ` · <span style="color:var(--low)">${h} hidden</span>` : ""}${(d.notes || []).some(Boolean) ? " · trainer notes" : ""}</div></div><div></div><div></div>
       <div class="ta"><button class="btn sm" data-dkp="${esc(d.id)}">▶ Present</button><button class="btn ghost sm" data-dko="${esc(d.id)}">Slides & visibility</button>${admin ? `<button class="btn danger sm" data-dkd="${esc(d.id)}">Delete</button>` : ""}</div></div>`; };
@@ -5569,7 +5589,7 @@ AFTER.idecks = () => {
   $("#dkAdd") && ($("#dkAdd").onclick = addDeckForm);
 };
 function renderIDeck(){
-  const d = byId("ieltsDecks", S.dk); if (!d) return `<div class="card empty">This deck is no longer available. <button class="btn ghost sm" data-v2="idecks">Back</button></div>`;
+  const d0 = byId("ieltsDecks", S.dk), d = d0 && deckSeen(d0) ? d0 : null; if (!d) return `<div class="card empty">This deck is no longer available. <button class="btn ghost sm" data-v2="idecks">Back</button></div>`;
   const hid = new Set(d.hidden || []), shown = d.count - hid.size;
   return DECK_CSS + `<div class="pagehead"><div><h1>${esc(d.title)}</h1><p>${esc(segTxt(d.segment))} · ${esc(trackTxt(d.track))} · ${shown} of ${d.count} slides showing</p></div>
     <div class="btnrow"><button class="btn ghost" data-v2="idecks">← All decks</button><button class="btn" id="dkPres">▶ Present from the start</button></div></div>
