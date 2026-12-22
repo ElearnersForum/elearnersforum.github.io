@@ -3999,6 +3999,7 @@ function resetPw(u){
   openModal("Reset password", `<p>Set a new password for <b>${esc(u.name)}</b> (${esc(u.username)}).</p><label class="f" for="np">New password</label><input type="text" id="np" autocomplete="off"><div class="hint">At least 6 characters. Share it with the observer.</div><div class="err"></div>`,
     [{label:"Cancel",cls:"ghost"},{label:"Reset password",fn:async()=>{ const pw=$("#np").value; if (pw.length<6){ $(".modal .err").textContent="Password must be at least 6 characters."; return false; }
       await B.resetPassword(u, pw); toast("Password reset");
+      if (u.role === "coach" || u.role === "student") setTimeout(() => signInMessage(u, pw), 350);
       if (u.id === S.me.id && B.mode === "live") { toast("Your password changed — please sign in again.", 4000); await B.logout(); } }}]);
 }
 
@@ -5180,10 +5181,12 @@ AFTER.ipeople = () => {
       if (Object.keys(patch).length) await B.update("ieltsBatches", bt.id, patch); }
     await B.deleteUser(u); toast("Sign-in deleted — their work is kept"); });
 };
-function signInMessage(u){
-  const msg = `Hello ${u.name.split(" ")[0]},\n\nYour ElearnersForum IELTS ${u.role === "coach" ? "coach" : "course"} sign-in is ready.\n\nLink: ${appLink()}?u=${u.username}\nUsername: ${u.username}\nPassword: (shared separately)\n\n${u.role === "coach" ? "Open Batches & access to unlock modules and show or hide mock tests. Open Submissions to mark work." : "Open Course modules for your lessons and Mock tests to take tests online. Upload PDFs under My documents."}\n\nTeam ElearnersForum\nwww.elearnersforum.com`;
-  openModal("Sign-in message", `<label class="f" for="smMsg" style="margin-top:0">You can edit it before copying</label><textarea id="smMsg" style="min-height:300px;font-size:14px">${esc(msg)}</textarea>`,
+function signInMessage(u, pw){
+  const build = p => `Hello ${u.name.split(" ")[0]},\n\nYour ElearnersForum IELTS ${u.role === "coach" ? "coach" : "course"} sign-in is ready.\n\nLink: ${appLink()}?u=${u.username}\nUsername: ${u.username}\nPassword: ${p || "(shared separately)"}\n\n${u.role === "coach" ? "Open Batches & access to unlock modules and show or hide mock tests. Open Submissions to mark work." : `Open ${STUDENT_MODULES ? "Course modules for your lessons and " : ""}Mock tests to take tests online. Upload PDFs under My documents.`}\n\nPlease keep your password private.\n\nTeam ElearnersForum\nwww.elearnersforum.com`;
+  openModal("Sign-in message", `${pw ? "" : `<label class="f" for="smPw" style="margin-top:0">Password to include</label><input type="text" id="smPw" autocomplete="off" placeholder="Type the password you set for ${esc(u.name.split(" ")[0])}"><div class="hint">Passwords aren’t stored in the app, so type the one you set. Forgotten it? Use Reset password: the message then opens with the new password filled in.</div>`}
+    <label class="f" for="smMsg" ${pw ? `style="margin-top:0"` : ""}>You can edit it before copying</label><textarea id="smMsg" style="min-height:300px;font-size:14px">${esc(build(pw))}</textarea>`,
     [{label:"Close", cls:"ghost"}, {label:"Copy message", fn: async () => { try { await navigator.clipboard.writeText($("#smMsg").value); toast("Copied — paste it into WhatsApp or email"); } catch(e){ $("#smMsg").select(); toast("Press Ctrl+C / Cmd+C to copy"); return false; } }}]);
+  const ip = $("#smPw"); if (ip) ip.oninput = () => { $("#smMsg").value = build(ip.value.trim()); };
 }
 function iPersonForm(u, role){
   const bs = [...DB.ieltsBatches].sort(sortName);
@@ -5214,6 +5217,7 @@ function iPersonForm(u, role){
       if (w && !has) await B.update("ieltsBatches", b.id, {[fld]: [...(b[fld] || []), user.obsId]});
       if (!w && has) await B.update("ieltsBatches", b.id, {[fld]: (b[fld] || []).filter(x => x !== user.obsId)}); }
     toast(u ? "Saved" : `${roleLabel(role)} created — username: ${user.username}`, 4000);
+    if (!u) { const pwSet = $("#ipw").value; setTimeout(() => signInMessage(user, pwSet), 350); }
   }}]);
   const ipt = $("#ipt"); if (ipt) { const fit = () => { const v = ipt.value; document.querySelectorAll("#ipb label[data-btr]").forEach(l => { const ok = !v || !l.dataset.btr || l.dataset.btr === "both" || l.dataset.btr === v; l.style.display = ok ? "" : "none"; if (!ok) l.querySelector("input").checked = false; }); }; ipt.onchange = fit; fit(); }
 }
