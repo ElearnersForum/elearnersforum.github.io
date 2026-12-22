@@ -240,6 +240,20 @@ body[data-role=admin] #view h2,body[data-role=coach] #view h2{letter-spacing:.1p
 body[data-role=admin] .stu .tile,body[data-role=coach] .stu .tile{border-radius:16px;border-color:#e1e9f6;box-shadow:0 1px 2px rgba(11,30,91,.04),0 8px 24px rgba(11,30,91,.06)}
 body[data-role=admin] .acc,body[data-role=coach] .acc{box-shadow:0 1px 2px rgba(11,30,91,.04),0 8px 24px rgba(11,30,91,.06)}
 body[data-role=admin] select,body[data-role=coach] select,body[data-role=admin] input[type=search],body[data-role=coach] input[type=search]{border-radius:10px}
+/* one look for every tab / filter bar */
+.segrow{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin:2px 0 14px}
+.seg{display:inline-flex;gap:3px;padding:4px;background:#e9eef8;border:1px solid #dbe3f2;border-radius:13px;max-width:100%;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.seg::-webkit-scrollbar{display:none}
+.segb{border:0;background:transparent;color:#4a5b85;font:inherit;font-weight:700;font-size:13.5px;line-height:1.2;padding:9px 15px;border-radius:10px;white-space:nowrap;cursor:pointer;display:inline-flex;gap:7px;align-items:center;transition:background .15s,color .15s}
+.segb:hover{color:#0b2a6f;background:rgba(255,255,255,.55)}
+.segb[aria-pressed=true]{background:#fff;color:#0b2a6f;box-shadow:0 1px 2px rgba(11,30,91,.12),0 2px 8px rgba(11,30,91,.08)}
+.segb small{font-size:11.5px;font-weight:700;color:var(--muted);background:#eef2fa;border-radius:99px;padding:1px 7px}
+.segb[aria-pressed=true] small{background:color-mix(in srgb,var(--c,#2563eb) 14%,#fff);color:var(--c,#2563eb)}
+.segb .dot{width:8px;height:8px;border-radius:50%;background:var(--c,#2563eb)}
+.segx{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.segx input,.segx select{width:220px;max-width:100%;margin:0}
+.linkb{border:0;background:none;color:#2563eb;font:inherit;font-weight:700;font-size:13px;cursor:pointer;padding:6px 6px;border-radius:8px}.linkb:hover{background:#eef4ff}
+@media(max-width:700px){.segrow>.seg{flex:1 1 100%}.segx{margin-left:0;flex:1 1 100%}.segx input,.segx select{width:auto;flex:1 1 160px}.segx .linkb{padding:4px 2px}}
 .tpill{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;vertical-align:middle;margin-left:6px;white-space:nowrap}
 .tpill.academic{background:#e6efff;color:#1d4ed8}.tpill.general{background:#dcf5f1;color:#0f766e}.tpill.none{background:#fff4e5;color:#b45309}
 .bcard{position:relative;overflow:hidden;padding:18px 18px 16px!important}
@@ -5425,7 +5439,7 @@ function renderICoaches(){
       <span>${u.disabled ? `<span class="pill low">Disabled</span>` : `<span class="pill good">Active</span>`}</span><span class="chev" aria-hidden="true">▾</span></summary>
       <div class="codet">
         <div class="btnrow" style="margin:0 0 12px"><button class="btn ghost sm" data-ipe="${esc(u.id)}">Edit coach</button><button class="btn ghost sm" data-ipp="${esc(u.id)}">Reset password</button><button class="btn ghost sm" data-ipm="${esc(u.id)}">Sign-in message</button><button class="btn ghost sm" data-ipo="${esc(u.id)}">${u.disabled ? "Enable" : "Disable"}</button><button class="btn danger sm" data-ipd="${esc(u.id)}">Remove coach</button></div>
-        <div class="chips" style="margin-bottom:10px"><button type="button" class="tab" style="--c:#0b2a6f" data-cotab="${esc(u.id)}|s" aria-pressed="${t === "s"}">Students & scores (${studs.length})</button><button type="button" class="tab" style="--c:#0b2a6f" data-cotab="${esc(u.id)}|l" aria-pressed="${t === "l"}">Sign-in & sign-out (${ses.length})</button></div>
+        <div class="segrow" style="margin-bottom:10px"><div class="seg"><button type="button" class="segb" data-cotab="${esc(u.id)}|s" aria-pressed="${t === "s"}">Students & scores <small>${studs.length}</small></button><button type="button" class="segb" data-cotab="${esc(u.id)}|l" aria-pressed="${t === "l"}">Sign-in & sign-out <small>${ses.length}</small></button></div></div>
         ${t === "s" ? (studs.length ? `<div class="cotbl"><div class="coh"><span>Student</span><span>Batch</span><span>Attempts</span>${I_SEGS.map(([k, l]) => `<span>${SEGI[k]} ${esc(l)}</span>`).join("")}<span>Average</span><span>Last attempt</span></div>
           ${st.map(([x, a]) => `<div class="cor"><span><b>${esc(x.name)}</b>${trkPill(x)}</span><span class="small muted">${esc(DB.ieltsBatches.filter(b => (x.batchIds || []).includes(b.id) && cb.some(c => c.id === b.id)).map(b => b.name).join(", "))}</span><span data-l="Attempts"><b>${a.n}</b></span>${I_SEGS.map(([k, l]) => `<span data-l="${esc(l)}">${bandCell(a.seg[k])}</span>`).join("")}<span data-l="Average" class="avgc">${bandCell(a.all)}</span><span data-l="Last attempt" class="small muted">${a.last ? esc(fmtDate(a.last)) : "—"}</span></div>`).join("")}</div>
           <p class="small muted" style="margin:8px 0 0">Average band per section = mean of every scored attempt in that section (Writing & Speaking once marked), rounded to the nearest half band.</p>`
@@ -5474,8 +5488,8 @@ function renderIModsA(){
   @media(max-width:1100px){.acc .trow.mrow{grid-template-columns:40px minmax(0,1fr) auto}.acc .trow.mrow .tv{grid-column:2/4;grid-row:2}.acc .trow.mrow .ta{grid-column:3;grid-row:1;justify-content:flex-end}}
   @media(max-width:560px){.acc .trow.mrow{grid-template-columns:34px minmax(0,1fr)}.acc .trow.mrow .tv{grid-column:2}.acc .trow.mrow .ta{grid-column:2;grid-row:3;justify-content:flex-start}}</style>
   <div class="pagehead"><div><h1>Course modules</h1><p>Lessons, decks and handouts that students open once a module is unlocked for their batch. Modules are grouped by section and listed in teaching order.</p></div><button class="btn" id="imAdd">+ Add module</button></div>
-  <div class="btnrow"><button class="btn sm ${tf ? "ghost" : ""}" data-mdtr="">All tracks</button>${I_TRACKS.slice(0, 2).map(([k, l]) => `<button class="btn sm ${tf === k ? "" : "ghost"}" data-mdtr="${k}">${esc(l)}</button>`).join("")}
-    <button class="btn sm ghost" data-mdall="1" style="margin-left:auto">Expand all</button><button class="btn sm ghost" data-mdall="0">Collapse all</button></div>
+  <div class="segrow"><div class="seg"><button type="button" class="segb" aria-pressed="${!tf}" data-mdtr="">All tracks</button>${I_TRACKS.slice(0, 2).map(([k, l]) => `<button type="button" class="segb" aria-pressed="${tf === k}" data-mdtr="${k}">${esc(l)}</button>`).join("")}</div>
+    <div class="segx"><button type="button" class="linkb" data-mdall="1">Expand all</button><button type="button" class="linkb" data-mdall="0">Collapse all</button></div></div>
   ${ms.length ? I_MSEGS.map(([k, l]) => { const g = ms.filter(m => m.segment === k); if (!g.length) return ""; const un = g.filter(m => (m.unlockedBatchIds || []).length).length;
     return `<details class="acc" style="--c:${SEGC[k] || "#475569"}" data-mdacc="${k}" ${open[k] !== false ? "open" : ""}><summary><span style="font-size:22px">${SEGI[k] || "📌"}</span><h2>${esc(l)}</h2><span class="cnt">${g.length} module${g.length === 1 ? "" : "s"} · ${un} unlocked for a batch</span><span class="chev">▾</span></summary>
       <div class="inner"><div class="tlist">${g.map(row).join("")}</div></div></details>`; }).join("")
@@ -5693,10 +5707,10 @@ function renderIProg(){
     <div class="sec-title"><h2>Coaches</h2><span class="small muted">Average band = latest scored result of each student, per section, rounded to the nearest half band</span></div>
     <div class="ccards">${coaches.map(coachCard).join("")}</div>
     ${fc ? `<div class="card" style="border-radius:14px;padding:10px 16px;display:flex;gap:10px;align-items:center;background:#eef4ff;border-color:#c9daf8;margin-bottom:10px"><span>Showing <b>${esc(fc.name)}</b>’s batches and students</span><button class="btn ghost sm" data-pc="" style="margin-left:auto">Show all coaches</button></div>` : ""}` : ""}
-  <div class="card" style="border-radius:16px;padding:12px 16px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
-    <div class="chips"><button type="button" class="tab" style="--c:#0b2a6f" data-pb="" aria-pressed="${!f.batch}">All ${S.me.role === "admin" ? "students" : "my batches"}</button>${bs.map(x => `<button type="button" class="tab" style="--c:#0b2a6f" data-pb="${esc(x.id)}" aria-pressed="${x.id === f.batch}">${esc(x.name)}</button>`).join("")}</div>
-    <select id="ptrk" style="max-width:200px;margin-left:auto"><option value="">All course types</option>${optList(I_TRACKS.slice(0, 2), f.trk || "")}</select>
-    <input type="search" id="pq" placeholder="Find a student" value="${esc(f.q)}" style="max-width:240px"></div>
+  <div class="card segrow" style="border-radius:16px;padding:10px 12px;margin:0 0 14px">
+    <div class="seg"><button type="button" class="segb" data-pb="" aria-pressed="${!f.batch}">All ${S.me.role === "admin" ? "students" : "my batches"}</button>${bs.map(x => `<button type="button" class="segb" data-pb="${esc(x.id)}" aria-pressed="${x.id === f.batch}">${esc(x.name)}</button>`).join("")}</div>
+    <div class="segx"><select id="ptrk"><option value="">All course types</option>${optList(I_TRACKS.slice(0, 2), f.trk || "")}</select>
+    <input type="search" id="pq" placeholder="Find a student" value="${esc(f.q)}"></div></div>
   ${!studs.length ? `<div class="empty2" style="margin-top:14px"><div style="font-size:40px">👥</div><h2>No students yet</h2><p>Add students to a batch under Batches & access.</p></div>` : `
   <div class="tiles cstats" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))">
     <div class="tile" style="cursor:default"><div><div class="kicker" style="--c:#0b2a6f">Students</div><h3 style="font-size:28px">${studs.length}</h3><div class="small muted">${trkSplit(studs)}</div><div class="small muted">${active} active this week</div></div></div>
@@ -5734,9 +5748,9 @@ function renderIStuds(){
   const list = myStudents().filter(u => (!f.batch || (u.batchIds || []).includes(f.batch)) && (!f.q || normUser(u.name + " " + u.username).includes(normUser(f.q))));
   const av = u => esc((u.name || "?").trim().split(/\s+/).map(x => x[0]).slice(0, 2).join("").toUpperCase());
   return STU_CSS + ACC_CSS + `<div class="stu"><div class="pagehead"><div><h1>Students</h1><p>Open a student to show or hide mock tests just for them, on top of what their batch can see.</p></div></div>
-  <div class="card" style="border-radius:16px;padding:12px 16px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
-    <div class="btnrow"><button type="button" class="tab" style="--c:#0b2a6f" data-sb="" aria-pressed="${!f.batch}">All</button>${bs.map(b => `<button type="button" class="tab" style="--c:#0b2a6f" data-sb="${esc(b.id)}" aria-pressed="${b.id === f.batch}">${esc(b.name)}</button>`).join("")}</div>
-    <input type="search" id="sq" placeholder="Find a student" value="${esc(f.q)}" style="max-width:240px;margin-left:auto"></div>
+  <div class="card segrow" style="border-radius:16px;padding:10px 12px;margin:0 0 14px">
+    <div class="seg"><button type="button" class="segb" data-sb="" aria-pressed="${!f.batch}">All students</button>${bs.map(b => `<button type="button" class="segb" data-sb="${esc(b.id)}" aria-pressed="${b.id === f.batch}">${esc(b.name)}</button>`).join("")}</div>
+    <div class="segx"><input type="search" id="sq" placeholder="Find a student" value="${esc(f.q)}"></div></div>
   <style>.stu .slist{margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 2px 10px rgba(11,30,91,.04)}
   .stu .strow{display:grid;grid-template-columns:auto minmax(0,1.3fr) minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 16px;border-top:1px solid #eef2f9;cursor:pointer}
   .stu .strow:first-child{border-top:0}.stu .strow:hover{background:#f7faff}.stu .strow .ta{display:flex;justify-content:flex-end}
@@ -5819,7 +5833,7 @@ function renderIDecks(){
     return `<div class="trow"><div class="tt"><b>${esc(d.title)}</b><div class="small muted">${esc(trackTxt(d.track))} · ${d.count} slides${h ? ` · <span style="color:var(--low)">${h} hidden</span>` : ""}${(d.notes || []).some(Boolean) ? " · trainer notes" : ""}</div></div><div></div><div></div>
       <div class="ta"><button class="btn sm" data-dkp="${esc(d.id)}">▶ Present</button><button class="btn ghost sm" data-dko="${esc(d.id)}">Slides & visibility</button>${admin ? `<button class="btn danger sm" data-dkd="${esc(d.id)}">Delete</button>` : ""}</div></div>`; };
   return ACC_CSS + DECK_CSS + `<div class="pagehead"><div><h1>Trainer decks</h1><p>Present the training slides in class. Decks are view-only: they can’t be downloaded or edited. Coaches can hide a slide when needed and show it again later.</p></div>${admin ? `<button class="btn" id="dkAdd">+ Add deck (PDF)</button>` : ""}</div>
-  <div class="btnrow"><button class="btn sm ${tf ? "ghost" : ""}" data-dktr="">All tracks</button>${I_TRACKS.slice(0, 2).map(([k, l]) => `<button class="btn sm ${tf === k ? "" : "ghost"}" data-dktr="${k}">${esc(l)}</button>`).join("")}</div>
+  <div class="segrow"><div class="seg"><button type="button" class="segb" aria-pressed="${!tf}" data-dktr="">All tracks</button>${I_TRACKS.slice(0, 2).map(([k, l]) => `<button type="button" class="segb" aria-pressed="${tf === k}" data-dktr="${k}">${esc(l)}</button>`).join("")}</div></div>
   ${I_SEGS.map(([k, l]) => { const g = ds.filter(d => d.segment === k);
     return `<details class="acc" style="--c:${SEGC[k]}" data-dkacc="${k}" ${open[k] !== false ? "open" : ""}><summary><span style="font-size:22px">${SEGI[k]}</span><h2>${esc(l)}</h2><span class="cnt">${g.length} deck${g.length === 1 ? "" : "s"}</span><span class="chev">▾</span></summary>
       <div class="inner">${g.length ? `<div class="tlist">${g.map(row).join("")}</div>` : `<p class="muted">No ${esc(l)} decks yet.</p>`}</div></details>`; }).join("")}`;
@@ -5927,8 +5941,8 @@ function renderITestsA(){
   const ts = testsSorted().filter(t => !tf || t.track === tf || t.track === "both");
   return ACC_CSS + `<div class="pagehead"><div><h1>Mock tests</h1><p>Tests are grouped by section. Open a section to edit, preview or duplicate its tests. New tests start hidden; show them per batch under Batches & access.</p></div>
     <div class="btnrow">${I_SEGS.map(([k, l]) => `<button class="btn ${k === "listening" ? "" : "ghost"} sm" data-itnew="${k}">+ ${esc(l)}</button>`).join("")}</div></div>
-  <div class="btnrow"><button class="btn sm ${tf ? "ghost" : ""}" data-ittr="">All tracks</button>${I_TRACKS.slice(0, 2).map(([k, l]) => `<button class="btn sm ${tf === k ? "" : "ghost"}" data-ittr="${k}">${esc(l)}</button>`).join("")}
-    <button class="btn sm ghost" data-itall="1" style="margin-left:auto">Expand all</button><button class="btn sm ghost" data-itall="0">Collapse all</button></div>
+  <div class="segrow"><div class="seg"><button type="button" class="segb" aria-pressed="${!tf}" data-ittr="">All tracks</button>${I_TRACKS.slice(0, 2).map(([k, l]) => `<button type="button" class="segb" aria-pressed="${tf === k}" data-ittr="${k}">${esc(l)}</button>`).join("")}</div>
+    <div class="segx"><button type="button" class="linkb" data-itall="1">Expand all</button><button type="button" class="linkb" data-itall="0">Collapse all</button></div></div>
   ${I_SEGS.map(([k, l]) => { const g = ts.filter(t => t.segment === k), vis = g.filter(t => (t.visibleBatchIds || []).length).length;
     const byTrack = [["academic", "Academic"], ["general", "General Training"], ["both", "Both tracks"]].map(([tk, tl]) => [tl, g.filter(t => t.track === tk)]).filter(([, x]) => x.length);
     return `<details class="acc" style="--c:${SEGC[k]}" data-itacc="${k}" ${open[k] ? "open" : ""}><summary><span style="font-size:22px">${SEGI[k]}</span><h2>${esc(l)}</h2><span class="cnt">${g.length} test${g.length === 1 ? "" : "s"} · ${vis} visible to a batch</span><span class="chev">▾</span></summary>
@@ -6078,7 +6092,7 @@ function renderITests(){
   const doneN = path.filter(r => r.done.length).length;
   return STU_CSS + `<div class="stu" style="--c:${SEGC[k]}">
     <div class="pagehead"><div><h1>Mock tests</h1><p>Complete each test to unlock the next one. Your answers save as you go.</p></div></div>
-    <div class="tabs">${segs.map(([sk, sl]) => { const p = myPath(sk); return `<button type="button" class="tab" style="--c:${SEGC[sk]}" data-tseg="${sk}" aria-pressed="${sk === k}">${SEGI[sk]} ${esc(sl)} <small>${p.filter(r => r.done.length).length}/${p.length}</small></button>`; }).join("")}</div>
+    <div class="segrow"><div class="seg">${segs.map(([sk, sl]) => { const p = myPath(sk); return `<button type="button" class="segb" style="--c:${SEGC[sk]}" data-tseg="${sk}" aria-pressed="${sk === k}">${SEGI[sk]} ${esc(sl)} <small>${p.filter(r => r.done.length).length}/${p.length}</small></button>`; }).join("")}</div></div>
     <div class="card" style="border-radius:16px;margin-bottom:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div class="ring" style="--p:${path.length ? Math.round(doneN / path.length * 100) : 0};--c:${SEGC[k]}"><span>${doneN}/${path.length}</span></div><div><div class="kicker">${SEGI[k]} ${esc(segTxt(k))}</div><h3 style="margin:2px 0">${doneN === path.length ? "Section complete — great work!" : `${path.length - doneN} test${path.length - doneN === 1 ? "" : "s"} to go`}</h3><div class="small muted">Retake any completed test as often as you like.</div></div></div>
     <div class="path">${path.map(step).join("")}</div></div>`;
 }
