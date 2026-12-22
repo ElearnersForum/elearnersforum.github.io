@@ -5036,6 +5036,85 @@ const batchName = id => byId("ieltsBatches", id)?.name || "";
 const sortTitle = (a, b) => ((+a.order || 999) - (+b.order || 999)) || String(a.title || "").localeCompare(String(b.title || ""));
 const testsSorted = () => [...DB.ieltsTests].sort((a, b) => I_SEGS.findIndex(x => x[0] === a.segment) - I_SEGS.findIndex(x => x[0] === b.segment) || ((+a.order || 999) - (+b.order || 999)) || String(a.title || "").localeCompare(String(b.title || ""), "en", {numeric: true}));
 /* Students work through each section in order: a test opens once the one before it has been submitted */
+
+// ---------- Writing marking helpers (no AI): checks, band guide, comment bank ----------
+const LINKERS = ["however","therefore","moreover","furthermore","in addition","additionally","consequently","as a result","on the other hand","in contrast","by contrast","whereas","while","although","even though","despite","nevertheless","nonetheless","for example","for instance","such as","in conclusion","to conclude","to sum up","overall","firstly","secondly","thirdly","finally","similarly","likewise","in particular","because","since","thus","hence","meanwhile","subsequently","in other words","instead","otherwise","namely","in fact","as well as","not only","compared to","compared with"];
+const STOPW = new Set("the a an and or but of to in on at for with by from as is are was were be been being it its this that these those there their they them he she his her we our you your i my me not no so if than then too very can could would should will shall may might must do does did have has had also more most such which who whom whose what when where why how all any each both few many much other some own same just into over under up down out about one two three".split(" "));
+function writingStats(text, minWords){
+  const s = String(text || ""), n = wordCount(s), words = s.toLowerCase().match(/[a-z']+/g) || [];
+  const paras = s.split(/\n+/).map(p => p.trim()).filter(Boolean).length, sents = (s.match(/[^.!?]+[.!?]+/g) || []).length || (n ? 1 : 0);
+  const flat = " " + s.toLowerCase().replace(/[^a-z' ]+/g, " ").replace(/\s+/g, " ") + " ", link = LINKERS.filter(w => flat.includes(" " + w + " "));
+  const content = words.filter(w => !STOPW.has(w) && w.length > 2), freq = {}; content.forEach(w => freq[w] = (freq[w] || 0) + 1);
+  const over = Object.entries(freq).filter(([, c]) => c >= 4).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  return {n, minWords: +minWords || 0, paras, sents, avgLen: sents ? Math.round(n / sents) : 0, link, variety: content.length ? Math.round(new Set(content).size / content.length * 100) : 0, longPct: content.length ? Math.round(content.filter(w => w.length >= 8).length / content.length * 100) : 0, over};
+}
+function writingCheckHtml(x, t){
+  if (x.segment !== "writing" || !t) return ""; const mins = x.startedAt && x.submittedAt ? Math.round((x.submittedAt - x.startedAt) / 6e4) : null;
+  return `<h3>Writing check</h3><div class="small muted" style="margin:-4px 0 8px">Worked out automatically to speed up marking${mins !== null ? ` · time taken <b>${mins} min</b>` : ""}.</div>
+  <div style="display:grid;gap:8px;margin-bottom:16px">${(t.tasks || []).map((k, i) => { const w = writingStats(x.answers?.[k.id], k.minWords || (i === 0 ? 150 : 250));
+    const chip = (l, v, bad) => `<span class="wchip ${bad ? "bad" : ""}"><span>${l}</span><b>${v}</b></span>`;
+    return `<div class="wcheck"><b>${esc(k.title)}</b><div class="wchips">${chip("Words", `${w.n}${w.minWords ? ` / ${w.minWords}` : ""}`, w.minWords && w.n < w.minWords)}${chip("Paragraphs", w.paras, w.paras < (i === 0 ? 3 : 4))}${chip("Sentences", `${w.sents} · avg ${w.avgLen} words`, w.avgLen > 35)}${chip("Linking words", w.link.length, w.link.length < 4)}${chip("Vocabulary variety", w.variety + "%", w.variety < 45)}${chip("Long words", w.longPct + "%")}</div>
+      ${w.minWords && w.n < w.minWords ? `<div class="small" style="color:#b91c1c;margin-top:6px">⚠ Under the ${w.minWords}-word minimum: Task ${i === 0 ? "Achievement" : "Response"} is usually marked down.</div>` : ""}
+      ${w.link.length ? `<div class="small muted" style="margin-top:6px">Linking words used: ${esc(w.link.slice(0, 12).join(", "))}</div>` : ""}
+      ${w.over.length ? `<div class="small muted" style="margin-top:4px">Repeated often: ${w.over.map(([wd, c]) => `${esc(wd)} ×${c}`).join(", ")}</div>` : ""}</div>`; }).join("")}</div>
+  <style>.wcheck{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.wchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .wchip{display:inline-flex;gap:6px;align-items:baseline;background:#f3f7fe;border-radius:8px;padding:4px 9px;font-size:12px;color:var(--muted)}.wchip b{color:var(--ink);font-size:13px}.wchip.bad{background:#fef2f2}.wchip.bad b{color:#b91c1c}</style>`;
+}
+// Short band guide in our own words (summarised from the public IELTS Writing band descriptors)
+const WGUIDE = {
+  ta: {t: "Task achievement / response", b: {9: "Fully answers every part; ideas fully developed and relevant throughout.", 8: "Covers all parts well; ideas well extended and supported, minor lapses only.", 7: "Covers all parts; clear position or overview; main ideas extended but some over-generalised.", 6: "Addresses all parts, some more fully than others; relevant ideas but some unclear or not developed.", 5: "Only partly addresses the task; limited development; some irrelevant or repeated detail.", 4: "Responds only minimally or tangentially; few relevant ideas; may be under length."}},
+  cc: {t: "Coherence & cohesion", b: {9: "Effortless to follow; cohesion never draws attention; paragraphing skilful.", 8: "Logical sequence; good paragraphing; cohesive devices used well.", 7: "Clear progression; range of linking words, some over- or under-used; clear central topic per paragraph.", 6: "Arranged coherently overall; linking words effective but sometimes faulty or mechanical; paragraphing not always logical.", 5: "Some organisation but lacks overall progression; linking inadequate or overused; paragraphing weak.", 4: "Ideas not arranged coherently; basic linking, often inaccurate or repetitive; may lack paragraphs."}},
+  lr: {t: "Lexical resource", b: {9: "Wide, natural and precise vocabulary; errors only as rare slips.", 8: "Wide range used fluently; uncommon words handled skilfully; rare errors.", 7: "Enough range for flexibility; some less common words and collocations; occasional word-choice or spelling errors.", 6: "Adequate range for the task; tries less common words with some inaccuracy; errors don't block meaning.", 5: "Limited range, minimally adequate; noticeable errors in spelling or word formation that may strain the reader.", 4: "Basic, repetitive vocabulary; errors frequent and may distort meaning."}},
+  gra: {t: "Grammatical range & accuracy", b: {9: "Wide range of structures, fully flexible and accurate.", 8: "Wide range; most sentences error-free; only occasional slips.", 7: "Variety of complex structures; frequent error-free sentences; good control with a few errors.", 6: "Mix of simple and complex forms; some errors but they rarely reduce communication.", 5: "Limited range; complex sentences attempted but less accurate; frequent errors, punctuation faulty.", 4: "Very limited range; rare subordinate clauses; errors predominate."}}
+};
+const WCOMMENTS = {
+  "Task achievement / response": ["Your overview clearly summarises the main trends — well done.", "Add a clear overview that states the main trends or features.", "Support your main ideas with specific examples or data.", "Answer every part of the question; one part is only briefly covered.", "State your position clearly in the introduction and keep it consistent.", "You are under the word limit, which lowers this band."],
+  "Coherence & cohesion": ["Your ideas are well organised with one clear idea per paragraph.", "Use paragraphs: one main idea per paragraph.", "Vary your linking words — 'however' and 'moreover' appear too often.", "Some linking words are used incorrectly; check their meaning.", "Use reference words (this, these, such) to avoid repetition."],
+  "Lexical resource": ["Good range of topic vocabulary and collocations.", "Avoid repeating the same words — use synonyms.", "Check spelling; several common words are misspelled.", "Use more precise, less common vocabulary for the topic.", "Some word choices are informal for an academic essay."],
+  "Grammatical range & accuracy": ["Good mix of complex sentences with few errors.", "Use a wider range of structures (relative clauses, conditionals, passives).", "Check subject–verb agreement.", "Check articles (a / an / the).", "Watch punctuation: run-on sentences and missing commas."]
+};
+function bandGuideModal(taskId, taskTitle, form){
+  openModal(`Band guide · ${taskTitle}`, `<p class="small muted" style="margin-top:0">Tap the description that best matches the answer. The band is filled in for that criterion.</p>
+    ${Object.entries(WGUIDE).map(([k, g]) => `<h4 style="margin:14px 0 6px">${esc(g.t)}</h4><div class="bguide">${[9, 8, 7, 6, 5, 4].map(b => `<button type="button" class="bgc" data-bg="${k}|${b}"><b>${b}</b><span>${esc(g.b[b])}</span></button>`).join("")}</div>`).join("")}
+    <style>.bguide{display:grid;gap:6px}.bgc{display:flex;gap:10px;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 10px;cursor:pointer;font:inherit;font-size:13px;color:var(--ink)}.bgc b{min-width:22px;font-size:16px;color:#2563eb}.bgc:hover{background:#f3f7fe}.bgc.on{border-color:#2563eb;background:#eef4ff}</style>`,
+    [{label:"Done"}]);
+  const m = document.querySelector(".modal"); if (m) m.style.maxWidth = "760px";
+  document.querySelectorAll("[data-bg]").forEach(b => { const [k, v] = b.dataset.bg.split("|"), inp = form.querySelector(`[data-cr="${taskId}.${k}"]`); if (inp && +inp.value === +v && inp.value !== "") b.classList.add("on");
+    b.onclick = () => { if (!inp) return; inp.value = v; inp.dispatchEvent(new Event("input", {bubbles: true})); document.querySelectorAll(`[data-bg^="${k}|"]`).forEach(x => x.classList.toggle("on", x === b)); }; });
+}
+function commentBankModal(){
+  openModal("Comment bank", `<p class="small muted" style="margin-top:0">Tap a line to add it to the feedback. You can edit it afterwards.</p>${Object.entries(WCOMMENTS).map(([g, ls]) => `<h4 style="margin:14px 0 6px">${esc(g)}</h4><div style="display:flex;flex-wrap:wrap;gap:6px">${ls.map(l => `<button type="button" class="cbl" data-cb="${esc(l)}">${esc(l)}</button>`).join("")}</div>`).join("")}
+    <style>.cbl{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;color:var(--ink);text-align:left}.cbl:hover{background:#eef4ff}.cbl.on{background:#dcfce7;border-color:#16a34a}</style>`, [{label:"Done"}]);
+  document.querySelectorAll("[data-cb]").forEach(b => b.onclick = () => { const fb = $("#mkFb"); if (!fb) return; fb.value = (fb.value.trim() ? fb.value.trim() + "\n" : "") + "• " + b.dataset.cb; fb.dispatchEvent(new Event("input", {bubbles: true})); b.classList.add("on"); });
+}
+// AI suggestion (Google Gemini through the ElearnersForum Google script)
+// Admin always has it once switched on; each coach only if the admin gives them AI support.
+const meNow = () => (DB.users || []).find(u => u.id === S.me.id) || S.me;
+const aiAllowed = () => (icfg().aiOn || B.mode === "demo") && (S.me.role === "admin" || (S.me.role === "coach" && !!meNow().aiAccess));
+async function aiSuggest(x, t){
+  if (B.mode === "demo" && !icfg().aiDemoKey){ // test version without a Gemini key: a pretend suggestion so the flow can be tried
+    await new Promise(r => setTimeout(r, 1200)); const tasks = {};
+    (t.tasks || []).forEach((k, i) => { const w = writingStats(x.answers?.[k.id], k.minWords || (i === 0 ? 150 : 250)), base = w.n < 40 ? 4 : w.minWords && w.n < w.minWords ? 5 : 6;
+      tasks[k.id] = {ta: base + (w.paras >= 4 ? 0.5 : 0), cc: base + (w.link.length >= 5 ? 1 : 0), lr: base + (w.variety >= 55 ? 1 : 0), gra: base + (w.avgLen >= 14 && w.avgLen <= 28 ? 0.5 : 0)}; });
+    const st = (t.tasks || []).map((k, i) => ({k, i, w: writingStats(x.answers?.[k.id], k.minWords || (i === 0 ? 150 : 250))}));
+    const good = [], fix = [];
+    st.forEach(({i, w}) => { const T = `Task ${i + 1}`;
+      if (w.paras >= (i === 0 ? 3 : 4)) good.push(`${T} is well organised into clear paragraphs.`);
+      if (w.link.length >= 5) good.push(`${T} uses a good range of linking words (${w.link.slice(0, 3).join(", ")}).`);
+      if (w.minWords && w.n < w.minWords) fix.push(`${T} has ${w.n} words. Write at least ${w.minWords}, or your Task ${i === 0 ? "Achievement" : "Response"} band is limited.`);
+      if (w.over.length) fix.push(`In ${T}, avoid repeating "${w.over[0][0]}" (${w.over[0][1]} times) — use synonyms or reference words such as "this" or "these".`);
+      if (w.avgLen < 12) fix.push(`In ${T}, join short sentences with relative clauses (which, who) to show a wider grammar range.`); else if (w.avgLen > 28) fix.push(`In ${T}, some sentences are very long — split them to keep the meaning clear.`); });
+    if (st[0]) good.unshift("Task 1 gives a clear overview of the main trends and compares the figures accurately.");
+    fix.push("In Task 2, develop each body paragraph with an explanation of why your example matters, not just the example itself.");
+    const feedback = `Strengths:\n${good.slice(0, 3).map(g => "• " + g).join("\n")}\n\nTo improve:\n${fix.slice(0, 4).map(f => "• " + f).join("\n")}\n\nCorrected sentences:\n• "this helped him to get a job very quickly" → "this helped him find a job quickly."\n• "knowledge for its own sake is also valuable" → "pursuing knowledge for its own sake is equally valuable."`;
+    return {ok: true, model: "sample — how Gemini's answer will look", tasks, feedback};
+  }
+  const url = safeUrl(icfg().aiUrl || icfg().uploadUrl); if (!url) throw new Error("Connect the Google script in IELTS settings first.");
+  const body = B.mode === "demo" ? {action: "aidemo", demoKey: icfg().aiDemoKey || "", tasks: (t.tasks || []).map((k, i) => ({id: k.id, title: k.title, prompt: k.prompt, minWords: k.minWords || (i === 0 ? 150 : 250), answer: x.answers?.[k.id] || ""})), track: t.track}
+    : {action: "aimark", idToken: await B.idToken(), submissionId: x.id};
+  const res = await fetch(url, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify(body)});
+  const out = await res.json().catch(() => ({ok: false, error: "The Google script didn't answer properly."})); if (!out.ok) throw new Error(out.error || "AI marking failed."); return out;
+}
 // ---------- IELTS Band Score Card ----------
 const bandOfSub = x => { if (x.band !== undefined && x.band !== null && x.band !== "") return +x.band;
   if (isLR(x.segment) && x.autoMarked) { const v = x.autoBand ?? suggestBand(x.segment, x.track, x.raw, x.total); return v === null || v === undefined ? null : +v; } return null; };
@@ -5437,9 +5516,9 @@ function renderICoaches(){
       <span class="kv"><span class="small muted">Attempts</span><b>${atts}</b></span>
       <span class="kv"><span class="small muted">Avg band</span><b>${ov === null ? "—" : bandTxt(ov)}</b></span>
       <span class="kv wide"><span class="small muted">Last sign-in</span><b style="font-size:13.5px">${lastIn ? esc(fmtDT(lastIn.loginAt)) : "Never"}</b></span>
-      <span>${u.disabled ? `<span class="pill low">Disabled</span>` : `<span class="pill good">Active</span>`}</span><span class="chev" aria-hidden="true">▾</span></summary>
+      <span>${u.disabled ? `<span class="pill low">Disabled</span>` : `<span class="pill good">Active</span>`}${u.aiAccess ? ` <span class="pill" title="This coach can use the AI suggestion for Writing" style="background:#f3e8ff;color:#6d28d9">✨ AI</span>` : ""}</span><span class="chev" aria-hidden="true">▾</span></summary>
       <div class="codet">
-        <div class="btnrow" style="margin:0 0 12px"><button class="btn ghost sm" data-ipe="${esc(u.id)}">Edit coach</button><button class="btn ghost sm" data-ipp="${esc(u.id)}">Reset password</button><button class="btn ghost sm" data-ipm="${esc(u.id)}">Sign-in message</button><button class="btn ghost sm" data-ipo="${esc(u.id)}">${u.disabled ? "Enable" : "Disable"}</button><button class="btn danger sm" data-ipd="${esc(u.id)}">Remove coach</button></div>
+        <div class="btnrow" style="margin:0 0 12px"><button class="btn ghost sm" data-ipe="${esc(u.id)}">Edit coach</button><button class="btn sm ${u.aiAccess ? "" : "ghost"}" data-ipai="${esc(u.id)}" title="Let this coach use the AI suggestion when marking Writing">✨ AI support: ${u.aiAccess ? "On" : "Off"}</button><button class="btn ghost sm" data-ipp="${esc(u.id)}">Reset password</button><button class="btn ghost sm" data-ipm="${esc(u.id)}">Sign-in message</button><button class="btn ghost sm" data-ipo="${esc(u.id)}">${u.disabled ? "Enable" : "Disable"}</button><button class="btn danger sm" data-ipd="${esc(u.id)}">Remove coach</button></div>
         <div class="segrow" style="margin-bottom:10px"><div class="seg"><button type="button" class="segb" data-cotab="${esc(u.id)}|s" aria-pressed="${t === "s"}">Students & scores <small>${studs.length}</small></button><button type="button" class="segb" data-cotab="${esc(u.id)}|l" aria-pressed="${t === "l"}">Sign-in & sign-out <small>${ses.length}</small></button></div></div>
         ${t === "s" ? (studs.length ? `<div class="cotbl"><div class="coh"><span>Student</span><span>Batch</span><span>Attempts</span>${I_SEGS.map(([k, l]) => `<span>${SEGI[k]} ${esc(l)}</span>`).join("")}<span>Average</span><span>Last attempt</span></div>
           ${st.map(([x, a]) => `<div class="cor"><span><b>${esc(x.name)}</b>${trkPill(x)}</span><span class="small muted">${esc(DB.ieltsBatches.filter(b => (x.batchIds || []).includes(b.id) && cb.some(c => c.id === b.id)).map(b => b.name).join(", "))}</span><span data-l="Attempts"><b>${a.n}</b></span>${I_SEGS.map(([k, l]) => `<span data-l="${esc(l)}">${bandCell(a.seg[k])}</span>`).join("")}<span data-l="Average" class="avgc">${bandCell(a.all)}</span><span data-l="Last attempt" class="small muted">${a.last ? esc(fmtDate(a.last)) : "—"}</span></div>`).join("")}</div>
@@ -5476,6 +5555,9 @@ function renderICoaches(){
 }
 AFTER.icoaches = () => {
   AFTER.ipeople();
+  document.querySelectorAll("[data-ipai]").forEach(b => b.onclick = async () => { const u = byId("users", b.dataset.ipai); if (!u) return; const on = !u.aiAccess;
+    await B.update("users", u.id, {aiAccess: on}); toast(on ? `AI support switched on for ${u.name}` : `AI support switched off for ${u.name}`);
+    if (on && !icfg().aiOn && B.mode !== "demo") toast("Also tick the AI switch in IELTS settings › Step 3, or no one sees the button.", 6000); });
   document.querySelectorAll("[data-coid]").forEach(d => d.addEventListener("toggle", () => { (S.coOpen ||= {})[d.dataset.coid] = d.open; }));
   document.querySelectorAll("[data-cotab]").forEach(b => b.onclick = () => { const [id, t] = b.dataset.cotab.split("|"); (S.coTab ||= {})[id] = t; render(); });
 };
@@ -6335,10 +6417,11 @@ function renderIMark(){
   <style>.mkgrid{display:grid;gap:16px;align-items:start;grid-template-columns:minmax(0,3fr) minmax(280px,2fr)}
   @media(max-width:900px){.mkgrid{grid-template-columns:minmax(0,1fr)}.mkgrid>.mkside{position:static!important}}</style>
   <form id="mkForm" onsubmit="return false"><div class="mkgrid">
-  <div class="card">${(() => { const L = listenInfo(x, t); return L ? `<h3>Listening</h3><div style="display:grid;gap:6px;margin:6px 0 16px">${L.rows.map(r => `<div class="frow" style="padding:8px 12px;border:1px solid var(--line);border-radius:10px;gap:10px"><b style="min-width:70px">${r.k === "0" ? "Recording" : "Part " + r.k}</b><span style="flex:1">${r.done ? `✓ Listened to the end${r.at ? ` · ${esc(fmtDT(r.at))}` : ""}` : r.started ? `Played ${fmtSec(r.heard)}${r.dur ? ` of ${fmtSec(r.dur)}` : ""} · not finished` : "Not played"}</span><span class="pill ${r.done ? "good" : r.started ? "ok" : "low"}">${r.done ? "Finished" : r.started ? "Partly" : "Not played"}</span></div>`).join("")}</div>` : ""; })()}<h3>Answers</h3>${t ? "" : `<p class="small muted">This test has been deleted; showing the saved answers only.</p>`}${answersView(x, t, {teacher: true, key})}${filesView(x)}</div>
+  <div class="card">${writingCheckHtml(x, t)}${(() => { const L = listenInfo(x, t); return L ? `<h3>Listening</h3><div style="display:grid;gap:6px;margin:6px 0 16px">${L.rows.map(r => `<div class="frow" style="padding:8px 12px;border:1px solid var(--line);border-radius:10px;gap:10px"><b style="min-width:70px">${r.k === "0" ? "Recording" : "Part " + r.k}</b><span style="flex:1">${r.done ? `✓ Listened to the end${r.at ? ` · ${esc(fmtDT(r.at))}` : ""}` : r.started ? `Played ${fmtSec(r.heard)}${r.dur ? ` of ${fmtSec(r.dur)}` : ""} · not finished` : "Not played"}</span><span class="pill ${r.done ? "good" : r.started ? "ok" : "low"}">${r.done ? "Finished" : r.started ? "Partly" : "Not played"}</span></div>`).join("")}</div>` : ""; })()}<h3>Answers</h3>${t ? "" : `<p class="small muted">This test has been deleted; showing the saved answers only.</p>`}${answersView(x, t, {teacher: true, key})}${filesView(x)}</div>
   <div class="card mkside" style="position:sticky;top:calc(var(--toph,60px) + 12px)"><h3>Marking</h3>
     ${lr ? `<p style="margin:8px 0"><b style="font-size:22px">${m ? m.raw : "—"} / ${m ? m.total : "—"}</b> correct${sug !== null ? ` · suggested band <b>${bandTxt(sug)}</b>` : m && m.total !== 40 ? ` <span class="small muted">(band table needs 40 questions)</span>` : ""}</p>${m && x.raw !== undefined && x.raw !== m.raw ? `<p class="small muted">The answer key changed since auto-marking (was ${esc(x.raw)}). Saving updates it.</p>` : ""}` : ""}
-    ${x.segment === "writing" ? (t?.tasks || []).map(k => `<h4 style="margin:12px 0 2px">${esc(k.title)}</h4>${critIn(k.id + ".", x.criteria?.[k.id])}`).join("") : ""}
+    ${x.segment === "writing" ? `<div class="btnrow" style="margin:6px 0 4px">${aiAllowed() ? `<button type="button" class="btn sm" id="mkAi">✨ AI suggestion</button>` : ""}<button type="button" class="btn ghost sm" id="mkCb">💬 Comment bank</button></div><div class="small muted" id="mkAiNote"></div>` : ""}
+    ${x.segment === "writing" ? (t?.tasks || []).map(k => `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;margin:12px 0 2px"><h4 style="margin:0">${esc(k.title)}</h4><button type="button" class="linkb" data-bguide="${esc(k.id)}">📋 Band guide</button></div>${critIn(k.id + ".", x.criteria?.[k.id])}`).join("") : ""}
     ${x.segment === "speaking" ? critIn("", x.criteria) : ""}
     ${c ? `<p class="small muted" id="mkSug" style="margin-top:8px"></p>` : ""}
     <label class="f" for="mkBand">Overall band *</label><input type="number" id="mkBand" min="0" max="9" step="0.5" value="${esc(x.band ?? (lr ? (sug ?? "") : ""))}">
@@ -6358,7 +6441,17 @@ AFTER.imark = () => {
     let s = null; if (x.segment === "speaking") s = avg(cr);
     else { const ts = (t?.tasks || []).map(k => avg(cr[k.id])); if (ts.length && ts.every(v => v !== null)) s = ts.length === 2 ? (ts[0] + 2 * ts[1]) / 3 : ts.reduce((a, b) => a + b, 0) / ts.length; }
     $("#mkSug").innerHTML = s === null ? "Fill in every criterion to see a suggested overall band." : `Suggested overall band: <b>${bandTxt(roundHalf(s))}</b>${x.segment === "writing" && (t?.tasks || []).length === 2 ? " (Task 2 counts double)" : ""}. Adjust if needed.`; };
-  f.addEventListener("input", e => { S.mkDirty = true; if (e.target.dataset.cr) suggest(); }); f.addEventListener("change", () => S.mkDirty = true); suggest();
+  f.addEventListener("input", e => { S.mkDirty = true; if (e.target.dataset.cr) suggest(); });
+  document.querySelectorAll("[data-bguide]").forEach(b => b.onclick = () => bandGuideModal(b.dataset.bguide, (t?.tasks || []).find(k => k.id === b.dataset.bguide)?.title || "Task", f));
+  if ($("#mkCb")) $("#mkCb").onclick = () => commentBankModal();
+  if ($("#mkAi")) $("#mkAi").onclick = async () => { const b = $("#mkAi"), note = $("#mkAiNote"); b.disabled = true; b.textContent = "✨ Marking…"; note.textContent = "Gemini is reading the answers — this takes about 10–30 seconds.";
+    try { const o = await aiSuggest(x, t);
+      for (const [tid, v] of Object.entries(o.tasks || {})) for (const k of ["ta", "cc", "lr", "gra"]) { const i = f.querySelector(`[data-cr="${tid}.${k}"]`); if (i && v[k] !== undefined && v[k] !== null) i.value = v[k]; }
+      suggest(); const sb = $("#mkSug")?.querySelector("b"); if (sb && $("#mkBand").value === "") $("#mkBand").value = parseFloat(sb.textContent) || "";
+      const fb = $("#mkFb"); if (o.feedback) fb.value = (fb.value.trim() ? fb.value.trim() + "\n\n" : "") + o.feedback; S.mkDirty = true;
+      note.innerHTML = `✨ AI suggestion filled in${o.model ? ` (${esc(o.model)})` : ""}. <b>Check the bands and feedback before you share.</b>`; b.textContent = "✨ AI suggestion again"; }
+    catch(e){ note.innerHTML = `<span style="color:#b91c1c">${esc(e.message)}</span>`; b.textContent = "✨ AI suggestion"; }
+    b.disabled = false; }; f.addEventListener("change", () => S.mkDirty = true); suggest();
   const save = async (release, btn) => { const er = $("#mkErr"), bv = $("#mkBand").value; er.textContent = "";
     if (bv === "" || isNaN(+bv) || +bv < 0 || +bv > 9 || (+bv * 2) % 1) { er.textContent = "Enter an overall band from 0 to 9, in steps of 0.5."; return; }
     btn.disabled = true; const now = Date.now(), patch = {band: +bv, feedback: $("#mkFb").value.trim(), markedAt: now, markedBy: S.me.name, released: release};
@@ -6599,13 +6692,19 @@ function renderISetup(){
     <textarea readonly id="gasTxt" style="min-height:160px;font-family:ui-monospace,Menlo,monospace;font-size:12px">${esc(APPS_SCRIPT())}</textarea>
     <button class="btn sm ghost" data-copy="gasTxt" style="margin-top:8px">Copy script</button>
     <label class="f" for="upUrl">Web app URL</label><input type="url" id="upUrl" value="${esc(c.uploadUrl || "")}" placeholder="https://script.google.com/macros/s/…/exec">
-    <div class="btnrow" style="margin-top:10px"><button class="btn sm" id="upSave">Save</button><button class="btn sm ghost" id="upTest">Test connection</button></div></div>`;
+    <div class="btnrow" style="margin-top:10px"><button class="btn sm" id="upSave">Save</button><button class="btn sm ghost" id="upTest">Test connection</button></div></div>
+  <div class="card" style="margin-top:14px"><h3>Step 3 · AI suggestion for Writing (free)</h3>
+    <p class="small" style="margin:8px 0">Shows a <b>✨ AI suggestion</b> button on the Writing marking page. Google Gemini drafts the four criteria bands and feedback; the coach checks and shares. Uses the free Gemini key saved in the Google script (Script properties › <b>GEMINI_API_KEY</b>). Note: on Google's free tier, the answers sent may be used by Google to improve its products.</p>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="aiOn" ${c.aiOn ? "checked" : ""}> Switch on AI suggestion (master switch)</label>
+    <p class="small muted" style="margin:8px 0 0">When this is on, <b>admin</b> always sees the button. Each <b>coach</b> sees it only if you give them AI support: <b>Coaches</b> › open a coach › <b>✨ AI support: On/Off</b>. ${(DB.users || []).filter(u => u.role === "coach" && u.aiAccess && !u.deleted).length} coach(es) have AI support now.</p>
+    <div class="btnrow" style="margin-top:10px"><button class="btn sm" id="aiSave">Save</button></div></div>`;
 }
 AFTER.isetup = () => {
   document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => { const ta = $("#" + b.dataset.copy); try { await navigator.clipboard.writeText(ta.value); toast("Copied"); } catch(e){ ta.select(); toast("Press Ctrl+C / Cmd+C to copy"); } });
   $("#upSave").onclick = async () => { const u = $("#upUrl").value.trim();
     if (u && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) return toast("That doesn’t look like a Web app URL. It should start with https://script.google.com/macros/s/ and end with /exec", 6000);
-    await B.set("ieltsConfig", "main", {uploadUrl: u, updatedAt: Date.now(), updatedBy: S.me.name}); toast(u ? "Saved" : "Uploads switched off"); };
+    await B.set("ieltsConfig", "main", {...icfg(), uploadUrl: u, updatedAt: Date.now(), updatedBy: S.me.name}); toast(u ? "Saved" : "Uploads switched off"); };
+  $("#aiSave").onclick = async () => { await B.set("ieltsConfig", "main", {...icfg(), aiOn: $("#aiOn").checked, updatedAt: Date.now(), updatedBy: S.me.name}); toast($("#aiOn").checked ? "AI suggestion switched on" : "AI suggestion switched off"); };
   $("#upTest").onclick = async e => { const u = safeUrl($("#upUrl").value); if (!u) return toast("Paste the Web app URL first."); e.target.disabled = true;
     try { const j = await (await fetch(u)).json(); toast(j.ok ? "Connected to Google Drive ✓" : "The script answered, but not as expected.", 5000); }
     catch(x){ toast("Couldn’t reach the script. Check the URL and that access is set to Anyone.", 6000); } finally { e.target.disabled = false; } };
