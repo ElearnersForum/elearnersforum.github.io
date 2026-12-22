@@ -208,6 +208,46 @@ nav.tabs button{font-size:12.5px;padding:6px 11px;font-weight:600;letter-spacing
 nav.tabs button.on{box-shadow:0 2px 6px rgba(37,99,235,.45)}
 main{padding-top:18px}
 .pagehead{margin-bottom:14px}.pagehead p{font-size:13px}
+/* ===== polished admin & coach look ===== */
+nav.tabs.side button[data-v]{display:flex;align-items:center;gap:10px}
+nav.tabs.side .ni{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.8}
+nav.tabs.side button.on .ni{opacity:1}
+body[data-role=admin] nav.tabs.side,body[data-role=coach] nav.tabs.side{background:linear-gradient(180deg,#0a1a4a 0%,#081438 100%)}
+body[data-role=admin] nav.tabs.side button.on,body[data-role=coach] nav.tabs.side button.on{background:linear-gradient(90deg,#2563eb,#3b82f6);box-shadow:0 6px 16px rgba(37,99,235,.35)}
+body[data-role=admin] nav.tabs.side .sidegroup,body[data-role=coach] nav.tabs.side .sidegroup{border-bottom:1px solid rgba(255,255,255,.06);padding-bottom:6px;margin-bottom:6px}
+#view .pagehead.hero{
+  position:relative;overflow:hidden;display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:22px 24px;margin-bottom:18px;border-radius:20px;color:#fff;
+  background:radial-gradient(circle at 92% -20%,rgba(96,165,250,.45),transparent 45%),linear-gradient(120deg,#0b1f5c 0%,#123a9c 60%,#1d4ed8 100%);box-shadow:0 10px 30px rgba(11,31,92,.22)}
+#view .pagehead.hero::after{content:"";position:absolute;right:-40px;bottom:-60px;width:220px;height:220px;border-radius:50%;border:28px solid rgba(255,255,255,.05);pointer-events:none}
+#view .pagehead.hero h1{color:#fff;font-size:24px;margin:0;letter-spacing:.2px}
+#view .pagehead.hero p{color:#c9d8f8;font-size:13.5px;max-width:760px;margin-top:4px}
+#view .pagehead.hero>div:not(.btnrow){flex:1;min-width:220px}
+#view .pagehead.hero .btn{background:#fff;color:#0b2a6f;border-color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.15)}
+#view .pagehead.hero .btn.ghost{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.55);box-shadow:none}
+#view .pagehead.hero .btn.ghost:hover{background:rgba(255,255,255,.2)}
+.phic{width:50px;height:50px;border-radius:14px;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(4px)}
+.phsvg{width:25px;height:25px;fill:none;stroke:#fff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+body[data-role=admin] .card,body[data-role=coach] .card{border-radius:16px;border-color:#e1e9f6;box-shadow:0 1px 2px rgba(11,30,91,.04),0 8px 24px rgba(11,30,91,.06);transition:box-shadow .2s,transform .2s}
+body[data-role=admin] .grid>.card:hover,body[data-role=coach] .grid>.card:hover{box-shadow:0 2px 4px rgba(11,30,91,.05),0 14px 32px rgba(11,30,91,.10);transform:translateY(-1px)}
+body[data-role=admin] table.t,body[data-role=coach] table.t{border-radius:16px;border-color:#e1e9f6;box-shadow:0 8px 24px rgba(11,30,91,.06)}
+body[data-role=admin] .t th,body[data-role=coach] .t th{background:#f3f7fe;color:#5a6b95;font-size:11.5px;padding:12px 14px}
+body[data-role=admin] .t td,body[data-role=coach] .t td{padding:13px 14px;border-color:#eef2f9;vertical-align:middle}
+body[data-role=admin] .t tbody tr:hover td,body[data-role=coach] .t tbody tr:hover td{background:#f8fbff}
+body[data-role=admin] .t td.act .acts,body[data-role=coach] .t td.act .acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:460px;margin-left:auto}
+body[data-role=admin] .t td.act .acts .btn,body[data-role=coach] .t td.act .acts .btn{min-height:30px;padding:4px 12px;font-size:12.5px}
+body[data-role=admin] #view h2,body[data-role=coach] #view h2{letter-spacing:.1px}
+body[data-role=admin] .stu .tile,body[data-role=coach] .stu .tile{border-radius:16px;border-color:#e1e9f6;box-shadow:0 1px 2px rgba(11,30,91,.04),0 8px 24px rgba(11,30,91,.06)}
+body[data-role=admin] .acc,body[data-role=coach] .acc{box-shadow:0 1px 2px rgba(11,30,91,.04),0 8px 24px rgba(11,30,91,.06)}
+body[data-role=admin] select,body[data-role=coach] select,body[data-role=admin] input[type=search],body[data-role=coach] input[type=search]{border-radius:10px}
+.bcard{position:relative;overflow:hidden;padding:18px 18px 16px!important}
+.bcard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--bc,#2563eb)}
+.bcard .bhead{display:flex;gap:12px;align-items:flex-start}.bcard .bico{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--bc) 12%,#fff);flex:none}
+.bcard .bico svg{width:21px;height:21px;fill:none;stroke:var(--bc);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bcard .bstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.bcard .bstats div{background:#f5f8fe;border-radius:12px;padding:9px 12px}.bcard .bstats b{display:block;font-size:20px;color:var(--ink)}.bcard .bstats span{font-size:11.5px;color:var(--muted)}
+@media(max-width:700px){#view .pagehead.hero{padding:18px;border-radius:16px}.phic{width:42px;height:42px}
+  #view .pagehead.hero h1{font-size:20px}}
+
 .card{border-radius:14px;padding:16px;border-color:#dbe5f4;box-shadow:0 1px 2px rgba(11,30,91,.04),0 4px 14px rgba(11,30,91,.05)}
 .kpi{border-radius:14px;box-shadow:0 1px 2px rgba(11,30,91,.04),0 4px 14px rgba(11,30,91,.05);padding:12px 14px}
 .kpi .k{font-size:11px}.kpi .v{font-size:25px}.kpi .s{font-size:11.5px}
@@ -3202,7 +3242,7 @@ function renderChrome(){
   const groups = NAV[NAV[S.me.role] ? S.me.role : "observer"];
   tabs.hidden = false; document.body.classList.add("has-side"); $("#menuBtn").hidden = false;
   document.documentElement.style.setProperty("--toph", $(".top").offsetHeight + "px");
-  const item = ([k,l]) => `<button type="button" data-v="${k}" class="${S.view===k || (S.view==="preview"&&k===(S.pv?.from||"observers")) || ((S.view==="form"||S.view==="visit")&&k==="observe") || (IVIEW_PARENT[S.view]===k) || (S.view==="report"&&(k==="reports"||k==="myreports")) ? "on":""}">${esc(l)}</button>`;
+  const item = ([k,l]) => `<button type="button" data-v="${k}" class="${S.view===k || (S.view==="preview"&&k===(S.pv?.from||"observers")) || ((S.view==="form"||S.view==="visit")&&k==="observe") || (IVIEW_PARENT[S.view]===k) || (S.view==="report"&&(k==="reports"||k==="myreports")) ? "on":""}">${nicon(k)}<span>${esc(l)}</span></button>`;
   const shut = sideShut();
   tabs.innerHTML = groups.map(([g, items]) => { const closed = shut.includes(g) && !items.some(([k]) => k === S.view);
     return `<div class="sidegroup${closed?" closed":""}"><button type="button" class="sidehead" data-g="${esc(g)}" aria-expanded="${!closed}">${esc(g)}<span class="chev" aria-hidden="true">▾</span></button><div class="sideitems">${items.map(item).join("")}</div></div>`; }).join("");
@@ -3210,11 +3250,14 @@ function renderChrome(){
     grp.classList.toggle("closed", closed); h.setAttribute("aria-expanded", String(!closed));
     const l = sideShut().filter(x => x !== h.dataset.g); if (closed) l.push(h.dataset.g); try { localStorage.setItem("ef-side-shut", JSON.stringify(l)); } catch(e){} });
   tabs.querySelectorAll("button[data-v]").forEach(b => b.onclick = () => { setMenu(false); go(b.dataset.v); });
+  const sub = $(".top .title span"); if (sub) sub.textContent = S.me.role === "admin" ? "Observer · Attendance · IELTS" : S.me.role === "coach" ? "IELTS coaching" : S.me.role === "student" ? "IELTS preparation" : "Observer app · Attendance app";
   chip.hidden = false;
   chip.innerHTML = `<span class="who"><strong>${esc(S.me.name)}</strong> · ${roleLabel(S.me.role)}</span><button type="button" id="logout">Sign out</button>`;
   $("#logout").onclick = async () => { if (S.view === "form") await flushDraft(); if (S.me?.role === "coach") await coachSessionEnd(); await B.logout(); };
 }
 
+const NICON = {"iprog": "M3 3v18h18 M7 15l4-4 3 3 5-6", "icoaches": "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75", "istuds": "M22 10 12 5 2 10l10 5 10-5z M6 12v5c3 3 9 3 12 0v-5", "ibatches": "M12 2 2 7l10 5 10-5-10-5z M2 17l10 5 10-5 M2 12l10 5 10-5", "isubs": "M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11", "itestsA": "M9 2h6v4H9z M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2 M9 13h6 M9 17h4", "idecks": "M3 4h18v12H3z M12 16v4 M8 20h8", "imodsA": "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5", "idocsA": "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "ipeople": "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M19 8v6 M22 11h-6", "isetup": "M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6", "settings": "M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6", "profile": "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "dashboard": "M18 20V10 M12 20V4 M6 20v-6", "reports": "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8", "myreports": "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8", "observers": "M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "observe": "M3 9l1-5h16l1 5 M3 9h18v11H3z M9 20v-6h6v6", "stores": "M3 9l1-5h16l1 5 M3 9h18v11H3z M9 20v-6h6v6", "share": "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8 M16 6l-4-4-4 4 M12 2v13", "attendance": "M3 4h18v18H3z M16 2v4 M8 2v4 M3 10h18 M9 16l2 2 4-4", "questionnaires": "M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01", "questions": "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3 M12 17h.01", "modules": "M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z", "clients": "M2 7h20v14H2z M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2", "clientTypes": "M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z M7 7h.01", "locations": "M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z M12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "imods": "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5", "itests": "M9 2h6v4H9z M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2 M9 13h6 M9 17h4", "imyres": "M12 15a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M8.2 13.9 7 23l5-3 5 3-1.2-9.1", "idocs": "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "ibatch": "M12 2 2 7l10 5 10-5-10-5z M2 17l10 5 10-5 M2 12l10 5 10-5", "istud": "M22 10 12 5 2 10l10 5 10-5z M6 12v5c3 3 9 3 12 0v-5", "ideck": "M3 4h18v12H3z M12 16v4 M8 20h8", "itedit": "M9 2h6v4H9z M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2 M9 13h6 M9 17h4", "imark": "M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"};
+const nicon = (k, cls = "ni") => NICON[k] ? `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${NICON[k]}"/></svg>` : "";
 function render(){
   charts.forEach(c => { try { c.destroy(); } catch(e){} }); charts = [];
   renderChrome();
@@ -3235,6 +3278,8 @@ function render(){
     clients:()=>renderEntity("clients"), clientTypes:()=>renderEntity("clientTypes"), locations:()=>renderEntity("locations"), modules:()=>renderEntity("modules"),
     questions:renderQuestions, questionnaires:()=>renderEntity("questionnaires"), preview:renderPreview, attendance:renderAttendance, settings:renderSettings, share:renderShare, profile:renderProfile, observe:renderObserve, visit:renderVisit, report:renderReport, ...IVIEWS }[S.view];
   v.innerHTML = demo + (fn ? fn() : "");
+  document.body.dataset.role = S.me?.role || ""; v.dataset.v = S.view || "";
+  const ph = v.querySelector(".pagehead"); if (ph && (S.me.role === "admin" || S.me.role === "coach") && !ph.querySelector(".phic")) { ph.classList.add("hero"); const ic = nicon(S.view, "phsvg") || nicon(IVIEW_PARENT[S.view], "phsvg"); if (ic) ph.insertAdjacentHTML("afterbegin", `<span class="phic">${ic}</span>`); }
   if (S.view === "share") S.shareReady = !!$("#shMsg");
   const after = AFTER[S.view] || AFTER[ENT[S.view] ? "entity" : ""]; after && after();
 }
@@ -5153,8 +5198,8 @@ function renderIBatches(){
   return `<div class="pagehead"><div><h1>Batches & access</h1><p>Group students into batches. Open a batch to unlock course modules and to show or hide each mock test.</p></div><button class="btn" id="ibAdd">+ New batch</button></div>
   ${bs.length ? `<div class="grid g2">${bs.map(b => { const nm = (b.studentPids || []).filter(p => pidUser(p)).length;
     const mods = DB.ieltsModules.filter(m => (m.unlockedBatchIds || []).includes(b.id)).length, ts = DB.ieltsTests.filter(t => (t.visibleBatchIds || []).includes(b.id)).length;
-    return `<div class="card"><div class="frow" style="border:0;padding:0"><span style="flex:1"><h3 style="margin:0">${esc(b.name)}</h3><div class="small muted">${esc(trackTxt(b.track))}${S.me.role === "admin" ? ` · Coach: ${esc((b.coachPids || []).map(pidName).join(", ") || "none")}` : ""}</div></span></div>
-      <p class="small" style="margin:10px 0">${nm} student(s) · ${mods} module(s) unlocked · ${ts} mock test(s) visible</p>
+    return `<div class="card bcard" style="--bc:${b.track === "general" ? "#0d9488" : b.track === "academic" ? "#2563eb" : "#7c3aed"}"><div class="frow bhead" style="border:0;padding:0"><span class="bico">${nicon("ibatches", "")}</span><span style="flex:1"><h3 style="margin:0">${esc(b.name)}</h3><div class="small muted">${esc(trackTxt(b.track))}${S.me.role === "admin" ? ` · Coach: ${esc((b.coachPids || []).map(pidName).join(", ") || "none")}` : ""}</div></span></div>
+      <div class="bstats"><div><b>${nm}</b><span>Student${nm === 1 ? "" : "s"}</span></div><div><b>${mods}</b><span>Modules unlocked</span></div><div><b>${ts}</b><span>Mock tests visible</span></div></div>
       <div class="btnrow"><button class="btn sm" data-ibo="${esc(b.id)}">Open & set access</button><button class="btn ghost sm" data-ibe="${esc(b.id)}">Edit</button>${S.me.role === "admin" ? `<button class="btn danger sm" data-ibd="${esc(b.id)}">Delete</button>` : ""}</div></div>`; }).join("")}</div>`
   : `<div class="card empty">No batches yet. Create one, add students, then unlock modules and tests for it.</div>`}`;
 }
