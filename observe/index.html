@@ -5032,6 +5032,24 @@ const pidName = pid => pidUser(pid)?.name || "—";
 const myBatchIds = () => S.me?.batchIds || [];
 const visibleToMe = ids => (ids || []).some(id => myBatchIds().includes(id));
 const iBatches = () => DB.ieltsBatches.filter(b => S.me.role === "admin" || (b.coachPids || []).includes(S.me.obsId)).sort(sortName);
+// Coach ↔ student: through a shared batch, or assigned directly by the admin (student.coachPids)
+const directStuPids = cp => ieltsUsers("student").filter(u => (u.coachPids || []).includes(cp)).map(u => u.obsId);
+const coachStuPids = cp => [...new Set(DB.ieltsBatches.filter(b => (b.coachPids || []).includes(cp)).flatMap(b => b.studentPids || []).concat(directStuPids(cp)))];
+const myStuPids = () => coachStuPids(S.me.obsId);
+const coachesOfStu = u => ieltsUsers("coach").filter(c => (u.coachPids || []).includes(c.obsId) || DB.ieltsBatches.some(b => (b.coachPids || []).includes(c.obsId) && (b.studentPids || []).includes(u.obsId)));
+async function setStudentCoaches(stu, want){ await B.update("users", stu.id, {coachPids: [...new Set(want)]}); }
+function assignStudentsForm(c){
+  const studs = ieltsUsers("student").sort(sortName), via = new Set(DB.ieltsBatches.filter(b => (b.coachPids || []).includes(c.obsId)).flatMap(b => b.studentPids || []));
+  openModal(`Assign students · ${c.name}`, `<p class="small muted" style="margin-top:0">Tick the students this coach looks after. Students in this coach's batches are already linked and shown as <b>via batch</b>.</p>
+    <input type="search" id="asQ" placeholder="Search students" style="margin-bottom:8px">
+    <div class="checks" id="asL" style="max-height:52vh;overflow:auto">${studs.map(u => `<label data-asn="${esc(normUser(u.name + " " + u.username))}"><input type="checkbox" value="${esc(u.id)}" ${(u.coachPids || []).includes(c.obsId) ? "checked" : ""}> ${esc(u.name)} <span class="muted small">@${esc(u.username)}${stuTrack(u) ? " · " + esc(trackTxt(stuTrack(u))) : ""}${via.has(u.obsId) ? " · via batch" : ""}</span></label>`).join("") || `<span class="muted">No students yet.</span>`}</div><div class="err"></div>`,
+  [{label:"Cancel", cls:"ghost"}, {label:"Save", fn: async () => {
+    const on = new Set([...document.querySelectorAll("#asL input:checked")].map(i => i.value)); let n = 0;
+    for (const u of studs) { const has = (u.coachPids || []).includes(c.obsId), w = on.has(u.id);
+      if (w !== has) { await setStudentCoaches(u, w ? [...(u.coachPids || []), c.obsId] : (u.coachPids || []).filter(x => x !== c.obsId)); n++; } }
+    toast(n ? `Saved — ${n} change${n === 1 ? "" : "s"}` : "No changes"); }}]);
+  $("#asQ").oninput = e => { const q = normUser(e.target.value); document.querySelectorAll("#asL label[data-asn]").forEach(l => l.style.display = !q || l.dataset.asn.includes(q) ? "" : "none"); };
+}
 const batchName = id => byId("ieltsBatches", id)?.name || "";
 const sortTitle = (a, b) => ((+a.order || 999) - (+b.order || 999)) || String(a.title || "").localeCompare(String(b.title || ""));
 const testsSorted = () => [...DB.ieltsTests].sort((a, b) => I_SEGS.findIndex(x => x[0] === a.segment) - I_SEGS.findIndex(x => x[0] === b.segment) || ((+a.order || 999) - (+b.order || 999)) || String(a.title || "").localeCompare(String(b.title || ""), "en", {numeric: true}));
@@ -5301,10 +5319,11 @@ const imgTag = u => /^[\w.-]+\.(png|jpe?g|webp|gif)$/i.test(String(u || "").trim
 /* =================== ADMIN: coaches & students =================== */
 function renderIPeople(){
   const tbl = (role) => { const us = ieltsUsers(role);
-    return us.length ? `<table class="t"><thead><tr><th>Name</th><th>Username</th><th>${role === "student" ? "Batches" : "Coaches batches"}</th><th>Status</th><th></th></tr></thead><tbody>
+    return us.length ? `<table class="t"><thead><tr><th>Name</th><th>Username</th><th>${role === "student" ? "Batches" : "Coaches batches"}</th><th>${role === "student" ? "Coach" : "Students"}</th><th>Status</th><th></th></tr></thead><tbody>
     ${us.map(u => { const bs = role === "student" ? (u.batchIds || []).map(batchName).filter(Boolean) : DB.ieltsBatches.filter(b => (b.coachPids || []).includes(u.obsId)).map(b => b.name);
       return `<tr><td data-l="Name"><b>${esc(u.name)}</b>${role === "student" ? trkPill(u) : ""}${u.email ? `<div class="small muted">${esc(u.email)}</div>` : ""}${u.phone ? `<div class="small muted">${esc(u.phone)}</div>` : ""}</td><td data-l="Username">${esc(u.username)}</td>
       <td data-l="Batches">${bs.length ? bs.map(esc).join(", ") : `<span class="muted">—</span>`}</td>
+      <td data-l="${role === "student" ? "Coach" : "Students"}">${role === "student" ? (coachesOfStu(u).map(c => esc(c.name)).join(", ") || `<span class="pill low">No coach</span>`) : `<b>${coachStuPids(u.obsId).length}</b> <button class="linkb" data-ipas="${esc(u.id)}">Assign</button>`}</td>
       <td data-l="Status">${u.disabled ? `<span class="pill low">Disabled</span>` : `<span class="pill good">Active</span>`}</td>
       <td class="act"><div class="acts"><button class="btn ghost sm" data-ipm="${esc(u.id)}">Sign-in message</button> <button class="btn ghost sm" data-ipe="${esc(u.id)}">Edit</button> <button class="btn ghost sm" data-ipp="${esc(u.id)}">Reset password</button>
       <button class="btn ghost sm" data-ipo="${esc(u.id)}">${u.disabled ? "Enable" : "Disable"}</button> <button class="btn danger sm" data-ipd="${esc(u.id)}">Delete</button></div></td></tr>`; }).join("")}</tbody></table>`
@@ -5315,6 +5334,7 @@ function renderIPeople(){
 }
 AFTER.ipeople = () => {
   document.querySelectorAll("[data-ipadd]").forEach(b => b.onclick = () => iPersonForm(null, b.dataset.ipadd));
+  if (S.view === "ipeople") document.querySelectorAll("[data-ipas]").forEach(b => b.onclick = () => assignStudentsForm(byId("users", b.dataset.ipas)));
   document.querySelectorAll("[data-ipe]").forEach(b => b.onclick = () => { const u = byId("users", b.dataset.ipe); iPersonForm(u, u.role); });
   document.querySelectorAll("[data-ipp]").forEach(b => b.onclick = () => resetPw(byId("users", b.dataset.ipp)));
   document.querySelectorAll("[data-ipm]").forEach(b => b.onclick = () => signInMessage(byId("users", b.dataset.ipm)));
@@ -5345,6 +5365,7 @@ function iPersonForm(u, role){
     <label class="f" for="ipe">Email (optional)</label><input type="email" id="ipe" value="${esc(u?.email || "")}">
     <label class="f" for="iph">Mobile / WhatsApp (optional)</label><input type="text" id="iph" inputmode="tel" value="${esc(u?.phone || "")}">
     ${role === "student" ? `<label class="f" for="ipt">Course type *</label><select id="ipt"><option value="">Choose Academic or General Training</option>${optList(I_TRACKS.slice(0, 2), stuTrack(u))}</select><div class="hint">Decides which mock tests and modules this student gets. Only batches of the same course type are listed below.</div>` : ""}
+    ${role === "student" && S.me.role === "admin" ? `<label class="f">Coach</label>${ieltsUsers("coach").length ? `<div class="checks" id="ipc">${ieltsUsers("coach").sort(sortName).map(c => `<label><input type="checkbox" value="${esc(c.obsId)}" ${(u?.coachPids || []).includes(c.obsId) ? "checked" : ""}> ${esc(c.name)} <span class="muted small">@${esc(c.username)}</span></label>`).join("")}</div><div class="hint">The coach who marks this student's tests. Coaches of the student's batches are linked as well.</div>` : `<div class="hint">Add a coach first.</div>`}` : ""}
     <label class="f">${role === "student" ? "Batches" : "Batches this coach runs"}</label>${bs.length ? `<div class="checks" id="ipb">${bs.map(b => `<label data-btr="${esc(b.track || "")}"><input type="checkbox" value="${esc(b.id)}" ${mine.has(b.id) ? "checked" : ""}> ${esc(b.name)} <span class="muted small">· ${esc(trackTxt(b.track))}</span></label>`).join("")}</div>` : `<div class="hint">No batches yet — create them under Batches & access, then tick them here.</div>`}
     <div class="err"></div>`,
   [{label:"Cancel", cls:"ghost"}, {label: u ? "Save" : `Create ${role}`, fn: async () => {
@@ -5353,12 +5374,13 @@ function iPersonForm(u, role){
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { er.textContent = "Please check the email address."; return false; }
     const track = role === "student" ? $("#ipt").value : "";
     if (role === "student" && !track) { er.textContent = "Choose the course type: Academic or General Training."; return false; }
+    const cpick = $("#ipc") ? [...document.querySelectorAll("#ipc input:checked")].map(i => i.value) : null;
     const want = [...document.querySelectorAll("#ipb input:checked")].filter(i => i.closest("label").style.display !== "none").map(i => i.value);
     let user = u;
     if (!u) { const un = $("#ipu").value, pw = $("#ipw").value, ue = checkUsername(un); if (ue) { er.textContent = ue; return false; }
       if (pw.length < 6) { er.textContent = "Password must be at least 6 characters."; return false; }
-      user = await B.createUser({name, email, phone, role, username:un, ...(role === "student" ? {batchIds:want, track} : {})}, pw);
-    } else await B.update("users", u.id, {name, email, phone, ...(role === "student" ? {batchIds:want, track} : {})});
+      user = await B.createUser({name, email, phone, role, username:un, ...(role === "student" ? {batchIds:want, track, ...(cpick ? {coachPids:cpick} : {})} : {})}, pw);
+    } else await B.update("users", u.id, {name, email, phone, ...(role === "student" ? {batchIds:want, track, ...(cpick ? {coachPids:cpick} : {})} : {})});
     const fld = role === "student" ? "studentPids" : "coachPids";
     for (const b of DB.ieltsBatches) { const has = (b[fld] || []).includes(user.obsId), w = want.includes(b.id);
       if (w && !has) await B.update("ieltsBatches", b.id, {[fld]: [...(b[fld] || []), user.obsId]});
@@ -5506,7 +5528,7 @@ function renderICoaches(){
   const outTxt = x => x.logoutAt ? fmtDT(x.logoutAt) : (Date.now() - (x.lastSeenAt || 0) < SESS_GAP ? `<span class="pill good">Online now</span>` : `<span class="muted">No sign-out · last seen ${esc(fmtDT(x.lastSeenAt))}</span>`);
   const durTxt = ms => !ms || ms < 6e4 ? "under 1 min" : ms < 36e5 ? `${Math.round(ms / 6e4)} min` : `${Math.floor(ms / 36e5)} h ${Math.round(ms % 36e5 / 6e4)} min`;
   const bandCell = v => v === null ? `<span class="muted">—</span>` : `<b>${bandTxt(v)}</b>`;
-  const card = u => { const cb = DB.ieltsBatches.filter(b => (b.coachPids || []).includes(u.obsId)), studs = [...new Set(cb.flatMap(b => b.studentPids || []))].map(pidUser).filter(Boolean).sort(sortName);
+  const card = u => { const cb = DB.ieltsBatches.filter(b => (b.coachPids || []).includes(u.obsId)), studs = coachStuPids(u.obsId).map(pidUser).filter(Boolean).sort(sortName);
     const st = studs.map(x => [x, stuAvg(x.obsId)]), atts = st.reduce((n, [, a]) => n + a.n, 0), ses = sessOf(u), lastIn = ses[0], t = tab[u.id] || "s";
     const ov = avg(st.map(([, a]) => a.all).filter(v => v !== null));
     return `<details class="cocard" data-coid="${esc(u.id)}" ${open[u.id] ? "open" : ""}><summary>
@@ -5518,10 +5540,10 @@ function renderICoaches(){
       <span class="kv wide"><span class="small muted">Last sign-in</span><b style="font-size:13.5px">${lastIn ? esc(fmtDT(lastIn.loginAt)) : "Never"}</b></span>
       <span>${u.disabled ? `<span class="pill low">Disabled</span>` : `<span class="pill good">Active</span>`}${u.aiAccess ? ` <span class="pill" title="This coach can use the AI suggestion for Writing" style="background:#f3e8ff;color:#6d28d9">✨ AI</span>` : ""}</span><span class="chev" aria-hidden="true">▾</span></summary>
       <div class="codet">
-        <div class="btnrow" style="margin:0 0 12px"><button class="btn ghost sm" data-ipe="${esc(u.id)}">Edit coach</button><button class="btn sm ${u.aiAccess ? "" : "ghost"}" data-ipai="${esc(u.id)}" title="Let this coach use the AI suggestion when marking Writing">✨ AI support: ${u.aiAccess ? "On" : "Off"}</button><button class="btn ghost sm" data-ipp="${esc(u.id)}">Reset password</button><button class="btn ghost sm" data-ipm="${esc(u.id)}">Sign-in message</button><button class="btn ghost sm" data-ipo="${esc(u.id)}">${u.disabled ? "Enable" : "Disable"}</button><button class="btn danger sm" data-ipd="${esc(u.id)}">Remove coach</button></div>
+        <div class="btnrow" style="margin:0 0 12px"><button class="btn ghost sm" data-ipe="${esc(u.id)}">Edit coach</button><button class="btn ghost sm" data-ipas="${esc(u.id)}">👥 Assign students</button><button class="btn sm ${u.aiAccess ? "" : "ghost"}" data-ipai="${esc(u.id)}" title="Let this coach use the AI suggestion when marking Writing">✨ AI support: ${u.aiAccess ? "On" : "Off"}</button><button class="btn ghost sm" data-ipp="${esc(u.id)}">Reset password</button><button class="btn ghost sm" data-ipm="${esc(u.id)}">Sign-in message</button><button class="btn ghost sm" data-ipo="${esc(u.id)}">${u.disabled ? "Enable" : "Disable"}</button><button class="btn danger sm" data-ipd="${esc(u.id)}">Remove coach</button></div>
         <div class="segrow" style="margin-bottom:10px"><div class="seg"><button type="button" class="segb" data-cotab="${esc(u.id)}|s" aria-pressed="${t === "s"}">Students & scores <small>${studs.length}</small></button><button type="button" class="segb" data-cotab="${esc(u.id)}|l" aria-pressed="${t === "l"}">Sign-in & sign-out <small>${ses.length}</small></button></div></div>
         ${t === "s" ? (studs.length ? `<div class="cotbl"><div class="coh"><span>Student</span><span>Batch</span><span>Attempts</span>${I_SEGS.map(([k, l]) => `<span>${SEGI[k]} ${esc(l)}</span>`).join("")}<span>Average</span><span>Last attempt</span></div>
-          ${st.map(([x, a]) => `<div class="cor"><span><b>${esc(x.name)}</b>${trkPill(x)}</span><span class="small muted">${esc(DB.ieltsBatches.filter(b => (x.batchIds || []).includes(b.id) && cb.some(c => c.id === b.id)).map(b => b.name).join(", "))}</span><span data-l="Attempts"><b>${a.n}</b></span>${I_SEGS.map(([k, l]) => `<span data-l="${esc(l)}">${bandCell(a.seg[k])}</span>`).join("")}<span data-l="Average" class="avgc">${bandCell(a.all)}</span><span data-l="Last attempt" class="small muted">${a.last ? esc(fmtDate(a.last)) : "—"}</span></div>`).join("")}</div>
+          ${st.map(([x, a]) => `<div class="cor"><span><b>${esc(x.name)}</b>${trkPill(x)}</span><span class="small muted">${esc(DB.ieltsBatches.filter(b => (x.batchIds || []).includes(b.id) && cb.some(c => c.id === b.id)).map(b => b.name).join(", ") || "Assigned directly")}</span><span data-l="Attempts"><b>${a.n}</b></span>${I_SEGS.map(([k, l]) => `<span data-l="${esc(l)}">${bandCell(a.seg[k])}</span>`).join("")}<span data-l="Average" class="avgc">${bandCell(a.all)}</span><span data-l="Last attempt" class="small muted">${a.last ? esc(fmtDate(a.last)) : "—"}</span></div>`).join("")}</div>
           <p class="small muted" style="margin:8px 0 0">Average band per section = mean of every scored attempt in that section (Writing & Speaking once marked), rounded to the nearest half band.</p>`
           : `<div class="empty2" style="padding:18px">No students yet. Add this coach to a batch with Edit coach.</div>`)
         : (ses.length ? `<div class="cotbl lg"><div class="coh"><span>Signed in</span><span>Signed out</span><span>Time in app</span><span>Device</span></div>
@@ -5555,6 +5577,7 @@ function renderICoaches(){
 }
 AFTER.icoaches = () => {
   AFTER.ipeople();
+  document.querySelectorAll("[data-ipas]").forEach(b => b.onclick = () => assignStudentsForm(byId("users", b.dataset.ipas)));
   document.querySelectorAll("[data-ipai]").forEach(b => b.onclick = async () => { const u = byId("users", b.dataset.ipai); if (!u) return; const on = !u.aiAccess;
     await B.update("users", u.id, {aiAccess: on}); toast(on ? `AI support switched on for ${u.name}` : `AI support switched off for ${u.name}`);
     if (on && !icfg().aiOn && B.mode !== "demo") toast("Also tick the AI switch in IELTS settings › Step 3, or no one sees the button.", 6000); });
@@ -5720,7 +5743,7 @@ function renderIProg(){
   const isAdm = S.me.role === "admin", f = S.pf ||= {batch: "", q: "", coach: ""}; if (!isAdm || (f.coach && !ieltsUsers("coach").some(u => u.obsId === f.coach))) f.coach = "";
   const fc = f.coach ? ieltsUsers("coach").find(u => u.obsId === f.coach) : null;
   const bs = iBatches().filter(x => !fc || (x.coachPids || []).includes(fc.obsId)); if (f.batch && !bs.some(b => b.id === f.batch)) f.batch = "";
-  const b = byId("ieltsBatches", f.batch), pids = f.batch ? (b?.studentPids || []) : [...new Set(bs.flatMap(x => x.studentPids || []))].concat(isAdm && !fc ? ieltsUsers("student").map(u => u.obsId) : []);
+  const b = byId("ieltsBatches", f.batch), pids = f.batch ? (b?.studentPids || []) : [...new Set(bs.flatMap(x => x.studentPids || []))].concat(fc ? directStuPids(fc.obsId) : !isAdm ? directStuPids(S.me.obsId) : []).concat(isAdm && !fc ? ieltsUsers("student").map(u => u.obsId) : []);
   const studs = [...new Set(pids)].map(pidUser).filter(Boolean).sort(sortName);
   const bOf = u => DB.ieltsBatches.filter(x => (u.batchIds || []).includes(x.id));
   // the same path the student sees: their visible tests per section, in order
@@ -5735,7 +5758,7 @@ function renderIProg(){
   // ---- coach-level scoring and progress (admin) ----
   const scored = y => { const v = y.band !== undefined && y.band !== null && y.band !== "" ? y.band : isLR(y.segment) && y.autoMarked ? y.autoBand : null; return v === null || v === undefined || v === "" ? null : +v; };
   const half = v => Math.round(v * 2) / 2;
-  const coachStats = cu => { const cb = DB.ieltsBatches.filter(x => (x.coachPids || []).includes(cu.obsId)), cs = [...new Set(cb.flatMap(x => x.studentPids || []))].map(pidUser).filter(Boolean);
+  const coachStats = cu => { const cb = DB.ieltsBatches.filter(x => (x.coachPids || []).includes(cu.obsId)), cs = coachStuPids(cu.obsId).map(pidUser).filter(Boolean);
     const segAvg = {}, all = [];
     for (const [k] of I_SEGS) { const v = cs.map(u => { const l = subsOf(u).filter(y => y.segment === k && scored(y) !== null).sort((a, z) => (z.submittedAt || 0) - (a.submittedAt || 0))[0]; return l ? scored(l) : null; }).filter(x => x !== null);
       segAvg[k] = v.length ? half(v.reduce((a, z) => a + z, 0) / v.length) : null; if (v.length) all.push(segAvg[k]); }
@@ -5837,7 +5860,7 @@ AFTER.iprog = () => { const s = $("#pfB"); if (s) s.onchange = () => { S.pf.batc
 
 
 /* =================== students: per-student test visibility =================== */
-const myStudents = () => { const bs = iBatches(), pids = new Set(bs.flatMap(b => b.studentPids || []));
+const myStudents = () => { const pids = new Set(S.me.role === "admin" ? [] : myStuPids());
   return ieltsUsers("student").filter(u => S.me.role === "admin" || pids.has(u.obsId)); };
 const batchVis = (t, u) => (t.visibleBatchIds || []).some(id => (u.batchIds || []).includes(id));
 const inTrack = (t, u) => { if (stuTrack(u)) return trackFits(t, u); const tr = new Set(DB.ieltsBatches.filter(b => (u.batchIds || []).includes(b.id)).map(b => b.track)); return !tr.size || t.track === "both" || tr.has("both") || tr.has(t.track); };
@@ -5855,7 +5878,7 @@ function renderIStuds(){
   @media(max-width:700px){.stu .strow{grid-template-columns:auto minmax(0,1fr) auto}.stu .strow>.small{grid-column:2/4;grid-row:2}}</style>
   ${list.length ? `<div class="slist">${list.map(u => { const own = DB.ieltsTests.filter(t => (t.showPids || []).includes(u.obsId) || (t.hidePids || []).includes(u.obsId)).length, vis = DB.ieltsTests.filter(t => testVisFor(t, u.obsId, u.batchIds)).length;
     return `<div class="strow" data-so="${esc(u.obsId)}"><span class="av" style="width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;background:linear-gradient(135deg,#0b2a6f,#2563eb)">${av(u)}</span>
-      <div><b>${esc(u.name)}</b>${trkPill(u)}<div class="small muted">${esc(DB.ieltsBatches.filter(b => (u.batchIds || []).includes(b.id)).map(b => b.name).join(", ") || "No batch")}</div></div>
+      <div><b>${esc(u.name)}</b>${trkPill(u)}<div class="small muted">${esc(DB.ieltsBatches.filter(b => (u.batchIds || []).includes(b.id)).map(b => b.name).join(", ") || "No batch")}${S.me.role === "admin" ? ` · Coach: ${esc(coachesOfStu(u).map(c => c.name).join(", ") || "none")}` : ""}</div></div>
       <div class="small muted"><b style="color:var(--ink)">${vis}</b> tests visible${own ? ` · <span style="color:var(--ok)">${own} set just for this student</span>` : ""}</div><div class="ta"><button class="btn sm" data-so="${esc(u.obsId)}">Manage tests</button></div></div>`; }).join("")}</div>`
   : `<div class="empty2" style="margin-top:14px">No students ${f.q || f.batch ? "match" : "yet"}.</div>`}</div>`;
 }
@@ -6386,7 +6409,7 @@ AFTER.iresult = () => document.querySelectorAll("[data-v2]").forEach(x => x.oncl
 /* =================== submissions & marking (coach / admin) =================== */
 function renderISubs(){
   const f = S.isf ||= {batch:"", seg:"", state:"Awaiting marking"}, bs = iBatches();
-  const myPids = S.me.role === "admin" ? null : new Set(bs.flatMap(b => b.studentPids || []));
+  const myPids = S.me.role === "admin" ? null : new Set(myStuPids());
   let xs = DB.ieltsSubmissions.filter(x => x.status !== "retake" && (!myPids || myPids.has(x.studentPid)));
   if (f.batch) { const b = byId("ieltsBatches", f.batch); xs = xs.filter(x => (b?.studentPids || []).includes(x.studentPid)); }
   if (f.seg) xs = xs.filter(x => x.segment === f.seg);
@@ -6479,7 +6502,7 @@ AFTER.idocs = () => { $("#dUp").onclick = async () => { const file = await pickF
     await B.add("ieltsUploads", {...r, note, kind: "document", studentPid: S.me.obsId, studentName: me.name, studentUsername: me.username}); toast("Uploaded to Google Drive ✓"); }
   catch(e){ toast(e.message, 6000); } finally { S.docUp = false; render(); } }; };
 function renderIDocsA(){
-  const bs = iBatches(), myPids = S.me.role === "admin" ? null : new Set(bs.flatMap(b => b.studentPids || []));
+  const bs = iBatches(), myPids = S.me.role === "admin" ? null : new Set(myStuPids());
   const rows = [...DB.ieltsUploads.map(d => ({...d, from: d.note || "Document"})),
     ...DB.ieltsSubmissions.flatMap(x => (x.files || []).map(f => ({...f, studentPid: x.studentPid, studentName: x.studentName, from: `Attached to ${x.testTitle}`})))]
     .filter(d => !myPids || myPids.has(d.studentPid)).filter(d => !S.dq || normUser(d.studentName + " " + d.name + " " + d.from).includes(normUser(S.dq))).sort((a, b) => (b.at || 0) - (a.at || 0));
