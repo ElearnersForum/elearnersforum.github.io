@@ -6365,6 +6365,8 @@ function timeCardHtml(x, t){
   const chip = (ic, l, v, cls) => `<span class="tchip ${cls || ""}"><i>${ic}</i><span>${l}</span><b>${v}</b></span>`;
   const items = [`<span class="tchip" title="Started | Submitted"><i>📅</i><b>${d(ti.st)}</b><span style="opacity:.5">|</span><b>${ti.en ? d(ti.en) : "not submitted"}</b></span>`,
     ti.total !== null ? chip("⏱", "Duration", minTxt(ti.total), "acc" + (ti.over ? " bad" : "")) : "",
+    ti.act !== null && ti.total !== null ? chip("🟢", "Active", minTxt(Math.min(ti.act, ti.total))) : "",
+    ti.act !== null && ti.total !== null ? chip("⚪", "Idle", minTxt(Math.max(0, ti.total - ti.act))) : "",
     ti.lim ? chip("⌛", "Allowed", minTxt(ti.lim)) : "", x.autoSubmitted ? chip("⏰", "", "Timer ran out", "bad") : ""].filter(Boolean).join("");
   return `<style>.tstrip{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;margin:0 0 14px;border-radius:12px;background:linear-gradient(90deg,#f5f8ff,#f8f5ff);border:1px solid #e3e9f7}
   .tchip{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid #e3e9f7;border-radius:999px;padding:3px 10px 3px 4px;font-size:12px;color:var(--muted);box-shadow:0 1px 2px rgba(11,30,91,.04)}
