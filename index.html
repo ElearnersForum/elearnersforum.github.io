@@ -1338,6 +1338,7 @@ body.ef-editing .wa-float { display: none; }
         <h2>Client stories will appear here soon</h2>
         <p>We share feedback only from clients and participants who have agreed to be quoted.</p>
       </div>
+      <div class="quotes" id="live-quotes" aria-live="polite"></div>
       <div class="quotes" id="quotes"></div>
       <!-- Word cloud: words come from the cloud-data list, edited in Customise → Word cloud (up to 50 words) -->
       <div class="cloud-block" id="cloud-block">
@@ -1362,9 +1363,146 @@ body.ef-editing .wa-float { display: none; }
     <div class="wrap">
       <h2>Trained with us? Share your experience</h2>
       <p class="lead">Your feedback helps other teams decide, and helps us improve.</p>
-      <div class="btn-row"><a class="btn btn-primary" data-link="testimonial" href="mailto:info@elearnersforum.com?subject=Feedback%20on%20my%20ElearnersForum%20program" target="_blank" rel="noopener">Share your feedback</a></div>
+      <div class="btn-row"><button type="button" class="btn btn-primary" data-feedback-open>Share your feedback</button></div>
     </div>
   </section>
+<style id="fb-style">
+/* Share your feedback: form in a pop-up, and approved feedback shown as testimonial cards */
+.fb-dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border: 0; border-radius: 18px; padding: 0; box-shadow: 0 24px 64px rgba(8, 20, 54, 0.35); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; }
+.fb-dialog::backdrop { background: rgba(8, 20, 54, 0.55); backdrop-filter: blur(3px); }
+.fb-dialog form { display: grid; gap: 14px; padding: 26px 26px 22px; }
+.fb-head { display: flex; align-items: flex-start; gap: 12px; }
+.fb-head h2 { font-size: 26px; margin: 0; flex: 1; }
+.fb-head p { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+.fb-x { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; }
+.fb-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 560px) { .fb-row { grid-template-columns: 1fr; } .fb-dialog form { padding: 20px 18px 18px; } }
+.fb-dialog label { display: grid; gap: 6px; font-weight: 700; font-size: 14.5px; }
+.fb-dialog label .opt { font-weight: 400; color: var(--muted); }
+.fb-dialog input[type=text], .fb-dialog textarea { font: 16px var(--font-body); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; background: #fff; width: 100%; box-sizing: border-box; }
+.fb-dialog textarea { min-height: 120px; resize: vertical; }
+.fb-dialog input:focus, .fb-dialog textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.fb-stars { display: flex; gap: 6px; border: 0; padding: 0; margin: 0; }
+.fb-stars legend { font-weight: 700; font-size: 14.5px; margin-bottom: 6px; padding: 0; }
+.fb-stars input { position: absolute; opacity: 0; pointer-events: none; }
+.fb-stars label { cursor: pointer; font-size: 32px; line-height: 1; color: #cbd5e1; transition: color .15s, transform .15s; }
+.fb-stars label.on { color: #f4b860; }
+.fb-stars label:hover { transform: scale(1.12); }
+.fb-stars input:focus-visible + label { outline: 2px solid var(--accent); border-radius: 6px; }
+.fb-consent { display: flex !important; grid-template-columns: none; align-items: flex-start; gap: 10px !important; font-weight: 400 !important; font-size: 14px !important; color: var(--muted); }
+.fb-consent input { margin-top: 3px; width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
+.fb-count { justify-self: end; font-size: 12.5px; color: var(--muted); font-weight: 400; }
+.fb-note { margin: 0; font-size: 14.5px; padding: 10px 12px; border-radius: 10px; background: #fef2f2; color: #991b1b; }
+.fb-note[hidden] { display: none; }
+.fb-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.fb-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.fb-done { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 36px 26px 30px; }
+.fb-done .fb-tick { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--ice); color: var(--accent); font-size: 32px; }
+.fb-done h2 { margin: 0; font-size: 26px; }
+.fb-done p { margin: 0; color: var(--muted); max-width: 40ch; }
+.quote .stars { color: #f4b860; font-size: 18px; letter-spacing: 2px; line-height: 1; }
+.quote .stars span { color: #cbd5e1; }
+#live-quotes:not(:empty) { margin-bottom: 20px; }
+</style>
+<dialog class="fb-dialog" id="fb-dialog" aria-labelledby="fb-title">
+  <form id="fb-form" novalidate>
+    <div class="fb-head"><div><h2 id="fb-title">Share your feedback</h2><p>Tell us how your program went. It takes about two minutes.</p></div><button type="button" class="fb-x" id="fb-close" aria-label="Close">×</button></div>
+    <div class="fb-row">
+      <label>Your name *<input type="text" id="fb-name" maxlength="80" autocomplete="name" required></label>
+      <label>Program attended *<input type="text" id="fb-program" maxlength="120" required placeholder="e.g. Sales Excellence"></label>
+    </div>
+    <div class="fb-row">
+      <label><span>Designation <span class="opt">(optional)</span></span><input type="text" id="fb-role" maxlength="80" autocomplete="organization-title"></label>
+      <label><span>Organisation <span class="opt">(optional)</span></span><input type="text" id="fb-org" maxlength="100" autocomplete="organization"></label>
+    </div>
+    <fieldset class="fb-stars" id="fb-stars"><legend>Your rating *</legend>
+      <input type="radio" name="fb-rating" id="fb-r1" value="1"><label for="fb-r1" title="1 star">★</label>
+      <input type="radio" name="fb-rating" id="fb-r2" value="2"><label for="fb-r2" title="2 stars">★</label>
+      <input type="radio" name="fb-rating" id="fb-r3" value="3"><label for="fb-r3" title="3 stars">★</label>
+      <input type="radio" name="fb-rating" id="fb-r4" value="4"><label for="fb-r4" title="4 stars">★</label>
+      <input type="radio" name="fb-rating" id="fb-r5" value="5"><label for="fb-r5" title="5 stars">★</label>
+    </fieldset>
+    <label>Your feedback *<textarea id="fb-text" maxlength="1200" required placeholder="What did you learn, and what changed for you at work?"></textarea><span class="fb-count" id="fb-count">0 / 1200</span></label>
+    <div class="fb-hp" aria-hidden="true"><input type="text" id="fb-website" tabindex="-1" autocomplete="off"></div>
+    <label class="fb-consent"><input type="checkbox" id="fb-consent"> <span>I agree that ElearnersForum may show my name, designation, organisation and feedback on its website. *</span></label>
+    <p class="fb-note" id="fb-note" role="alert" hidden></p>
+    <div class="fb-actions"><button type="button" class="btn" id="fb-cancel">Cancel</button><button type="submit" class="btn btn-primary" id="fb-send">Send feedback</button></div>
+  </form>
+  <div class="fb-done" id="fb-done" hidden><div class="fb-tick">✓</div><h2>Thank you!</h2><p>Your feedback has reached our team. Once it is reviewed, it may appear on this page.</p><button type="button" class="btn btn-primary" id="fb-ok">Close</button></div>
+</dialog>
+<script id="fb-script">
+(() => {
+  // Feedback is stored in the ElearnersForum App database (Firebase project elearners-observe, collection siteFeedback).
+  // New feedback arrives hidden; the admin chooses what to show from the ElearnersForum App → Website → Website feedback.
+  const KEY = 'AIzaSyBQMNWsIaBWttonFXLNPebfZ0C-nZwx-zY';
+  const BASE = 'https://firestore.googleapis.com/v1/projects/elearners-observe/databases/(default)/documents';
+  const $ = id => document.getElementById(id);
+  const dlg = $('fb-dialog'), form = $('fb-form'), note = $('fb-note');
+  if (!dlg || dlg.dataset.ready) return; dlg.dataset.ready = '1';
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---- open and close ----
+  const open = e => { e && e.preventDefault(); form.hidden = false; $('fb-done').hidden = true; note.hidden = true; dlg.showModal(); setTimeout(() => $('fb-name').focus(), 50); };
+  document.querySelectorAll('[data-feedback-open]').forEach(b => b.addEventListener('click', open));
+  if (location.hash === '#share-feedback') setTimeout(open, 400);
+  [$('fb-close'), $('fb-cancel'), $('fb-ok')].forEach(b => b.addEventListener('click', () => dlg.close()));
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+
+  // ---- stars and counter ----
+  const stars = [...$('fb-stars').querySelectorAll('label')];
+  const paint = n => stars.forEach((s, i) => s.classList.toggle('on', i < n));
+  const rating = () => +(form.querySelector('input[name=fb-rating]:checked')?.value || 0);
+  $('fb-stars').addEventListener('change', () => paint(rating()));
+  stars.forEach((s, i) => { s.addEventListener('mouseenter', () => paint(i + 1)); s.addEventListener('mouseleave', () => paint(rating())); });
+  $('fb-text').addEventListener('input', e => { $('fb-count').textContent = e.target.value.length + ' / 1200'; });
+
+  // ---- send ----
+  const fail = msg => { note.textContent = msg; note.hidden = false; };
+  form.addEventListener('submit', async e => {
+    e.preventDefault(); note.hidden = true;
+    const v = id => $(id).value.trim();
+    if ($('fb-website').value) { form.hidden = true; $('fb-done').hidden = false; return; } // spam trap
+    if (!v('fb-name')) return fail('Please enter your name.');
+    if (!v('fb-program')) return fail('Please tell us which program you attended.');
+    if (!rating()) return fail('Please choose a star rating.');
+    if (v('fb-text').length < 20) return fail('Please write a little more (at least 20 characters).');
+    if (!$('fb-consent').checked) return fail('Please tick the box to agree that we may show your feedback.');
+    const s = x => ({ stringValue: x });
+    const body = { fields: { name: s(v('fb-name')), program: s(v('fb-program')), role: s(v('fb-role')), org: s(v('fb-org')), text: s(v('fb-text')),
+      rating: { integerValue: String(rating()) }, consent: { booleanValue: true }, show: { booleanValue: false }, createdAt: { timestampValue: new Date().toISOString() } } };
+    const btn = $('fb-send'); btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      const r = await fetch(BASE + '/siteFeedback?key=' + KEY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!r.ok) throw new Error(r.status);
+      form.reset(); paint(0); $('fb-count').textContent = '0 / 1200';
+      form.hidden = true; $('fb-done').hidden = false; $('fb-ok').focus();
+      if (typeof gtag === 'function') gtag('event', 'feedback_submitted');
+    } catch (err) {
+      fail('Sorry, your feedback could not be sent just now. Please try again, or email it to info@elearnersforum.com.');
+    } finally { btn.disabled = false; btn.textContent = 'Send feedback'; }
+  });
+
+  // ---- approved feedback on the Testimonials page ----
+  const box = $('live-quotes');
+  if (!box) return;
+  box.innerHTML = '';
+  const q = { structuredQuery: { from: [{ collectionId: 'siteFeedback' }], where: { fieldFilter: { field: { fieldPath: 'show' }, op: 'EQUAL', value: { booleanValue: true } } } } };
+  fetch(BASE + ':runQuery?key=' + KEY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q) })
+    .then(r => r.ok ? r.json() : [])
+    .then(rows => {
+      const val = f => f ? (f.stringValue ?? f.integerValue ?? f.timestampValue ?? f.booleanValue ?? '') : '';
+      const items = rows.filter(r => r.document).map(r => { const f = r.document.fields || {}; const o = {}; for (const k in f) o[k] = val(f[k]); return o; })
+        .sort((a, b) => (+(b.order || 0) - +(a.order || 0)) || String(b.shownAt || b.createdAt).localeCompare(String(a.shownAt || a.createdAt)));
+      box.innerHTML = items.map(o => {
+        const n = Math.max(0, Math.min(5, +o.rating || 0));
+        const who = [o.role, o.org].filter(Boolean).join(', ');
+        return `<figure class="card quote fb-quote" style="margin:0"><div class="stars" aria-label="${n} out of 5 stars">${'★'.repeat(n)}<span>${'★'.repeat(5 - n)}</span></div><p class="words">${esc(o.text)}</p>${o.program ? `<span class="tag">${esc(o.program)}</span>` : ''}<figcaption class="who"><strong>${esc(o.name)}</strong>${who ? `<span>${esc(who)}</span>` : ''}</figcaption></figure>`;
+      }).join('');
+    })
+    .catch(() => { box.innerHTML = ''; });
+})();
+</script>
+
 </div>
 
 <!-- ===================== CAREERS ===================== -->
@@ -1757,7 +1895,7 @@ body.ef-editing .wa-float { display: none; }
       <div class="card">
         <h3>Contact</h3>
         <p>ElearnersForum, Koramangala 1st Block, Bengaluru 560034. Email: info@elearnersforum.com.</p>
-        <p>Last updated: 8 December 2026.</p>
+        <p>Last updated: 23 December 2026.</p>
       </div>
     </div>
   </section>
@@ -2073,7 +2211,7 @@ body.ef-editing .wa-float { display: none; }
 
   // Testimonials: show the "coming soon" message until at least one testimonial has been added.
   const quotes = document.getElementById('quotes');
-  const syncQuotes = () => { document.getElementById('quotes-empty').hidden = quotes.querySelectorAll('.quote').length > 0; };
+  const syncQuotes = () => { document.getElementById('quotes-empty').hidden = quotes.querySelectorAll('.quote').length > 0 || !!document.querySelector('#live-quotes .quote'); };
   syncQuotes();
 
   // Training gallery: visitors see it once it has a picture; the owner sees it while customising.
