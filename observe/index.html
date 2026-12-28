@@ -212,6 +212,7 @@ main{padding-top:18px}
 nav.tabs.side button[data-v]{display:flex;align-items:center;gap:10px}
 nav.tabs.side .ni{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.8}
 nav.tabs.side button.on .ni{opacity:1}
+
 body[data-role=admin] nav.tabs.side,body[data-role=coach] nav.tabs.side{background:linear-gradient(180deg,#0a1a4a 0%,#081438 100%)}
 body[data-role=admin] nav.tabs.side button.on,body[data-role=coach] nav.tabs.side button.on{background:linear-gradient(90deg,#2563eb,#3b82f6);box-shadow:0 6px 16px rgba(37,99,235,.35)}
 body[data-role=admin] nav.tabs.side .sidegroup,body[data-role=coach] nav.tabs.side .sidegroup{border-bottom:1px solid rgba(255,255,255,.06);padding-bottom:6px;margin-bottom:6px}
@@ -2786,8 +2787,15 @@ const rag = p => p == null ? "" : p >= 80 ? "good" : p >= 60 ? "ok" : "low";
 const pctTxt = p => p == null ? "—" : Math.round(p) + "%";
 const sortName = (a,b) => String(a.name||"").localeCompare(String(b.name||""));
 const isIeltsRole = u => u?.role === "coach" || u?.role === "student";
-const listedUsers = () => DB.users.filter(u => !u.deleted && !u.replacedBy && !isIeltsRole(u)).sort(sortName); // observers & admins only
-const ieltsUsers = role => DB.users.filter(u => !u.deleted && !u.replacedBy && u.role === role).sort(sortName);
+// one sign-in, more than one role: user.role is the main role, user.roles holds extra roles (observer ↔ coach)
+const xRoles = u => (u?.roles || []).filter(x => x === "coach" || x === "observer");
+const hasRole = (u, r) => u?.role === r || u?.baseRole === r || xRoles(u).includes(r);
+const allRoles = u => [...new Set([u?.baseRole || u?.role, ...xRoles(u)].filter(Boolean))];
+const isCombo = u => { const a = allRoles(u); return a.includes("observer") && a.includes("coach"); };
+// a combined observer + coach acts as a coach on IELTS pages and as an observer everywhere else
+const syncComboRole = () => { if (S.me && isCombo(S.me)) S.me.role = IVIEWS[S.view] ? "coach" : "observer"; };
+const listedUsers = () => DB.users.filter(u => !u.deleted && !u.replacedBy && (!isIeltsRole(u) || xRoles(u).includes("observer"))).sort(sortName); // observers & admins (and coaches who are also observers)
+const ieltsUsers = role => DB.users.filter(u => !u.deleted && !u.replacedBy && (u.role === role || (role === "coach" && xRoles(u).includes("coach")))).sort(sortName);
 const activeUsers = () => listedUsers().filter(u => u.active && !u.disabled);
 const obsStatus = obsId => { const us = DB.users.filter(u => u.obsId === obsId && !u.replacedBy); if (!us.length) return ""; const u = us[0]; return u.deleted ? "deleted" : u.disabled ? "disabled" : ""; };
 const modulesSorted = () => [...DB.modules].sort((a,b)=>((+a.order||999)-(+b.order||999)) || sortName(a,b));
@@ -3107,21 +3115,23 @@ async function FirebaseBackend(cfg){
       unsubs.forEach(f=>f()); unsubs = [];
       const snapErr = c => err => { console.error(c, err); toast("Could not load " + c + ": " + friendly(err).message, 5000); };
       const toRows = snap => snap.docs.map(d => { const x = {...d.data(), id:d.id}; if (x.serverAt?.toMillis) x.serverAt = x.serverAt.toMillis(); return x; });
-      if (me.role === "coach" || me.role === "student") { // IELTS app users: only the IELTS data they are allowed to see
+      const combo = isCombo(me), asCoach = me.role === "coach" || combo;
+      if (asCoach || me.role === "student") { // IELTS app users: only the IELTS data they are allowed to see
         let mine = me, others = [];
         const setUsers = () => { DB.users = [mine, ...others.filter(u => u.id !== mine.id)]; };
         DB.users = [me];
         unsubs.push(F.onSnapshot(F.doc(fs,"users",me.id), d => { if (d.exists()) { mine = {...d.data(), id:d.id}; Object.assign(S.me, mine); setUsers(); fn(); } }, () => {}));
-        if (me.role === "coach") unsubs.push(F.onSnapshot(F.query(F.collection(fs,"users"), F.where("role","==","student")), snap => { others = toRows(snap); setUsers(); fn(); }, snapErr("students")));
-        const cols = me.role === "coach" ? ICOLS : ["ieltsConfig","ieltsModules","ieltsTests","ieltsKeyHash","ieltsSubmissions","ieltsUploads","ieltsViews"];
+        if (asCoach) unsubs.push(F.onSnapshot(F.query(F.collection(fs,"users"), F.where("role","==","student")), snap => { others = toRows(snap); setUsers(); fn(); }, snapErr("students")));
+        const cols = asCoach ? ICOLS : ["ieltsConfig","ieltsModules","ieltsTests","ieltsKeyHash","ieltsSubmissions","ieltsUploads","ieltsViews"];
         for (const c of cols) {
           const q = me.role === "student" && (c === "ieltsSubmissions" || c === "ieltsUploads" || c === "ieltsViews" || c === "ieltsCards") ? F.query(F.collection(fs,c), F.where("studentPid","==",me.obsId)) : F.collection(fs,c);
           unsubs.push(F.onSnapshot(q, snap => { DB[c] = toRows(snap); fn(); }, snapErr(c)));
         }
-        return;
+        if (!combo) return; // a combined observer + coach also loads the observer data below
       }
       if (me.role === "admin") for (const c of [...ICOLS, "ieltsSessions", "siteFeedback"]) unsubs.push(F.onSnapshot(F.collection(fs,c), snap => { DB[c] = toRows(snap); fn(); }, snapErr(c)));
       for (const c of COLS) {
+        if (c === "users" && combo) continue; // already loaded with the students above
         if (c === "users" && me.role !== "admin") { DB.users = [me];
           unsubs.push(F.onSnapshot(F.doc(fs,"users",me.id), d => { if (d.exists()) { const p = {...d.data(), id:d.id}; Object.assign(S.me, p); DB.users = [p]; fn(); } }, () => {})); continue; }
         const q = c === "reports" && me.role !== "admin"
@@ -3235,7 +3245,7 @@ const NAV = {
 function go(v, extra={}){
   if (S.view === "preview" && S.pvTouched && v !== "preview") { // answers typed in a preview are not saved: ask before leaving
     confirmBox("Leave the preview?", "Answers typed in the preview are <b>not saved</b> and will be lost if you leave.", "Leave preview").then(ok => { if (ok) { S.pvTouched = false; go(v, extra); } }); return; }
-  Object.assign(S, extra); S.view = v; S.formReady = false; S.shareReady = false; render(); window.scrollTo(0,0); }
+  Object.assign(S, extra); S.view = v; syncComboRole(); S.formReady = false; S.shareReady = false; render(); window.scrollTo(0,0); }
 
 const sideShut = () => { try { return JSON.parse(localStorage.getItem("ef-side-shut") || "[]"); } catch(e){ return []; } };
 const wide = () => window.matchMedia("(min-width:901px)").matches;
@@ -3259,7 +3269,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") setMenu(fals
 function renderChrome(){
   const tabs = $("#tabs"), chip = $("#userchip");
   if (!S.me) { tabs.hidden = true; chip.hidden = true; document.body.classList.remove("has-side"); $("#menuBtn").hidden = true; setMenu(false); return; }
-  const groups = NAV[NAV[S.me.role] ? S.me.role : "observer"];
+  const groups = isCombo(S.me) ? [...NAV.observer.filter(([g]) => g !== "Account"), ...NAV.coach.filter(([g]) => g !== "Account"), ["Account", [["profile","My profile"]]]] : NAV[NAV[S.me.role] ? S.me.role : "observer"];
   tabs.hidden = false; document.body.classList.add("has-side"); $("#menuBtn").hidden = false;
   document.documentElement.style.setProperty("--toph", $(".top").offsetHeight + "px");
   const item = ([k,l]) => `<button type="button" data-v="${k}" class="${S.view===k || (S.view==="preview"&&k===(S.pv?.from||"observers")) || ((S.view==="form"||S.view==="visit")&&k==="observe") || (IVIEW_PARENT[S.view]===k) || (S.view==="report"&&(k==="reports"||k==="myreports")) ? "on":""}">${nicon(k)}<span>${esc(l)}</span></button>`;
@@ -3270,15 +3280,16 @@ function renderChrome(){
     grp.classList.toggle("closed", closed); h.setAttribute("aria-expanded", String(!closed));
     const l = sideShut().filter(x => x !== h.dataset.g); if (closed) l.push(h.dataset.g); try { localStorage.setItem("ef-side-shut", JSON.stringify(l)); } catch(e){} });
   tabs.querySelectorAll("button[data-v]").forEach(b => b.onclick = () => { setMenu(false); go(b.dataset.v); });
-  const sub = $(".top .title span"); if (sub) sub.textContent = S.me.role === "admin" ? "Observer · Attendance · IELTS" : S.me.role === "coach" ? "IELTS coaching" : S.me.role === "student" ? "IELTS preparation" : "Observer app · Attendance app";
+  const sub = $(".top .title span"); if (sub) sub.textContent = S.me.role === "admin" ? "Observer · Attendance · IELTS" : isCombo(S.me) ? "Observer · Attendance · IELTS coaching" : S.me.role === "coach" ? "IELTS coaching" : S.me.role === "student" ? "IELTS preparation" : "Observer app · Attendance app";
   chip.hidden = false;
-  chip.innerHTML = `<span class="who"><strong>${esc(S.me.name)}</strong> · ${roleLabel(S.me.role)}</span><button type="button" id="logout">Sign out</button>`;
+  chip.innerHTML = `<span class="who"><strong>${esc(S.me.name)}</strong> · ${isCombo(S.me) ? "Observer &amp; Coach" : roleLabel(S.me.role)}</span><button type="button" id="logout">Sign out</button>`;
   $("#logout").onclick = async () => { if (S.view === "form") await flushDraft(); if (S.me?.role === "coach") await coachSessionEnd(); await B.logout(); };
 }
 
 const NICON = {"iprog": "M3 3v18h18 M7 15l4-4 3 3 5-6", "icoaches": "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75", "istuds": "M22 10 12 5 2 10l10 5 10-5z M6 12v5c3 3 9 3 12 0v-5", "ibatches": "M12 2 2 7l10 5 10-5-10-5z M2 17l10 5 10-5 M2 12l10 5 10-5", "isubs": "M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11", "itestsA": "M9 2h6v4H9z M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2 M9 13h6 M9 17h4", "idecks": "M3 4h18v12H3z M12 16v4 M8 20h8", "imodsA": "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5", "idocsA": "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "ipeople": "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M19 8v6 M22 11h-6", "isetup": "M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6", "settings": "M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6", "profile": "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "dashboard": "M18 20V10 M12 20V4 M6 20v-6", "reports": "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8", "myreports": "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8", "observers": "M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "observe": "M3 9l1-5h16l1 5 M3 9h18v11H3z M9 20v-6h6v6", "stores": "M3 9l1-5h16l1 5 M3 9h18v11H3z M9 20v-6h6v6", "share": "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8 M16 6l-4-4-4 4 M12 2v13", "sitefb": "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z M8 9h8 M8 13h5", "attendance": "M3 4h18v18H3z M16 2v4 M8 2v4 M3 10h18 M9 16l2 2 4-4", "questionnaires": "M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01", "questions": "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3 M12 17h.01", "modules": "M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z", "clients": "M2 7h20v14H2z M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2", "clientTypes": "M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z M7 7h.01", "locations": "M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z M12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "imods": "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5", "itests": "M9 2h6v4H9z M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2 M9 13h6 M9 17h4", "imyres": "M12 15a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M8.2 13.9 7 23l5-3 5 3-1.2-9.1", "idocs": "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "ibatch": "M12 2 2 7l10 5 10-5-10-5z M2 17l10 5 10-5 M2 12l10 5 10-5", "istud": "M22 10 12 5 2 10l10 5 10-5z M6 12v5c3 3 9 3 12 0v-5", "ideck": "M3 4h18v12H3z M12 16v4 M8 20h8", "itedit": "M9 2h6v4H9z M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2 M9 13h6 M9 17h4", "imark": "M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"};
 const nicon = (k, cls = "ni") => NICON[k] ? `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${NICON[k]}"/></svg>` : "";
 function render(){
+  syncComboRole();
   charts.forEach(c => { try { c.destroy(); } catch(e){} }); charts = [];
   renderChrome();
   const v = $("#view");
@@ -4023,20 +4034,21 @@ function userForm(u){
     <label class="f" for="uu">Username *</label><input type="text" id="uu" value="${esc(u?.username||"")}" ${u?"disabled":""} autocapitalize="none" spellcheck="false">${u?`<div class="hint">Usernames can’t be changed.</div>`:""}
     ${u?"":`<label class="f" for="upw">Password *</label><input type="text" id="upw" autocomplete="off"><div class="hint">At least 6 characters. Share it with the observer; they sign in with this username and password.</div>`}
     <label class="f" for="ue">Email (optional)</label><input type="email" id="ue" value="${esc(u?.email||"")}">
-    <label class="f" for="ur">Role</label><select id="ur" ${u&&u.id===S.me.id?"disabled":""}><option value="observer">Observer / trainer</option><option value="admin" ${u?.role==="admin"?"selected":""}>Admin</option></select>
+    ${u?.role === "coach" ? `<label class="f">Role</label><div class="hint" style="margin-top:0">IELTS coach who is also an observer. Change this in IELTS › Coaches.</div>` : `<label class="f" for="ur">Role</label><select id="ur" ${u&&u.id===S.me.id?"disabled":""}><option value="observer">Observer / trainer</option><option value="admin" ${u?.role==="admin"?"selected":""}>Admin</option></select>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="uxc" ${xRoles(u).includes("coach")?"checked":""}> Also an IELTS coach — same username and password</label>`}
     <label class="f">Questionnaires this observer can use</label>${DB.questionnaires.length?`<div class="checks" id="uqn">${[...DB.questionnaires].sort(sortName).map(q=>`<label><input type="checkbox" value="${esc(q.id)}" ${(u?.questionnaireIds||[]).includes(q.id)?"checked":""}> ${esc(q.name)}</label>`).join("")}</div><div class="hint">They see exactly the ticked questionnaires at every store they visit. Leave all unticked to give them whatever is assigned to each store’s client.</div>`:`<div class="hint">No questionnaires yet.</div>`}
     <label class="f">Assigned stores</label>${stores.length?`<div class="checks" id="ust">${stores.map(s=>`<label><input type="checkbox" value="${esc(s.id)}" ${mine.has(s.id)?"checked":""}> ${esc(s.name)} <span class="muted small">· ${esc(nameOf("clients",s.clientId))}</span></label>`).join("")}</div>`:`<div class="hint">No stores yet — add them under Stores & assignment.</div>`}
     <div class="err"></div>`,
   [{label:"Cancel",cls:"ghost"},{label:u?"Save":"Create observer",fn:async()=>{
     const er = $(".modal .err"), name = $("#un").value.trim(); if (!name) { er.textContent = "Name is required."; return false; }
-    const role = $("#ur").value, email = $("#ue").value.trim();
+    const mainCoach = u?.role === "coach", role = mainCoach ? "coach" : $("#ur").value, email = $("#ue").value.trim();
     let user = u;
     if (!u) {
       const un = $("#uu").value, pw = $("#upw").value; const ue = checkUsername(un); if (ue) { er.textContent = ue; return false; }
       if (pw.length < 6) { er.textContent = "Password must be at least 6 characters."; return false; }
       const questionnaireIds = [...document.querySelectorAll("#uqn input:checked")].map(i=>i.value);
-      user = await B.createUser({name, email, role, username:un, questionnaireIds}, pw);
-    } else await B.update("users", u.id, {name, email, role: u.id===S.me.id ? u.role : role, questionnaireIds:[...document.querySelectorAll("#uqn input:checked")].map(i=>i.value)});
+      user = await B.createUser({name, email, role, username:un, questionnaireIds, roles: role === "observer" && $("#uxc").checked ? ["coach"] : []}, pw);
+    } else await B.update("users", u.id, {name, email, role: u.id===S.me.id ? (u.baseRole || u.role) : role, roles: mainCoach ? xRoles(u) : (u.id===S.me.id ? (u.baseRole || u.role) : role) === "observer" && $("#uxc")?.checked ? ["coach"] : [], questionnaireIds:[...document.querySelectorAll("#uqn input:checked")].map(i=>i.value)});
     const want = new Set([...document.querySelectorAll("#ust input:checked")].map(i=>i.value));
     for (const s of DB.stores) { const has = (s.observerIds||[]).includes(user.obsId);
       if (want.has(s.id) && !has) await B.update("stores", s.id, {observerIds:[...(s.observerIds||[]), user.obsId]});
@@ -5400,6 +5412,7 @@ function iPersonForm(u, role){
     <label class="f" for="ipe">Email (optional)</label><input type="email" id="ipe" value="${esc(u?.email || "")}">
     <label class="f" for="iph">Mobile / WhatsApp (optional)</label><input type="text" id="iph" inputmode="tel" value="${esc(u?.phone || "")}">
     ${role === "student" ? `<label class="f" for="ipt">Course type *</label><select id="ipt"><option value="">Choose Academic or General Training</option>${optList(I_TRACKS.slice(0, 2), stuTrack(u))}</select><div class="hint">Decides which mock tests and modules this student gets. Only batches of the same course type are listed below.</div>` : ""}
+    ${role === "coach" && S.me.role === "admin" ? (u && u.role !== "coach" ? `<div class="hint" style="margin-top:10px">Also an observer — their main role is Observer. Change this in the Observer app › Observers.</div>` : `<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="ipxo" ${xRoles(u).includes("observer") ? "checked" : ""}> Also an observer / trainer for client work — same username and password</label>`) : ""}
     ${role === "student" && S.me.role === "admin" ? `<label class="f">Coach</label>${ieltsUsers("coach").length ? `<div class="checks" id="ipc">${ieltsUsers("coach").sort(sortName).map(c => `<label><input type="checkbox" value="${esc(c.obsId)}" ${(u?.coachPids || []).includes(c.obsId) ? "checked" : ""}> ${esc(c.name)} <span class="muted small">@${esc(c.username)}</span></label>`).join("")}</div><div class="hint">The coach who marks this student's tests. Coaches of the student's batches are linked as well.</div>` : `<div class="hint">Add a coach first.</div>`}` : ""}
     <label class="f">${role === "student" ? "Batches" : "Batches this coach runs"}</label>${bs.length ? `<div class="checks" id="ipb">${bs.map(b => `<label data-btr="${esc(b.track || "")}"><input type="checkbox" value="${esc(b.id)}" ${mine.has(b.id) ? "checked" : ""}> ${esc(b.name)} <span class="muted small">· ${esc(trackTxt(b.track))}</span></label>`).join("")}</div>` : `<div class="hint">No batches yet — create them under Batches & access, then tick them here.</div>`}
     <div class="err"></div>`,
@@ -5414,8 +5427,8 @@ function iPersonForm(u, role){
     let user = u;
     if (!u) { const un = $("#ipu").value, pw = $("#ipw").value, ue = checkUsername(un); if (ue) { er.textContent = ue; return false; }
       if (pw.length < 6) { er.textContent = "Password must be at least 6 characters."; return false; }
-      user = await B.createUser({name, email, phone, role, username:un, ...(role === "student" ? {batchIds:want, track, ...(cpick ? {coachPids:cpick} : {})} : {})}, pw);
-    } else await B.update("users", u.id, {name, email, phone, ...(role === "student" ? {batchIds:want, track, ...(cpick ? {coachPids:cpick} : {})} : {})});
+      user = await B.createUser({name, email, phone, role, username:un, ...(role === "student" ? {batchIds:want, track, ...(cpick ? {coachPids:cpick} : {})} : {}), ...($("#ipxo") ? {roles: $("#ipxo").checked ? ["observer"] : []} : {})}, pw);
+    } else await B.update("users", u.id, {name, email, phone, ...(role === "student" ? {batchIds:want, track, ...(cpick ? {coachPids:cpick} : {})} : {}), ...($("#ipxo") ? {roles: $("#ipxo").checked ? ["observer"] : []} : {})});
     const fld = role === "student" ? "studentPids" : "coachPids";
     for (const b of DB.ieltsBatches) { const has = (b[fld] || []).includes(user.obsId), w = want.includes(b.id);
       if (w && !has) await B.update("ieltsBatches", b.id, {[fld]: [...(b[fld] || []), user.obsId]});
@@ -5872,7 +5885,7 @@ function renderIProg(){
     .stu .chips .tab{padding:6px 12px;font-size:13px}#pq{max-width:none!important;margin-left:0!important;width:100%}}
   @media(max-width:1100px){.stu .srow summary{grid-template-columns:auto minmax(0,1fr) auto}.stu .bars{grid-column:1/-1;grid-row:2;grid-template-columns:repeat(2,minmax(0,1fr))}.stu .facts{grid-column:2/4;grid-row:3;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:10px}.stu .chev{grid-column:3;grid-row:1}}
   </style><div class="stu">
-  <div class="pagehead"><div><h1>Progress</h1><p>${isAdm ? "How each coach and their students are doing. Tap a coach to see only their students; tap a student to see every test and module." : "How each student is moving through the course. Tap a student to see every test and module."}</p></div></div>
+  <div class="pagehead"><div><h1>Progress</h1><p>${isAdm ? "How each coach and their students are doing. Tap a coach to see only their students; tap a student to see every test and module." : "How each student is moving through the course. Tap a student to see every test and module."}</p></div><button class="btn" id="ieXlsx">⬇ Export to Excel</button></div>
   ${isAdm && coaches.length ? `<style>.stu .ccards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:12px;margin:4px 0 16px}
     .stu .ccard{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px;cursor:pointer;box-shadow:0 2px 10px rgba(11,30,91,.04)}
     .stu .ccard:hover{border-color:#b9cdf0}.stu .ccard.on{border-color:#2563eb;box-shadow:0 0 0 2px #2563eb33}
@@ -5899,7 +5912,49 @@ function renderIProg(){
   ${shown.map(row).join("") || `<div class="empty2">No student matches “${esc(f.q)}”.</div>`}`}
   </div>`;
 }
-AFTER.iprog = () => { const s = $("#pfB"); if (s) s.onchange = () => { S.pf.batch = s.value; render(); };
+// ---------- IELTS report to Excel: coaches, students and every attempt ----------
+async function exportIeltsExcel(){
+  await loadXLSX();
+  const isAdm = S.me.role === "admin", segs = I_SEGS.map(([k, l]) => [k, l]);
+  const coaches = isAdm ? ieltsUsers("coach") : [S.me];
+  const stuPids = new Set(isAdm ? ieltsUsers("student").map(u => u.obsId) : myStuPids());
+  const studs = ieltsUsers("student").filter(u => stuPids.has(u.obsId)).sort(sortName);
+  const band = v => v === null || v === undefined || v === "" ? "" : +v;
+  const dt = v => v ? new Date(v).toLocaleString("en-IN", {day:"2-digit", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}) : "";
+  const mins = ms => ms === null || ms === undefined ? "" : Math.round(ms / 6e4);
+  const SB = {}; studs.forEach(u => SB[u.obsId] = stuBands(u.obsId));
+  const subsOf = pid => DB.ieltsSubmissions.filter(x => x.studentPid === pid && x.status !== "retake");
+  const stuRows = studs.map(u => { const sb = SB[u.obsId], subs = subsOf(u.obsId).filter(x => x.status !== "draft"), last = subs.reduce((m, x) => Math.max(m, x.submittedAt || 0), 0);
+    const row = {"Student": u.name, "Username": u.username, "Course type": TRK_SHORT[stuTrack(u)] || "", "Coach": coachesOfStu(u).map(c => c.name).join(", "),
+      "Batch": DB.ieltsBatches.filter(b => (u.batchIds || []).includes(b.id)).map(b => b.name).join(", "), "Tests submitted": subs.length};
+    for (const [k, l] of segs) { row[`${l} tests`] = sb[k].tests.length; row[`${l} best`] = band(sb[k].best); row[`${l} lowest`] = band(sb[k].low); row[`${l} overall`] = band(sb[k].overall); }
+    const ov = segs.map(([k]) => sb[k].overall).filter(v => v !== null); row["Overall band (all 4 sections)"] = ov.length === 4 ? roundHalf(ov.reduce((a, b) => a + b, 0) / 4) : "";
+    row["Last test"] = dt(last); return row; });
+  const coachRows = coaches.map(c => { const us = coachStuPids(c.obsId).map(pidUser).filter(u => u && stuPids.has(u.obsId));
+    const subs = us.flatMap(u => subsOf(u.obsId).filter(x => x.status !== "draft")), ses = (DB.ieltsSessions || []).filter(x => x.pid === c.obsId).sort((a, b) => (b.loginAt || 0) - (a.loginAt || 0))[0];
+    const row = {"Coach": c.name, "Username": c.username, "Students": us.length, "Academic": us.filter(u => stuTrack(u) === "academic").length, "General Training": us.filter(u => stuTrack(u) === "general").length,
+      "Tests submitted": subs.length, "Waiting to mark": subs.filter(x => !isLR(x.segment) && !x.released).length, "AI support": c.aiAccess ? "On" : "Off"};
+    for (const [k, l] of segs) { const v = us.map(u => SB[u.obsId]?.[k]?.overall).filter(b => b !== null && b !== undefined); row[`${l} avg band`] = v.length ? roundHalf(v.reduce((a, b) => a + b, 0) / v.length) : ""; }
+    if (isAdm) { row["Last sign-in"] = dt(ses?.loginAt); row["Last sign-out"] = dt(ses?.logoutAt); }
+    return row; });
+  const attRows = studs.flatMap(u => subsOf(u.obsId).map(x => { const t = byId("ieltsTests", x.testId), ti = timeInfo(x, t);
+    const b = isLR(x.segment) ? (x.autoMarked ? (x.autoBand ?? suggestBand(x.segment, t?.track || x.track, +x.raw, +x.total)) : null) : (x.released ? x.band : null);
+    return {"Student": u.name, "Coach": coachesOfStu(u).map(c => c.name).join(", "), "Section": segTxt(x.segment), "Test": x.testTitle || t?.title || "", "Attempt": attemptNo(x),
+      "Status": x.status === "draft" ? "Not submitted" : isLR(x.segment) ? "Auto-marked" : x.released ? "Result shared" : "With coach",
+      "Score": isLR(x.segment) && x.autoMarked ? `${x.raw} / ${x.total}` : "", "Band": band(b), "Band is estimate": isLR(x.segment) && x.autoMarked && +x.total !== 40 ? "Yes" : "",
+      "Started": dt(x.startedAt), "Submitted": dt(x.submittedAt), "Duration (min)": mins(ti.total), "Active (min)": ti.act !== null && ti.total !== null ? mins(Math.min(ti.act, ti.total)) : "",
+      "Idle (min)": ti.act !== null && ti.total !== null ? mins(Math.max(0, ti.total - ti.act)) : "", "Allowed (min)": mins(ti.lim), "Timer ran out": x.autoSubmitted ? "Yes" : "", _t: x.submittedAt || x.startedAt || 0}; }))
+    .sort((a, b) => a.Student.localeCompare(b.Student) || a._t - b._t).map(({_t, ...rw}) => rw);
+  const wb = XLSX.utils.book_new(), add = (rows, name) => { const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{"": "No data yet"}]);
+    const keys = Object.keys(rows[0] || {"": ""}); ws["!cols"] = keys.map(k => ({wch: Math.min(40, Math.max(k.length + 2, ...rows.map(rw => String(rw[k] ?? "").length + 1)))}));
+    XLSX.utils.book_append_sheet(wb, ws, name); };
+  add(coachRows, "Coaches"); add(stuRows, "Students"); add(attRows, "Attempts");
+  XLSX.writeFile(wb, `IELTS report ${todayISO()}.xlsx`);
+  toast(`Exported ${coachRows.length} coach${coachRows.length === 1 ? "" : "es"}, ${stuRows.length} student${stuRows.length === 1 ? "" : "s"} and ${attRows.length} attempt${attRows.length === 1 ? "" : "s"}`);
+}
+AFTER.iprog = () => { if ($("#ieXlsx")) $("#ieXlsx").onclick = async e => { const b = e.currentTarget; b.disabled = true; b.textContent = "Preparing…";
+    try { await exportIeltsExcel(); } catch(x){ toast("Export failed: " + x.message, 5000); } finally { b.disabled = false; b.textContent = "⬇ Export to Excel"; } };
+  const s = $("#pfB"); if (s) s.onchange = () => { S.pf.batch = s.value; render(); };
   if (S.me.role !== "student") {
     document.querySelectorAll("[data-pb]").forEach(x => x.onclick = () => { S.pf.batch = x.dataset.pb; render(); });
     bindResets(); bindScoreCards();
@@ -6513,8 +6568,8 @@ function answersView(x, t, opts){ // shared by the student's result and the coac
       const shown = q.type === "mcq" && ans ? `${esc(ans)}${optLetters(q).find(([L]) => L === ans) ? ` · ${esc(optLetters(q).find(([L]) => L === ans)[1])}` : ""}` : esc(ans ?? "");
       return `<tr><td data-l="#">${n}</td><td data-l="Question">${esc(q.prompt || "")}</td><td data-l="Answer">${shown || `<span class="muted">blank</span>`}</td>${showMark ? `<td data-l="Result">${ok ? `<span class="pill good">✓</span>` : `<span class="pill low">✗</span>`}</td>` : ""}${opts.teacher ? `<td data-l="Correct">${esc(key[q.id] ?? "") || `<span class="muted">no key</span>`}</td>` : x.released && x.reveal ? `<td data-l="Correct">${esc(x.reveal[q.id] ?? "")}</td>` : ""}</tr>`; }).join("")}</tbody></table>`; }
   if (x.segment === "writing") return HL_CSS + `<style>.hlbar{position:sticky;top:-16px;z-index:2;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:8px 12px;margin:4px 0 8px}
-  /* tablets and phones: the marker floats at the bottom of the screen so it is always within reach */
-  @media(max-width:900px){.hlbar{position:fixed;top:auto;left:auto;right:14px;bottom:max(14px,env(safe-area-inset-bottom));z-index:60;margin:0;padding:6px;border-radius:999px;box-shadow:0 8px 24px rgba(11,30,91,.22);flex-wrap:nowrap}.hlbar>span{display:none}.hlbar .btn{border-radius:999px;padding:10px 16px;font-size:15px}}</style>` + (t?.tasks || Object.keys(a).map(id => ({id, title:"Task"}))).map(k => `<div style="margin:12px 0"><h3>${esc(k.title)}</h3>${k.prompt ? `<div class="small muted" style="white-space:pre-wrap;margin:6px 0">${esc(k.prompt)}</div>` : ""}
+  /* tablets and phones: the marker floats at the top, under the app header, clear of the phone's own search and copy panels */
+  @media(max-width:900px){.hlbar{position:fixed;top:calc(var(--toph,60px) + 10px);left:auto;right:14px;bottom:auto;z-index:60;margin:0;padding:6px;border-radius:999px;box-shadow:0 8px 24px rgba(11,30,91,.22);flex-wrap:nowrap}.hlbar>span{display:none}.hlbar .btn{border-radius:999px;padding:10px 16px;font-size:15px}}</style>` + (t?.tasks || Object.keys(a).map(id => ({id, title:"Task"}))).map(k => `<div style="margin:12px 0"><h3>${esc(k.title)}</h3>${k.prompt ? `<div class="small muted" style="white-space:pre-wrap;margin:6px 0">${esc(k.prompt)}</div>` : ""}
     ${(() => { const hs = opts.teacher ? (opts.hl?.[k.id] || []) : x.released ? (x.highlights?.[k.id] || []) : [];
       return `<div class="hlbox" data-hltask="${esc(k.id)}" style="white-space:pre-wrap;line-height:1.6;border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff">${a[k.id] ? hlText(a[k.id], hs, !!opts.teacher) : `<span class="muted">No answer written.</span>`}</div>${hlNotes(hs, !!opts.teacher)}`; })()}<div class="small muted" style="margin-top:4px">${wordCount(a[k.id])} words${k.minWords ? ` (minimum ${esc(k.minWords)})` : ""}</div></div>`).join("");
   return (t?.parts || []).map(p => `<div class="frow"><span style="flex:1"><b>${esc(p.title)}</b></span>${a[p.id]?.url ? fileLink(a[p.id]) : `<span class="muted">No recording</span>`}</div>`).join("");
@@ -6749,9 +6804,9 @@ service cloud.firestore {
     function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
     function active() { return hasProfile() && me().active == true; }
     function admin() { return active() && me().role == 'admin'; }
-    function staff() { return active() && me().role in ['admin', 'observer']; }      // observation & attendance apps
-    function teacher() { return active() && me().role in ['admin', 'coach']; }       // IELTS staff
-    function coach() { return active() && me().role == 'coach'; }
+    function staff() { return active() && (me().role in ['admin', 'observer'] || 'observer' in me().get('roles', [])); }   // observation & attendance apps
+    function teacher() { return active() && (me().role in ['admin', 'coach'] || 'coach' in me().get('roles', [])); }      // IELTS staff
+    function coach() { return active() && (me().role == 'coach' || 'coach' in me().get('roles', [])); }
     function student() { return active() && me().role == 'student'; }
     function firstSetup() { return signedIn() && !exists(/databases/$(db)/documents/meta/setup); }
     function markingKeys() { return ['band', 'feedback', 'criteria', 'released', 'releasedAt', 'markedAt', 'markedBy', 'reveal', 'verified']; }
@@ -6916,8 +6971,9 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   catch(e){ console.error(e); $("#view").innerHTML = `<div class="card empty">Could not connect to the online database. Check the internet connection and the Firebase settings, then reload.<br><small>${esc(e.message)}</small></div>`; return; }
   if (S.attendId) { render(); return; } // participant attendance page: no sign-in
   await B.start((me, msg) => {
-    S.me = me; S.loginMsg = msg || ""; if (me?.role === "coach") coachSessionStart(me);
-    if (me) { B.subscribe(me, () => { if (me.role === "admin") tagLibraryRoles(); if (!isIeltsRole(me)) { convertNatraj(); syncDrafts(); } if (me.role === "admin" || me.role === "coach") autoMarkAll(); render(); });
+    if (me && xRoles(me).length) me.baseRole = me.role;
+    S.me = me; S.loginMsg = msg || ""; if (me && hasRole(me, "coach")) coachSessionStart(me);
+    if (me) { B.subscribe(me, () => { if (me.role === "admin") tagLibraryRoles(); if (!isIeltsRole(me)) { convertNatraj(); syncDrafts(); } if (me.role === "admin" || hasRole(me, "coach")) autoMarkAll(); render(); });
       S.view = me.role === "admin" ? "dashboard" : me.role === "coach" ? "iprog" : me.role === "student" ? "iprog" : "observe"; S.formReady = false; }
     else { S.view = null; ALLCOLS.forEach(c => DB[c] = []); }
     render();
