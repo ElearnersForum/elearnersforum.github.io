@@ -1,0 +1,30 @@
+{
+ "name": "ElearnersForum Attendance",
+ "short_name": "Attendance",
+ "description": "Trainer login and logout",
+ "id": "/observe/?clock=1",
+ "start_url": "/observe/?clock=1",
+ "scope": "/observe/",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#081436",
+ "theme_color": "#081436",
+ "icons": [
+  {
+   "src": "/attendance/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "/attendance/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "/attendance/icon-mask.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
