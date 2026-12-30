@@ -468,6 +468,7 @@ nav.tabs.side{transition:transform .2s ease}
 .ta-tot{display:flex;gap:8px}.ta-tot>div{flex:1 1 0;padding:10px 12px;border-radius:14px;background:#f0f5fe}.ta-tot>div:last-child{flex:1.7 1 0}.ta-tot b{display:block;font-size:17px;white-space:nowrap}.ta-tot span{font-size:12.5px;color:var(--muted)}
 .ta-hd{border-top:1px solid var(--line);padding-top:10px}.ta-hd h4{margin:0;font-size:13.5px;color:var(--muted)}.ta-hr{display:flex;justify-content:space-between;gap:12px;padding:7px 0;font-size:14px}.ta-hr b{display:block}.ta-hr span{display:block;color:var(--muted)}.ta-hr .tm{color:var(--ink);font-weight:600}.ta-hr .pill{display:inline-block}.ta-hr em{font-style:normal;font-weight:700;white-space:nowrap}
 .ta-disc{display:flex;gap:10px;margin:0;padding:12px 14px;border:1px solid #bcd0f5;border-radius:14px;font-size:13.5px;line-height:1.5;color:var(--ink)}.ta-disc svg{flex:none;color:#1d4ed8;margin-top:1px}
+.ta-conf{padding:14px 16px;border-radius:14px;background:#f0f5fe;margin-bottom:12px}.ta-conf span{display:block;font-size:13px;color:var(--muted)}.ta-conf b{display:block;font-size:19px;line-height:1.3}.ta-conf b+span{margin-top:10px}
 .ta-facts{margin:0}.ta-facts dt{font-size:13px;color:var(--muted)}.ta-facts dd{margin:2px 0 14px;font-size:16px;font-weight:600}
 .ta-btn{min-height:54px;border:0;border-radius:16px;background:#2563eb;color:#fff;font-size:17px;font-weight:700;cursor:pointer}.ta-btn:disabled{opacity:.6}.ta-note{margin:0;text-align:center;font-size:13px;color:var(--muted)}
 .ta-bars{display:flex;gap:7px;align-items:flex-end;height:184px}.ta-bars button{flex:1;height:100%;padding:0;border:0;background:transparent;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#0b1e5b;cursor:pointer}.ta-bars span{width:100%;border-radius:9px;background:#c9dafa}.ta-bars button[aria-pressed=true] span{background:#2563eb}
@@ -5245,7 +5246,7 @@ const taClients = () => [...DB.clients].sort(sortName);
 const taSites = cid => DB.stores.filter(x => x.clientId === cid).sort(sortName);
 const siteTxt = s => [s.clientName, s.storeName].filter(Boolean).join(", ");
 const storeTxt = st => [byId("clients", st.clientId)?.name, st.name].filter(Boolean).join(", ");
-const taMode = () => { const t = TA(); if (t.busy) return "finding"; if (taOpen()) return "in"; const l = taMine()[0]; return l && taDayOf(l) === taIso(Date.now()) && !t.again ? "done" : "ready"; };
+const taMode = () => TA().busy ? "finding" : taOpen() ? "in" : "ready"; // whenever nobody is logged in, the client list is on the page
 const taRulesOff = () => S.taOff ? (S.me.role === "admin"
   ? `<div class="card"><h3>One last step: switch it on in the database</h3><p class="small" style="margin:8px 0">Trainer attendance needs new security rules in your database. Your other data and pages are not affected.</p>
     <ol class="small" style="line-height:1.8"><li>Tap <b>Copy rules</b>.</li><li>Open <a href="https://console.firebase.google.com/project/${esc(FIREBASE_CONFIG?.projectId || "")}/firestore/rules" target="_blank" rel="noopener">Firebase › Firestore › Rules</a> with the Google account that owns the app.</li><li>Select everything in the editor, delete it, paste, and press <b>Publish</b>.</li><li>Come back here after a minute and reload this page.</li></ol>
@@ -5266,7 +5267,7 @@ function renderTClock(){
   const site = byId("stores", t.site), h = +new Date().toLocaleString("en-GB", {timeZone:TA_TZ, hour:"2-digit", hour12:false}) % 24, today = taIso(Date.now());
   const total = taMine().filter(s => taDayOf(s) === today).reduce((a,s) => a + taLen(s), 0);
   const face = {ready:["Tap to","Login",`<span data-taclock></span>`], finding:["Finding","Location","Please wait"], in:["Logged in",`<span data-tatimer></span>`,"Tap to log out"], done:["Day so far",taHm(total).replace(" h ","h ").replace(" min","m"),"Log in at another site"]}[m];
-  const status = {ready: site ? "Ready when you reach the site" : !t.client ? "Choose the client below" : sites.length ? "Choose the store below" : "", finding:"Checking where you are", in:"Login saved. Location is off now", done: last && taAuto(last) ? "Logged out automatically at midnight" : "Login and logout saved"}[m];
+  const status = {ready: site ? "Ready when you reach the site" : !t.client ? (total ? "Logged out. Choose a client to log in again" : "Choose the client below") : sites.length ? "Choose the store below" : "", finding:"Checking where you are", in:"Login saved. Location is off now", done: last && taAuto(last) ? "Logged out automatically at midnight" : "Login and logout saved"}[m];
   const place = m === "done" ? "" : m === "in" ? `<div><div class="ta-site">${esc(taPlace(last).join(", "))}</div><p class="small muted" style="margin:4px 0 0">Going to another site? Log out here first.</p></div>`
     : m === "finding" ? `<div class="ta-site">${esc((open ? taPlace(open) : site ? taPlace({clientName:byId("clients", site.clientId)?.name, storeName:site.name}) : []).join(", "))}</div>`
     : `<div><label class="f" for="taCli" style="margin:0 0 6px">Client</label><select id="taCli"><option value="">Choose client</option>${clients.map(x => `<option value="${esc(x.id)}" ${x.id===t.client?"selected":""}>${esc(x.name)}</option>`).join("")}</select></div>${!t.client ? "" : !sites.length ? `<p class="small muted" style="margin:0">No store is added for this client yet. Please ask your admin to add it.</p>`
@@ -5315,7 +5316,7 @@ async function taGo(kind, skip){ // kind: "in" or "out"
     return openModal("GPS is not accurate enough", `<p>Your phone can place you only to within ${r.loc.acc} m. It should be within ${TA_MAX} m. Switch on <b>Precise location</b>, stand near the entrance or a window, then try again.</p><p class="small muted">You can still ${kind === "in" ? "log in" : "log out"}. Your admin will see that the location was not accurate.</p>`,
       [{label:kind === "in" ? "Log in anyway" : "Log out anyway", cls:"ghost", fn:() => { setTimeout(() => taGo(kind, r)); }}, {label:"Try again", fn:() => { setTimeout(() => taGo(kind)); }}]); }
   try { if (kind === "in") { const st = byId("stores", t.site); await B.trainerIn({storeId:st.id, storeName:st.name || "", clientId:st.clientId || "", clientName:byId("clients", st.clientId)?.name || "", loc:r.loc, why:r.why}); t.again = false; toast("Login saved"); }
-    else { await B.trainerOut(open.id, r); t.again = false; toast("Logout saved"); } }
+    else { await B.trainerOut(open.id, r); t.client = t.site = ""; toast("Logout saved"); } }
   catch(e){ console.error(e); openModal(kind === "in" ? "Login not saved" : "Logout not saved", `<p>${esc(e.message || "Please try again.")}</p>`, [{label:"OK"}]); }
   finally { t.busy = ""; taRender(); }
 }
@@ -5346,7 +5347,9 @@ AFTER.tclock = () => {
   if ($("#taCli")) $("#taCli").onchange = e => { t.client = e.target.value; t.site = ""; render(); };
   if ($("#taSel")) $("#taSel").onchange = e => { t.site = e.target.value; render(); };
   if ($("#taMain")) $("#taMain").onclick = () => { const m = taMode();
-    if (m === "ready") taGo("in"); else if (m === "done") { t.again = true; t.client = t.site = ""; render(); }
+    if (m === "ready") { const st = byId("stores", t.site); if (!st) return; const [c, b] = taPlace({clientName:byId("clients", st.clientId)?.name, storeName:st.name});
+      openModal("Is this the correct client?", `<div class="ta-conf"><span>Client</span><b>${esc(c || "")}</b>${b ? `<span>Store</span><b>${esc(b)}</b>` : ""}</div><p>Please check before you log in. After login, the client can be changed only by logging out and logging in again.</p>`,
+        [{label:"No, change client", cls:"ghost"}, {label:"Yes, log in", fn:() => { setTimeout(() => taGo("in")); }}]); }
     else if (m === "in") { const s = taOpen(); openModal("Log out now?", `<p>${esc(siteTxt(s))}, ${taHm(taLen(s))} so far. Your time and location will be saved.</p>`, [{label:"Stay logged in", cls:"ghost"}, {label:"Logout", fn:() => { setTimeout(() => taGo("out")); }}]); } };
   if ($("#taMap")) { const m = taMode(), s = taOpen() || (m === "done" ? taMine()[0] : null), site = s ? taSite(s) : byId("stores", t.site)?.geo, loc = s?.inLoc; taMap($("#taMap"), site, taRough(loc) && site ? null : loc, false); }
   taTick();
