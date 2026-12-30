@@ -598,6 +598,48 @@ html body #view[data-v=clients] .cl-mt{font-size:12.5px;color:var(--muted);displ
 @media (min-width:561px) and (max-width:980px){html body #view[data-v=clients] .t tr{grid-template-columns:minmax(150px,1fr) 156px 184px auto}html body #view[data-v=clients] .t td:nth-child(4){width:184px}}
 @media (min-width:561px){html body #view[data-v=clients] .t td:nth-child(2) .btn,html body #view[data-v=clients] .t td:nth-child(3) .btn,html body #view[data-v=clients] .t td:nth-child(4) .btn{width:100%;justify-content:center}}
 @media (max-width:560px){html body #view[data-v=clients] .t td:nth-child(2),html body #view[data-v=clients] .t td:nth-child(3),html body #view[data-v=clients] .t td:nth-child(4){flex:1 1 auto}html body #view[data-v=clients] .t td:nth-child(n+2):not(.act) .btn{width:100%}}
+/* Reports list (admin): one line per report, column headings kept on top */
+html body .selbar{gap:10px;padding:8px 12px}
+html body .selbar #delSel{margin-left:auto}
+html body #view[data-v=reports] .t td[data-l="Client can see"] .sw{margin:0}
+@media (min-width:681px){
+  html body #view[data-v=reports] table.t{display:block}
+  html body #view[data-v=reports] .t thead,html body #view[data-v=reports] .t tbody{display:block}
+  html body #view[data-v=reports] .t tr{display:grid!important;grid-template-columns:28px 88px minmax(140px,1.4fr) minmax(100px,1fr) minmax(90px,.9fr) minmax(80px,.8fr) 58px 92px 64px;gap:0 14px;align-items:center;padding:10px 16px;border-bottom:1px solid #eef2f8}
+  html body #view[data-v=reports] .t thead tr{padding-top:10px;padding-bottom:10px;background:#f7f9fd}
+  html body #view[data-v=reports] .t th,html body #view[data-v=reports] .t td{display:block;padding:0;border:0;width:auto;min-width:0;white-space:normal;font-size:12.5px}
+  html body #view[data-v=reports] .t th{font-size:10.5px;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  html body #view[data-v=reports] .t td[data-l]::before{display:none}
+  html body #view[data-v=reports] .t td{overflow:hidden;text-overflow:ellipsis}
+  html body #view[data-v=reports] .t td[data-l="Questionnaire"],html body #view[data-v=reports] .t td[data-l="Observer"],html body #view[data-v=reports] .t td[data-l="Staff observed"]{white-space:nowrap}
+  html body #view[data-v=reports] .t td[data-l="Client can see"]{justify-self:center}
+  html body #view[data-v=reports] .t th:last-child{text-align:center}
+}
+@media (max-width:680px){
+  html body #view[data-v=reports] .t thead{display:none}
+  html body #view[data-v=reports] .t tr{display:grid!important;grid-template-columns:24px minmax(0,1fr) auto;grid-template-areas:"sel store score" "sel meta meta" "sel st cv";gap:4px 10px;padding:12px 14px}
+  html body #view[data-v=reports] .t td{display:block;padding:0;width:auto}
+  html body #view[data-v=reports] .t td[data-l]::before{display:none}
+  html body #view[data-v=reports] .t td.selcell{grid-area:sel}
+  html body #view[data-v=reports] .t td[data-l="Client / store"]{grid-area:store}
+  html body #view[data-v=reports] .t td[data-l="Score"]{grid-area:score;justify-self:end}
+  html body #view[data-v=reports] .t td[data-l="Date"],html body #view[data-v=reports] .t td[data-l="Staff observed"],html body #view[data-v=reports] .t td[data-l="Observer"],html body #view[data-v=reports] .t td[data-l="Questionnaire"]{display:inline;font-size:12.5px;color:var(--muted)}
+  html body #view[data-v=reports] .t td[data-l="Date"]{grid-area:meta}
+  html body #view[data-v=reports] .t td[data-l="Status"]{grid-area:st}
+  html body #view[data-v=reports] .t td[data-l="Client can see"]{grid-area:cv;justify-self:end}
+  html body #view[data-v=reports] .t td[data-l="Staff observed"],html body #view[data-v=reports] .t td[data-l="Observer"],html body #view[data-v=reports] .t td[data-l="Questionnaire"]{display:none}
+}
+@media (min-width:681px){
+  html body #view[data-v=reports] .t td,html body #view[data-v=reports] .t th{grid-column:auto!important;grid-row:auto!important}
+  html body #view[data-v=reports] .t tr{grid-template-columns:24px 84px minmax(130px,1.4fr) minmax(90px,1fr) minmax(80px,.9fr) minmax(70px,.7fr) 54px 60px;gap:0 12px}
+  html body #view[data-v=reports] .t th:nth-child(8),html body #view[data-v=reports] .t td[data-l="Status"]{display:none}
+}
+@media (min-width:681px) and (max-width:900px){
+  html body #view[data-v=reports] .t tr{grid-template-columns:24px 80px minmax(120px,1.4fr) minmax(80px,1fr) minmax(64px,.7fr) 52px 58px}
+  html body #view[data-v=reports] .t th:nth-child(5),html body #view[data-v=reports] .t td[data-l="Observer"]{display:none}
+}
+@media (max-width:680px){html body #view[data-v=reports] .t td{grid-column:auto!important}html body #view[data-v=reports] .t td[data-l="Status"]{display:none}
+  html body #view[data-v=reports] .t tr{grid-template-areas:"sel store score" "sel meta cv"}}
 </style>
 </head>
 <body>
@@ -5742,7 +5784,7 @@ function renderReports(){
   ${isAdmin && rs.length ? `<div class="selbar"><label class="small" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="selAll"> Select all ${rs.length} shown</label><span class="small muted" id="selCount">0 selected</span><button class="btn danger sm" id="delSel" disabled>Delete selected</button><button class="btn ghost sm" id="cvOn" disabled>Show to client</button><button class="btn ghost sm" id="cvOff" disabled>Hide from client</button></div>` : ""}
   ${rs.length?`<table class="t"><thead><tr>${isAdmin?`<th style="width:34px"></th>`:""}<th>Date</th><th>Client / store</th><th>Staff observed</th>${isAdmin?"<th>Observer</th>":""}<th>Questionnaire</th><th>Score</th><th>Status</th>${isAdmin?"<th>Client can see</th>":""}</tr></thead><tbody>
   ${rs.map(r=>{ const p = r.status==="submitted" ? r.pct : scoreItems(r.items).pct; return `<tr class="click" data-r="${esc(r.id)}">${isAdmin?`<td class="selcell"><input type="checkbox" class="rsel" value="${esc(r.id)}" aria-label="Select report"></td>`:""}<td data-l="Date">${fmtDate(r.submittedAt||r.updatedAt)}</td><td data-l="Client / store"><b>${esc(r.storeName)}</b><div class="small muted">${esc(r.clientName)}</div></td>
-  <td data-l="Staff observed">${esc(r.staffName)}</td>${isAdmin?`<td data-l="Observer">${esc(r.observerName)}${obsStatus(r.observerId)?` <span class="pill ${obsStatus(r.observerId)==="deleted"?"low":"draft"}">${obsStatus(r.observerId)==="deleted"?"Former observer":"Disabled"}</span>`:""}</td>`:""}<td data-l="Questionnaire">${esc(r.questionnaireName)}</td>
+  <td data-l="Staff observed">${esc(r.staffName)}</td>${isAdmin?`<td data-l="Observer">${esc(r.observerName)}${obsStatus(r.observerId)?` <span class="pill ${obsStatus(r.observerId)==="deleted"?"low":"draft"}">${obsStatus(r.observerId)==="deleted"?"Former observer":"Disabled"}</span>`:""}</td>`:""}<td data-l="Questionnaire" title="${esc(r.questionnaireName)}">${esc(String(r.questionnaireName||"").split(" · ")[0])}</td>
   <td data-l="Score"><span class="pill ${rag(p)}">${pctTxt(p)}</span></td><td data-l="Status">${r.status==="submitted"?`<span class="pill good">Submitted</span>`:formComplete(r)?`<span class="pill ok">Complete — not submitted</span>`:`<span class="pill draft">In progress</span>`}</td>${isAdmin?`<td data-l="Client can see">${r.status==="submitted"?cvSwitch(r):""}</td>`:""}</tr>`; }).join("")}</tbody></table>`
   : `<div class="card empty">No reports match.</div>`}`;
 }
