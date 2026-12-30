@@ -469,6 +469,7 @@ nav.tabs.side{transition:transform .2s ease}
 .ta-hd{border-top:1px solid var(--line);padding-top:10px}.ta-hd h4{margin:0;font-size:13.5px;color:var(--muted)}.ta-hr{display:flex;justify-content:space-between;gap:12px;padding:7px 0;font-size:14px}.ta-hr b{display:block}.ta-hr span{display:block;color:var(--muted)}.ta-hr .tm{color:var(--ink);font-weight:600}.ta-hr .pill{display:inline-block}.ta-hr em{font-style:normal;font-weight:700;white-space:nowrap}
 .ta-disc{display:flex;gap:10px;margin:0;padding:12px 14px;border:1px solid #bcd0f5;border-radius:14px;font-size:13.5px;line-height:1.5;color:var(--ink)}.ta-disc svg{flex:none;color:#1d4ed8;margin-top:1px}
 .ta-conf{padding:14px 16px;border-radius:14px;background:#f0f5fe;margin-bottom:12px}.ta-conf span{display:block;font-size:13px;color:var(--muted)}.ta-conf b{display:block;font-size:19px;line-height:1.3}.ta-conf b+span{margin-top:10px}
+.ta-pur{font-size:13.5px;font-weight:700;color:#1d4ed8;margin-bottom:2px}.ta-lh i{display:block;font-style:normal;font-size:13.5px;font-weight:600;color:#1d4ed8;margin-top:2px}
 .ta-facts{margin:0}.ta-facts dt{font-size:13px;color:var(--muted)}.ta-facts dd{margin:2px 0 14px;font-size:16px;font-weight:600}
 .ta-btn{min-height:54px;border:0;border-radius:16px;background:#2563eb;color:#fff;font-size:17px;font-weight:700;cursor:pointer}.ta-btn:disabled{opacity:.6}.ta-note{margin:0;text-align:center;font-size:13px;color:var(--muted)}
 .ta-bars{display:flex;gap:7px;align-items:flex-end;height:184px}.ta-bars button{flex:1;height:100%;padding:0;border:0;background:transparent;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#0b1e5b;cursor:pointer}.ta-bars span{width:100%;border-radius:9px;background:#c9dafa}.ta-bars button[aria-pressed=true] span{background:#2563eb}
@@ -3206,8 +3207,8 @@ function LocalBackend(){
     async remove(col, id){ delete data.cols[col][id]; save(); },
     async trainerConsent(){ await this.set("trainerState", S.me.obsId, {consentAt:Date.now()}); },
     async trainerIn(d){ const now = Date.now(), all = Object.values(data.cols.trainerSessions || {}).filter(x => x.pid === S.me.obsId && !x.outAt), old = all.find(x => x.endMs > now);
-      if (old) throw new Error(`You are still logged in at ${old.storeName}. Log out there first.`); all.forEach(x => Object.assign(x, {outAt:x.endMs, autoOut:true}));
-      await this.add("trainerSessions", {pid:S.me.obsId, uid:S.me.id, name:S.me.name, storeId:d.storeId, storeName:d.storeName, clientId:d.clientId, clientName:d.clientName, site:data.cols.stores[d.storeId]?.geo || null, inAt:now, endMs:taEnd(now), inLoc:d.loc, inWhy:d.why, outAt:null, outLoc:null, outWhy:"", autoOut:false}); },
+      if (old) throw new Error(`You are still logged in at ${old.storeName || old.clientName}. Log out there first.`); all.forEach(x => Object.assign(x, {outAt:x.endMs, autoOut:true}));
+      await this.add("trainerSessions", {pid:S.me.obsId, uid:S.me.id, name:S.me.name, purpose:d.purpose, kind:d.kind, studentPid:d.studentPid, storeId:d.storeId, storeName:d.storeName, clientId:d.clientId, clientName:d.clientName, site:data.cols.stores[d.storeId]?.geo || null, inAt:now, endMs:taEnd(now), inLoc:d.loc, inWhy:d.why, outAt:null, outLoc:null, outWhy:"", autoOut:false}); },
     async trainerOut(id, r){ const x = data.cols.trainerSessions[id], now = Date.now(); if (!x || x.outAt) return; Object.assign(x, now >= x.endMs ? {outAt:x.endMs, autoOut:true} : {outAt:now, outLoc:r.loc, outWhy:r.why}); save(); },
     async trainerAuto(x){ await this.update("trainerSessions", x.id, {outAt:x.endMs, autoOut:true}); },
     async trainerFix(x, f){ await this.update("trainerSessions", x.id, taFixPatch(x, f, t => t)); },
@@ -3388,11 +3389,11 @@ async function FirebaseBackend(cfg){
     async trainerIn(d){
       try { const pid = S.me.obsId, stRef = F.doc(fs,"trainerState",pid);
         await F.runTransaction(fs, async tx => {
-          const st = await tx.get(stRef), oid = (st.exists() && st.data().openId) || "", old = oid ? await tx.get(F.doc(fs,"trainerSessions",oid)) : null, store = await tx.get(F.doc(fs,"stores",d.storeId)), now = Date.now();
-          if (old?.exists() && !old.data().outAt) { const o = old.data(); if (o.endMs > now) throw new Error(`You are still logged in at ${o.storeName}. Log out there first.`);
+          const st = await tx.get(stRef), oid = (st.exists() && st.data().openId) || "", old = oid ? await tx.get(F.doc(fs,"trainerSessions",oid)) : null, store = d.storeId ? await tx.get(F.doc(fs,"stores",d.storeId)) : null, now = Date.now();
+          if (old?.exists() && !old.data().outAt) { const o = old.data(); if (o.endMs > now) throw new Error(`You are still logged in at ${o.storeName || o.clientName}. Log out there first.`);
             tx.update(old.ref, {outAt:F.Timestamp.fromMillis(o.endMs), outLoc:null, outWhy:"", autoOut:true}); }
           const ref = F.doc(F.collection(fs,"trainerSessions"));
-          tx.set(ref, {pid, uid:auth.currentUser.uid, name:S.me.name, storeId:d.storeId, storeName:d.storeName, clientId:d.clientId, clientName:d.clientName, site:store.data()?.geo || null, inAt:F.serverTimestamp(), endMs:taEnd(now), inLoc:d.loc, inWhy:d.why, outAt:null, outLoc:null, outWhy:"", autoOut:false});
+          tx.set(ref, {pid, uid:auth.currentUser.uid, name:S.me.name, purpose:d.purpose, kind:d.kind, studentPid:d.studentPid, storeId:d.storeId, storeName:d.storeName, clientId:d.clientId, clientName:d.clientName, site:store?.data()?.geo || null, inAt:F.serverTimestamp(), endMs:taEnd(now), inLoc:d.loc, inWhy:d.why, outAt:null, outLoc:null, outWhy:"", autoOut:false});
           tx.set(stRef, {openId:ref.id, updatedAt:now}, {merge:true}); });
       } catch(e){ throw taErr(e); } },
     async trainerOut(id, r){
@@ -4842,6 +4843,7 @@ function userForm(u){
     <label class="f" for="ue">Email (optional)</label><input type="email" id="ue" value="${esc(u?.email||"")}">
     ${u?.role === "coach" ? `<label class="f">Role</label><div class="hint" style="margin-top:0">IELTS coach who is also an observer. Change this in IELTS › Coaches.</div>` : `<label class="f" for="ur">Role</label><select id="ur" ${u&&u.id===S.me.id?"disabled":""}><option value="observer">Observer / trainer</option><option value="admin" ${u?.role==="admin"?"selected":""}>Admin</option></select>
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="uxc" ${xRoles(u).includes("coach")?"checked":""}> Also an IELTS coach — same username and password</label>`}
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="ubd" ${u?.bdVisit?"checked":""}> Can log Business Development visits (types the client name)</label>
     <label class="f">Questionnaires this observer can use</label>${DB.questionnaires.length?`<div class="checks" id="uqn">${[...DB.questionnaires].sort(sortName).map(q=>`<label><input type="checkbox" value="${esc(q.id)}" ${(u?.questionnaireIds||[]).includes(q.id)?"checked":""}> ${esc(q.name)}</label>`).join("")}</div><div class="hint">They see exactly the ticked questionnaires at every store they visit. Leave all unticked to give them whatever is assigned to each store’s client.</div>`:`<div class="hint">No questionnaires yet.</div>`}
     <label class="f">Assigned stores</label>${stores.length?`<div class="checks" id="ust">${stores.map(s=>`<label><input type="checkbox" value="${esc(s.id)}" ${mine.has(s.id)?"checked":""}> ${esc(s.name)} <span class="muted small">· ${esc(nameOf("clients",s.clientId))}</span></label>`).join("")}</div>`:`<div class="hint">No stores yet — add them under Stores & assignment.</div>`}
     <div class="err"></div>`,
@@ -4853,8 +4855,8 @@ function userForm(u){
       const un = $("#uu").value, pw = $("#upw").value; const ue = checkUsername(un); if (ue) { er.textContent = ue; return false; }
       if (pw.length < 6) { er.textContent = "Password must be at least 6 characters."; return false; }
       const questionnaireIds = [...document.querySelectorAll("#uqn input:checked")].map(i=>i.value);
-      user = await B.createUser({name, email, role, username:un, questionnaireIds, roles: role === "observer" && $("#uxc").checked ? ["coach"] : []}, pw);
-    } else await B.update("users", u.id, {name, email, role: u.id===S.me.id ? (u.baseRole || u.role) : role, roles: mainCoach ? xRoles(u) : (u.id===S.me.id ? (u.baseRole || u.role) : role) === "observer" && $("#uxc")?.checked ? ["coach"] : [], questionnaireIds:[...document.querySelectorAll("#uqn input:checked")].map(i=>i.value)});
+      user = await B.createUser({name, email, role, username:un, bdVisit:$("#ubd").checked, questionnaireIds, roles: role === "observer" && $("#uxc").checked ? ["coach"] : []}, pw);
+    } else await B.update("users", u.id, {name, email, bdVisit:$("#ubd").checked, role: u.id===S.me.id ? (u.baseRole || u.role) : role, roles: mainCoach ? xRoles(u) : (u.id===S.me.id ? (u.baseRole || u.role) : role) === "observer" && $("#uxc")?.checked ? ["coach"] : [], questionnaireIds:[...document.querySelectorAll("#uqn input:checked")].map(i=>i.value)});
     const want = new Set([...document.querySelectorAll("#ust input:checked")].map(i=>i.value));
     for (const s of DB.stores) { const has = (s.observerIds||[]).includes(user.obsId);
       if (want.has(s.id) && !has) await B.update("stores", s.id, {observerIds:[...(s.observerIds||[]), user.obsId]});
@@ -5190,7 +5192,7 @@ function taCheck(s, k){ // k = "in" or "out": what the record says about where t
   if (k === "out" && (!s.outAt || taAuto(s))) return {txt:"", bad:false};
   const loc = s[k+"Loc"]; if (!loc) return s[k+"Edited"] ? {txt:"Set by admin", bad:false} : {txt: s[k+"Why"] === "denied" ? "Location not shared" : "Location not found", bad:true};
   const d = taDist(loc, taSite(s)), rough = taRough(loc), near = rough ? ` (GPS accurate only to ${taDistTxt(loc.acc)})` : "";
-  if (d == null) return {txt:"Site location not set" + near, bad:false, loc}; // the 50 m check applies only where the client location is defined
+  if (d == null) return {txt:(s.kind === "bd" || s.kind === "student" ? "Location saved" : "Site location not set") + near, bad:false, loc}; // the 50 m check applies only where the client location is defined
   return {txt: taDistTxt(d) + " from site" + near, bad: rough || d > taRadius(), loc, d};
 }
 const taBad = s => !s.okAt && (taCheck(s,"in").bad || taCheck(s,"out").bad);
@@ -5239,14 +5241,25 @@ async function taMap(host, site, loc, bad){
 }
 
 /* ---------- trainer's page ---------- */
-const TA = () => S.ta ||= {tab:"today", client:"", site:"", busy:"", again:false, day:""};
+const TA = () => S.ta ||= {purpose:"", free:"", client:"", site:"", busy:"", again:false, day:""};
 const taOpen = () => taMine().find(s => !taOutMs(s));
+// purpose of visit: one standard list for everybody, nothing for the admin to assign. Business Development is only for trainers with the bdVisit permission.
+const TA_BD = "Business Development Visit", TA_PURPOSES = ["Training Visit","Mystery Audit","Observation Visit","On the Job Visit","Relationship Building"];
+const taPurposes = () => S.me?.bdVisit ? [...TA_PURPOSES, TA_BD] : TA_PURPOSES;
+// IELTS students of a trainer who is also an IELTS coach (through a batch, or assigned directly)
+const taStudents = () => coachStuPids(S.me.obsId).map(p => DB.users.find(u => u.obsId === p)).filter(u => u && !u.disabled && !u.deleted).sort(sortName);
+const taPick = () => { const t = TA(), base = {purpose:t.purpose, storeId:"", storeName:"", clientId:"", studentPid:"", geo:null};
+  if (!taPurposes().includes(t.purpose)) return null;
+  if (t.purpose === TA_BD) { const n = String(t.free || "").replace(/\s+/g, " ").trim(); return n.length > 1 ? {...base, kind:"bd", clientName:n} : null; }
+  if (String(t.client).startsWith("stu:")) { const u = taStudents().find(x => "stu:" + x.obsId === t.client); return u ? {...base, kind:"student", studentPid:u.obsId, clientName:u.name || u.username} : null; }
+  const st = byId("stores", t.site); return st ? {...base, kind:"client", storeId:st.id, storeName:st.name || "", clientId:st.clientId || "", clientName:byId("clients", st.clientId)?.name || "", geo:st.geo || null} : null; };
 // the trainer picks the client first, then the store: every client is listed, not only the assigned ones
 const taClients = () => [...DB.clients].sort(sortName);
 const taSites = cid => DB.stores.filter(x => x.clientId === cid).sort(sortName);
 const siteTxt = s => [s.clientName, s.storeName].filter(Boolean).join(", ");
 const storeTxt = st => [byId("clients", st.clientId)?.name, st.name].filter(Boolean).join(", ");
 const taMode = () => TA().busy ? "finding" : taOpen() ? "in" : "ready"; // whenever nobody is logged in, the client list is on the page
+const taWait = total => { const t = TA(); return taPick() ? "Ready when you reach the site" : !t.purpose ? (total ? "Logged out. Choose a purpose to log in again" : "Choose the purpose of your visit") : t.purpose === TA_BD ? "Type the client name below" : !t.client ? "Choose the client below" : taSites(t.client).length ? "Choose the store below" : ""; };
 const taRulesOff = () => S.taOff ? (S.me.role === "admin"
   ? `<div class="card"><h3>One last step: switch it on in the database</h3><p class="small" style="margin:8px 0">Trainer attendance needs new security rules in your database. Your other data and pages are not affected.</p>
     <ol class="small" style="line-height:1.8"><li>Tap <b>Copy rules</b>.</li><li>Open <a href="https://console.firebase.google.com/project/${esc(FIREBASE_CONFIG?.projectId || "")}/firestore/rules" target="_blank" rel="noopener">Firebase › Firestore › Rules</a> with the Google account that owns the app.</li><li>Select everything in the editor, delete it, paste, and press <b>Publish</b>.</li><li>Come back here after a minute and reload this page.</li></ol>
@@ -5261,23 +5274,26 @@ function renderTClock(){
   if (!st?.consentAt) return `<div class="ta" data-m="ready"><div class="ta-hero ta-left"><h1>Location is needed to mark your attendance</h1><p>It is read only when you tap Login and Logout.</p></div>
     <div class="ta-sheet"><dl class="ta-facts"><dt>What is saved</dt><dd>Time, location and client site</dd><dt>Why</dt><dd>To confirm you were at the client site</dd><dt>Who can see it</dt><dd>You and the ElearnersForum admin</dd><dt>Between login and logout</dt><dd>Your activity and movement are not tracked</dd></dl>
     <button type="button" class="ta-btn" id="taAgree">I agree, continue</button><p class="ta-note">Please keep location switched on. Without it, login and logout cannot be saved.</p></div></div>`;
-  const m = taMode(), open = taOpen(), last = open || (m === "done" ? taMine()[0] : null), clients = taClients();
-  if (!clients.some(x => x.id === t.client)) t.client = clients.length === 1 ? clients[0].id : "";
+  const m = taMode(), open = taOpen(), last = open || (m === "done" ? taMine()[0] : null), clients = taClients(), studs = taStudents(), bd = t.purpose === TA_BD;
+  if (!clients.some(x => x.id === t.client) && !studs.some(x => "stu:" + x.obsId === t.client)) t.client = "";
+  if (!taPurposes().includes(t.purpose)) t.purpose = "";
   const sites = taSites(t.client); if (!sites.some(x => x.id === t.site)) t.site = sites.length === 1 ? sites[0].id : "";
-  const site = byId("stores", t.site), h = +new Date().toLocaleString("en-GB", {timeZone:TA_TZ, hour:"2-digit", hour12:false}) % 24, today = taIso(Date.now());
+  const isStu = String(t.client).startsWith("stu:"), pick = taPick(), site = pick, h = +new Date().toLocaleString("en-GB", {timeZone:TA_TZ, hour:"2-digit", hour12:false}) % 24, today = taIso(Date.now());
   const total = taMine().filter(s => taDayOf(s) === today).reduce((a,s) => a + taLen(s), 0);
   const face = {ready:["Tap to","Login",`<span data-taclock></span>`], finding:["Finding","Location","Please wait"], in:["Logged in",`<span data-tatimer></span>`,"Tap to log out"], done:["Day so far",taHm(total).replace(" h ","h ").replace(" min","m"),"Log in at another site"]}[m];
-  const status = {ready: site ? "Ready when you reach the site" : !t.client ? (total ? "Logged out. Choose a client to log in again" : "Choose the client below") : sites.length ? "Choose the store below" : "", finding:"Checking where you are", in:"Login saved. Location is off now", done: last && taAuto(last) ? "Logged out automatically at midnight" : "Login and logout saved"}[m];
-  const place = m === "done" ? "" : m === "in" ? `<div><div class="ta-site">${esc(taPlace(last).join(", "))}</div><p class="small muted" style="margin:4px 0 0">Going to another site? Log out here first.</p></div>`
-    : m === "finding" ? `<div class="ta-site">${esc((open ? taPlace(open) : site ? taPlace({clientName:byId("clients", site.clientId)?.name, storeName:site.name}) : []).join(", "))}</div>`
-    : `<div><label class="f" for="taCli" style="margin:0 0 6px">Client</label><select id="taCli"><option value="">Choose client</option>${clients.map(x => `<option value="${esc(x.id)}" ${x.id===t.client?"selected":""}>${esc(x.name)}</option>`).join("")}</select></div>${!t.client ? "" : !sites.length ? `<p class="small muted" style="margin:0">No store is added for this client yet. Please ask your admin to add it.</p>`
+  const status = {ready: taWait(total), finding:"Checking where you are", in:"Login saved. Location is off now", done: last && taAuto(last) ? "Logged out automatically at midnight" : "Login and logout saved"}[m];
+  const place = m === "done" ? "" : m === "in" ? `<div>${last.purpose ? `<div class="ta-pur">${esc(last.purpose)}</div>` : ""}<div class="ta-site">${esc(taPlace(last).join(", "))}</div><p class="small muted" style="margin:4px 0 0">Going to another site? Log out here first.</p></div>`
+    : m === "finding" ? `<div class="ta-site">${esc((open ? taPlace(open) : site ? taPlace(site) : []).join(", "))}</div>`
+    : `<div><label class="f" for="taPur" style="margin:0 0 6px">Purpose of visit</label><select id="taPur"><option value="">Choose purpose</option>${taPurposes().map(x => `<option ${x===t.purpose?"selected":""}>${esc(x)}</option>`).join("")}</select></div>${bd
+      ? `<div><label class="f" for="taFree" style="margin:0 0 6px">Client name</label><input type="text" id="taFree" maxlength="100" autocomplete="off" placeholder="Type the client name" value="${esc(t.free || "")}"></div>`
+      : `<div><label class="f" for="taCli" style="margin:0 0 6px">Client</label><select id="taCli"><option value="">Choose client</option>${studs.length ? `<optgroup label="Clients">` : ""}${clients.map(x => `<option value="${esc(x.id)}" ${x.id===t.client?"selected":""}>${esc(x.name)}</option>`).join("")}${studs.length ? `</optgroup><optgroup label="My IELTS students">${studs.map(x => `<option value="stu:${esc(x.obsId)}" ${"stu:"+x.obsId===t.client?"selected":""}>${esc(x.name || x.username)}</option>`).join("")}</optgroup>` : ""}</select></div>`}${bd || isStu || !t.client ? "" : !sites.length ? `<p class="small muted" style="margin:0">No store is added for this client yet. Please ask your admin to add it.</p>`
       : sites.length > 8 ? `<div><label class="f" for="taSel" style="margin:0 0 6px">Store</label><select id="taSel"><option value="">Choose store</option>${sites.map(x => `<option value="${esc(x.id)}" ${x.id===t.site?"selected":""}>${esc(x.name)}</option>`).join("")}</select></div>`
       : `<div><div class="f" id="taStL" style="font-weight:700;margin:0 0 8px">Store</div><div class="ta-chips" role="group" aria-labelledby="taStL">${sites.map(x => `<button type="button" data-tas="${esc(x.id)}" aria-pressed="${x.id===t.site}">${esc(x.name)}</button>`).join("")}</div></div>`}`;
   const mineToday = taMine().filter(x => taDayOf(x) === today).reverse(), geo = last ? taSite(last) || last.inLoc : site?.geo;
   return `<div class="ta" data-m="${m}"><div class="ta-hero"><div class="ta-hi"><h1>${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}, ${esc(String(S.me.name||"").split(" ")[0])}</h1><span>${taDate(today)}</span></div>
     <button type="button" class="ta-ring" id="taMain" ${m==="finding" || (m==="ready" && !site) ? "disabled" : ""}><svg viewBox="0 0 212 212" aria-hidden="true"><circle cx="106" cy="106" r="98"/><circle class="arc" cx="106" cy="106" r="98" data-taarc/></svg><span class="ta-face"><i>${face[0]}</i><b>${face[1]}</b><em>${face[2]}</em></span></button>
     <div class="ta-status" aria-live="polite">${status}</div></div>
-    <div class="ta-sheet">${clients.length || last ? place : `<div class="empty">No clients are set up yet. Please contact your admin.</div>`}
+    <div class="ta-sheet">${place}
     ${geo ? `<div class="ta-map"><div id="taMap"></div></div>` : ""}
     <div class="ta-day"><div class="ta-dh"><h3>Today</h3>${mineToday.length ? `<span>${taHm(mineToday.reduce((a,x) => a + taLen(x), 0))}</span>` : ""}</div>${mineToday.length ? mineToday.map(taLine).join("") : `<p class="small muted" style="margin:6px 0 0">No login yet today.</p>`}</div>
     <p class="ta-disc">${taPinSvg}<span><b>Location must be switched on to log in and log out.</b> It is read only at those two moments. Your activity and movement are not tracked after login or logout.</span></p>
@@ -5285,9 +5301,9 @@ function renderTClock(){
 }
 const taApp = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 // client and store without repeating the client's name ("Prism Eye Care", "Jayanagar")
-const taPlace = x => { const c = String(x.clientName || ""), n = String(x.storeName || ""), short = c && n.toLowerCase().startsWith(c.toLowerCase()) ? n.slice(c.length).replace(/^[\s,\-–|:]+/, "") : n; return [c, short].filter(Boolean); };
+const taPlace = x => { if (x.kind === "student") return [x.clientName, "IELTS student"]; const c = String(x.clientName || ""), n = String(x.storeName || ""), short = c && n.toLowerCase().startsWith(c.toLowerCase()) ? n.slice(c.length).replace(/^[\s,\-–|:]+/, "") : n; return [c, short].filter(Boolean); };
 const taTags = x => `${taAuto(x) ? `<span class="pill ok">Auto logout</span> ` : ""}${x.editedAt ? `<span class="pill">Corrected by admin</span>` : ""}`;
-const taLine = x => { const [a, b] = taPlace(x), out = taOutMs(x), tags = taTags(x); return `<div class="ta-line"><div class="ta-lh"><div><b>${esc(a || "")}</b>${b ? `<span>${esc(b)}</span>` : ""}</div><em>${out ? taHm(taLen(x)) : "Logged in"}</em></div>
+const taLine = x => { const [a, b] = taPlace(x), out = taOutMs(x), tags = taTags(x); return `<div class="ta-line"><div class="ta-lh"><div><b>${esc(a || "")}</b>${b ? `<span>${esc(b)}</span>` : ""}${x.purpose ? `<i>${esc(x.purpose)}</i>` : ""}</div><em>${out ? taHm(taLen(x)) : "Logged in"}</em></div>
   <div class="ta-io"><div><span>Login</span><b>${taTime(taMs(x.inAt))}</b></div><div><span>Logout</span><b>${out ? taOutTxt(x) : "Not yet"}</b></div></div>${tags ? `<div>${tags}</div>` : ""}</div>`; };
 function taHistory(){ // the trainer's complete attendance, one month at a time, on the same page
   const t = TA(), today = taIso(Date.now()), now = today.slice(0,7), all = taMine(), first = all.length ? taDayOf(all[all.length-1]).slice(0,7) : now;
@@ -5296,7 +5312,7 @@ function taHistory(){ // the trainer's complete attendance, one month at a time,
   return `<section class="ta-hist" aria-label="Attendance history"><h3>Attendance history</h3>
     <div class="ta-mon"><button type="button" data-tamon="-1" aria-label="Previous month" ${t.month <= first ? "disabled" : ""}>‹</button><b>${taDate(t.month + "-01",{month:"long", year:"numeric"})}</b><button type="button" data-tamon="1" aria-label="Next month" ${t.month >= now ? "disabled" : ""}>›</button></div>
     <div class="ta-tot"><div><b>${days.length}</b><span>Days</span></div><div><b>${rows.length}</b><span>Visits</span></div><div><b>${taHm(rows.reduce((a,x) => a + taLen(x), 0))}</b><span>Total time</span></div></div>
-    ${past.length ? past.map(d => `<div class="ta-hd"><h4>${taDate(d,{weekday:"short", day:"numeric", month:"short"})}</h4>${rows.filter(x => taDayOf(x) === d).reverse().map(x => { const p = taPlace(x), tags = taTags(x); return `<div class="ta-hr"><div><b>${esc(p[0] || "")}</b>${p[1] ? `<span>${esc(p[1])}</span>` : ""}<span class="tm">${taTime(taMs(x.inAt))} to ${taOutTxt(x)}</span>${tags ? `<span>${tags}</span>` : ""}</div><em>${taHm(taLen(x))}</em></div>`; }).join("")}</div>`).join("") : `<p class="small muted" style="margin:0">${t.month === now ? "No earlier attendance this month." : "No attendance in this month."}</p>`}
+    ${past.length ? past.map(d => `<div class="ta-hd"><h4>${taDate(d,{weekday:"short", day:"numeric", month:"short"})}</h4>${rows.filter(x => taDayOf(x) === d).reverse().map(x => { const p = taPlace(x), tags = taTags(x); return `<div class="ta-hr"><div><b>${esc(p[0] || "")}</b>${p[1] ? `<span>${esc(p[1])}</span>` : ""}${x.purpose ? `<span>${esc(x.purpose)}</span>` : ""}<span class="tm">${taTime(taMs(x.inAt))} to ${taOutTxt(x)}</span>${tags ? `<span>${tags}</span>` : ""}</div><em>${taHm(taLen(x))}</em></div>`; }).join("")}</div>`).join("") : `<p class="small muted" style="margin:0">${t.month === now ? "No earlier attendance this month." : "No attendance in this month."}</p>`}
     <p class="ta-note">Something wrong? Ask your admin to correct it.</p></section>`;
 }
 const taPinSvg = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>`;
@@ -5305,7 +5321,7 @@ async function taGo(kind, skip){ // kind: "in" or "out"
   const t = TA(); if (t.busy) return; const open = taOpen();
   if (kind === "in" ? !!open : !open) return taRender();
   t.busy = kind; taRender();
-  const checked = !!(kind === "in" ? byId("stores", t.site)?.geo : taSite(open)), r = skip || await taLocate(checked);
+  const checked = !!(kind === "in" ? taPick()?.geo : taSite(open)), r = skip || await taLocate(checked);
   if (!r.loc) { t.busy = ""; taRender(); // location is mandatory: without it nothing is saved
     const what = kind === "in" ? "login" : "logout", ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
     return openModal("Switch on your location", `<p><b>Your ${what} is not saved.</b> Location is mandatory to mark your attendance.</p>${r.why === "denied"
@@ -5315,8 +5331,8 @@ async function taGo(kind, skip){ // kind: "in" or "out"
   if (checked && taRough(r.loc) && !skip) { t.busy = ""; taRender();
     return openModal("GPS is not accurate enough", `<p>Your phone can place you only to within ${r.loc.acc} m. It should be within ${TA_MAX} m. Switch on <b>Precise location</b>, stand near the entrance or a window, then try again.</p><p class="small muted">You can still ${kind === "in" ? "log in" : "log out"}. Your admin will see that the location was not accurate.</p>`,
       [{label:kind === "in" ? "Log in anyway" : "Log out anyway", cls:"ghost", fn:() => { setTimeout(() => taGo(kind, r)); }}, {label:"Try again", fn:() => { setTimeout(() => taGo(kind)); }}]); }
-  try { if (kind === "in") { const st = byId("stores", t.site); await B.trainerIn({storeId:st.id, storeName:st.name || "", clientId:st.clientId || "", clientName:byId("clients", st.clientId)?.name || "", loc:r.loc, why:r.why}); t.again = false; toast("Login saved"); }
-    else { await B.trainerOut(open.id, r); t.client = t.site = ""; toast("Logout saved"); } }
+  try { if (kind === "in") { const {geo, ...pk} = taPick(); await B.trainerIn({...pk, loc:r.loc, why:r.why}); t.again = false; toast("Login saved"); }
+    else { await B.trainerOut(open.id, r); t.purpose = t.free = t.client = t.site = ""; toast("Logout saved"); } }
   catch(e){ console.error(e); openModal(kind === "in" ? "Login not saved" : "Logout not saved", `<p>${esc(e.message || "Please try again.")}</p>`, [{label:"OK"}]); }
   finally { t.busy = ""; taRender(); }
 }
@@ -5328,6 +5344,12 @@ function taTick(){
   if (open && now >= open.endMs) taClose();
 }
 setInterval(taTick, 1000);
+let taBdDone = false;
+async function taBdOnce(){ // first time only: give Suneeth's trainer login the Business Development option
+  if (taBdDone || S.me?.role !== "admin" || !S.taReady || !DB.users.length || !DB.settings) return; const st = byId("settings","trainerAttendance"); if (st?.bdSet) { taBdDone = true; return; }
+  const us = taTrainers().filter(u => /^suneeth\b/i.test(u.name || "")); if (!us.length) return; taBdDone = true;
+  try { for (const u of us) await B.update("users", u.id, {bdVisit:true}); await B.set("settings","trainerAttendance",{bdSet:true}); } catch(e){ console.warn("bd", e); taBdDone = false; }
+}
 let taClosing = false;
 async function taClose(){ // write down logins that ended at midnight
   if (taClosing || !S.me || S.taOff) return; const stale = DB.trainerSessions.filter(s => !s.outAt && Date.now() >= s.endMs && (S.me.role === "admin" || s.pid === S.me.obsId)); if (!stale.length) return;
@@ -5344,14 +5366,18 @@ AFTER.tclock = () => {
 
   document.querySelectorAll("[data-tamon]").forEach(b => b.onclick = () => { const d = new Date(t.month + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + +b.dataset.tamon); t.month = d.toISOString().slice(0,7); render(); });
   document.querySelectorAll("[data-tas]").forEach(b => b.onclick = () => { t.site = b.dataset.tas; render(); });
+  if ($("#taPur")) $("#taPur").onchange = e => { t.purpose = e.target.value; render(); $("#taFree")?.focus(); };
+  if ($("#taFree")) { const el = $("#taFree"); if (t.typing) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+    el.onfocus = () => { t.typing = true; }; el.onblur = () => { if (el.isConnected) t.typing = false; };
+    el.oninput = () => { t.free = el.value; $("#taMain").disabled = !taPick(); $(".ta-status").textContent = taWait(0); }; }
   if ($("#taCli")) $("#taCli").onchange = e => { t.client = e.target.value; t.site = ""; render(); };
   if ($("#taSel")) $("#taSel").onchange = e => { t.site = e.target.value; render(); };
   if ($("#taMain")) $("#taMain").onclick = () => { const m = taMode();
-    if (m === "ready") { const st = byId("stores", t.site); if (!st) return; const [c, b] = taPlace({clientName:byId("clients", st.clientId)?.name, storeName:st.name});
-      openModal("Is this the correct client?", `<div class="ta-conf"><span>Client</span><b>${esc(c || "")}</b>${b ? `<span>Store</span><b>${esc(b)}</b>` : ""}</div><p>Please check before you log in. After login, the client can be changed only by logging out and logging in again.</p>`,
-        [{label:"No, change client", cls:"ghost"}, {label:"Yes, log in", fn:() => { setTimeout(() => taGo("in")); }}]); }
+    if (m === "ready") { const pk = taPick(); if (!pk) return; const [c, b] = taPlace(pk);
+      openModal("Is this the correct client?", `<div class="ta-conf"><span>Client</span><b>${esc(c || "")}</b>${b ? `<span>${pk.kind === "student" ? "Type" : "Store"}</span><b>${esc(b)}</b>` : ""}<span>Purpose of visit</span><b>${esc(pk.purpose)}</b></div><p>Please check before you log in. After login, the client and purpose can be changed only by logging out and logging in again.</p>`,
+        [{label:"No, change it", cls:"ghost"}, {label:"Yes, log in", fn:() => { setTimeout(() => taGo("in")); }}]); }
     else if (m === "in") { const s = taOpen(); openModal("Log out now?", `<p>${esc(siteTxt(s))}, ${taHm(taLen(s))} so far. Your time and location will be saved.</p>`, [{label:"Stay logged in", cls:"ghost"}, {label:"Logout", fn:() => { setTimeout(() => taGo("out")); }}]); } };
-  if ($("#taMap")) { const m = taMode(), s = taOpen() || (m === "done" ? taMine()[0] : null), site = s ? taSite(s) : byId("stores", t.site)?.geo, loc = s?.inLoc; taMap($("#taMap"), site, taRough(loc) && site ? null : loc, false); }
+  if ($("#taMap")) { const m = taMode(), s = taOpen() || (m === "done" ? taMine()[0] : null), site = s ? taSite(s) : taPick()?.geo, loc = s?.inLoc; taMap($("#taMap"), site, taRough(loc) && site ? null : loc, false); }
   taTick();
 };
 
@@ -5359,8 +5385,8 @@ AFTER.tclock = () => {
 const TA_RANGES = [["today","Today"],["yesterday","Yesterday"],["week","Last 7 days"],["month","This month"],["last","Last month"],["custom","Choose dates"]];
 function taRange(f){ const now = Date.now(), t = taIso(now), y = +t.slice(0,4), m = +t.slice(5,7) - 1, iso = (a,b,c) => new Date(Date.UTC(a,b,c)).toISOString().slice(0,10);
   return {today:[t,t], yesterday:[taIso(now-TA_DAY),taIso(now-TA_DAY)], week:[taIso(now-6*TA_DAY),t], month:[t.slice(0,8)+"01",t], last:[iso(y,m-1,1),iso(y,m,0)], custom:[f.from||t, f.to||t]}[f.range]; }
-const taF = () => S.taf ||= {range:"today", trainer:"", client:"", from:"", to:""};
-function taRows(){ const f = taF(), [a,b] = taRange(f); return DB.trainerSessions.filter(s => { const d = taDayOf(s); return d >= a && d <= b && (!f.trainer || s.pid === f.trainer) && (!f.client || s.clientId === f.client); }).sort((x,y) => taMs(y.inAt) - taMs(x.inAt)); }
+const taF = () => S.taf ||= {range:"today", trainer:"", client:"", purpose:"", from:"", to:""};
+function taRows(){ const f = taF(), [a,b] = taRange(f); return DB.trainerSessions.filter(s => { const d = taDayOf(s); return d >= a && d <= b && (!f.trainer || s.pid === f.trainer) && (!f.client || (f.client.startsWith("kind:") ? s.kind === f.client.slice(5) : s.clientId === f.client)) && (!f.purpose || s.purpose === f.purpose); }).sort((x,y) => taMs(y.inAt) - taMs(x.inAt)); }
 const taTrainers = () => activeUsers().filter(u => u.role !== "admin" && allRoles(u).includes("observer"));
 function renderTAtt(){
   if (S.me.role !== "admin") return `<div class="card empty">This page isn’t available for your sign-in.</div>`;
@@ -5372,16 +5398,17 @@ function renderTAtt(){
   const cell = (s,k) => { const t = k === "in" ? taMs(s.inAt) : taOutMs(s), c = taCheck(s,k); if (!t) return `<span class="muted">Not yet</span>`;
     return `<b>${k === "in" ? taTime(t) : taOutTxt(s)}</b>${c.txt ? `<div class="small" style="color:${c.bad && !s.okAt ? "var(--low);font-weight:700" : "var(--muted)"}">${esc(c.txt)}${c.loc ? ` · <a href="${taGmap(c.loc)}" target="_blank" rel="noopener">Map</a>` : ""}</div>` : ""}`; };
   const status = s => `${!taOutMs(s) ? `<span class="pill">Logged in</span>` : taAuto(s) ? `<span class="pill ok">Auto logout</span>` : `<span class="pill good">Complete</span>`}${taBad(s) ? ` <span class="pill low">Check location</span>` : s.okAt ? ` <span class="pill good">Accepted</span>` : ""}${s.editedAt ? ` <span class="pill">Corrected</span>` : ""}`;
-  const showAbsent = f.range === "today" && !f.client ? absent.filter(u => !f.trainer || u.obsId === f.trainer) : [];
+  const showAbsent = f.range === "today" && !f.client && !f.purpose ? absent.filter(u => !f.trainer || u.obsId === f.trainer) : [];
   return head + `<div class="kpis">${kpi("Logged in now", on.size)}${kpi("Finished today", [...seen].filter(p => !on.has(p)).length)}${kpi("Not logged in today", absent.length)}${kpi("Locations to check", checks.length, 1)}</div>
   ${noGeo.length ? `<div class="banner"><b>${noGeo.length} client site(s) have no map location yet</b>, so the distance can’t be checked there. <button class="btn sm ghost" id="taGeo" style="margin-left:6px">Add site locations</button></div>` : ""}
   <div class="filters"><select id="tfR" aria-label="Dates">${TA_RANGES.map(([v,l]) => `<option value="${v}" ${v===f.range?"selected":""}>${l}</option>`).join("")}</select>${f.range === "custom" ? `<input type="date" id="tfA" value="${esc(taRange(f)[0])}" aria-label="From date"><input type="date" id="tfB" value="${esc(taRange(f)[1])}" aria-label="To date">` : ""}
     <select id="tfT" aria-label="Trainer"><option value="">All trainers</option>${[...names].sort((a,b) => String(a[1]).localeCompare(b[1])).map(([p,n]) => `<option value="${esc(p)}" ${p===f.trainer?"selected":""}>${esc(n)}</option>`).join("")}</select>
-    <select id="tfC" aria-label="Client"><option value="">All clients</option>${[...DB.clients].sort(sortName).map(c => `<option value="${esc(c.id)}" ${c.id===f.client?"selected":""}>${esc(c.name)}</option>`).join("")}</select>
+    <select id="tfC" aria-label="Client"><option value="">All clients</option>${[...DB.clients].sort(sortName).map(c => `<option value="${esc(c.id)}" ${c.id===f.client?"selected":""}>${esc(c.name)}</option>`).join("")}<option value="kind:student" ${f.client==="kind:student"?"selected":""}>IELTS students</option><option value="kind:bd" ${f.client==="kind:bd"?"selected":""}>Business development</option></select>
+    <select id="tfP" aria-label="Purpose"><option value="">All purposes</option>${[...TA_PURPOSES, TA_BD].map(x => `<option ${x===f.purpose?"selected":""}>${esc(x)}</option>`).join("")}</select>
     <select id="tfD" aria-label="Flag when further than">${[30,40,50].map(d => `<option value="${d}" ${d===taRadius()?"selected":""}>Flag beyond ${d} m</option>`).join("")}</select></div>
   ${checks.length ? `<div class="card ta-checks"><h3>Locations to check</h3><div id="taMap"></div>${checks.slice(0,10).map(s => { const a = taCheck(s,"in"), b = taCheck(s,"out"), w = [a.bad ? `Login at ${taTime(taMs(s.inAt))}: ${a.txt.toLowerCase()}` : "", b.bad ? `Logout at ${taOutTxt(s)}: ${b.txt.toLowerCase()}` : ""].filter(Boolean).join(". ");
       return `<div class="ta-chk"><div><b>${esc(s.name)}</b> · ${esc(siteTxt(s))}, ${taDate(taDayOf(s))}<div class="small" style="color:var(--low)">${esc(w)}</div></div><div class="btnrow">${s.inLoc || s.outLoc ? `<button class="btn sm ghost" data-tam="${esc(s.id)}">Show on map</button>` : ""}<button class="btn sm ghost" data-taq="${esc(s.id)}">Ask trainer</button><button class="btn sm" data-tak="${esc(s.id)}">Accept</button></div></div>`; }).join("")}${checks.length > 10 ? `<p class="small muted">And ${checks.length - 10} more in the list below.</p>` : ""}</div>` : ""}
-  ${rows.length || showAbsent.length ? `<table class="t"><thead><tr><th>Trainer</th><th>Date</th><th>Client site</th><th>Login</th><th>Logout</th><th>Total time</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(s => `<tr><td data-l="Trainer"><b>${esc(s.name)}</b></td><td data-l="Date">${taDate(taDayOf(s))}</td><td data-l="Client site">${esc(s.storeName)}<div class="small muted">${esc(s.clientName)}</div></td><td data-l="Login">${cell(s,"in")}</td><td data-l="Logout">${cell(s,"out")}</td><td data-l="Total time">${taHm(taLen(s))}</td><td data-l="Status">${status(s)}</td>
+  ${rows.length || showAbsent.length ? `<table class="t"><thead><tr><th>Trainer</th><th>Date</th><th>Client &amp; purpose</th><th>Login</th><th>Logout</th><th>Total time</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(s => `<tr><td data-l="Trainer"><b>${esc(s.name)}</b></td><td data-l="Date">${taDate(taDayOf(s))}</td><td data-l="Client &amp; purpose">${(p => `${esc(p[0] || "")}${p[1] ? `<div class="small muted">${esc(p[1])}</div>` : ""}`)(taPlace(s))}${s.purpose ? `<div class="small" style="color:var(--accent);font-weight:700">${esc(s.purpose)}</div>` : ""}</td><td data-l="Login">${cell(s,"in")}</td><td data-l="Logout">${cell(s,"out")}</td><td data-l="Total time">${taHm(taLen(s))}</td><td data-l="Status">${status(s)}</td>
     <td class="act"><div class="acts"><button class="btn ghost sm" data-tae="${esc(s.id)}">Correct</button> <button class="btn danger sm" data-tax="${esc(s.id)}">Delete</button></div></td></tr>`).join("")}${showAbsent.map(u => `<tr><td data-l="Trainer"><b>${esc(u.name)}</b></td><td data-l="Date">${taDate(today)}</td><td data-l="Status" colspan="6"><span class="pill draft">Not logged in</span></td></tr>`).join("")}</tbody></table>` : `<div class="card empty">No attendance for these dates.</div>`}
   <div class="card" style="margin-top:14px"><h3>Link for trainers</h3><p class="small" style="margin:8px 0">Trainers sign in with their usual username and password.</p><div class="btnrow"><input type="text" readonly value="${esc(taLink())}" style="flex:1 1 240px" onclick="this.select()" aria-label="Link for trainers"><button class="btn sm ghost" id="taCopy">Copy link</button><button class="btn sm" id="taWa">Share on WhatsApp</button></div></div>`;
 }
@@ -5391,14 +5418,14 @@ const taShare = () => `ElearnersForum trainer attendance
 1. Open this link on your phone: ${taLink()}
 2. Sign in with your ElearnersForum username and password.
 3. Tap "Add to phone" to keep it on your home screen like an app.
-4. When you reach the client site, choose the client and store, tap Login and allow location.
+4. When you reach the client site, choose the purpose, client and store, tap Login and allow location.
 5. Tap Logout before you leave. Going to another site? Log out first, then log in there.
 
 Location must be switched on to log in and log out. It is read only at those two moments. Your activity and movement are not tracked.`;
 const taLocal = t => t ? new Date(t + TA_OFF).toISOString().slice(0,16) : "";
 AFTER.tatt = () => {
-  bindRules(); taClose(); const f = taF(), on = (id, fn) => { const e = $("#"+id); if (e) e.onchange = () => { fn(e.value); render(); }; }, one = b => byId("trainerSessions", b);
-  on("tfR", v => { const r = taRange(f); f.range = v; if (v === "custom") [f.from, f.to] = r; }); on("tfA", v => f.from = v); on("tfB", v => f.to = v); on("tfT", v => f.trainer = v); on("tfC", v => f.client = v);
+  bindRules(); taClose(); taBdOnce(); const f = taF(), on = (id, fn) => { const e = $("#"+id); if (e) e.onchange = () => { fn(e.value); render(); }; }, one = b => byId("trainerSessions", b);
+  on("tfR", v => { const r = taRange(f); f.range = v; if (v === "custom") [f.from, f.to] = r; }); on("tfA", v => f.from = v); on("tfB", v => f.to = v); on("tfT", v => f.trainer = v); on("tfC", v => f.client = v); on("tfP", v => f.purpose = v);
   if ($("#tfD")) $("#tfD").onchange = async e => { await B.set("settings","trainerAttendance",{radius:+e.target.value, updatedAt:Date.now()}); toast("Saved"); };
   if ($("#taGeo")) $("#taGeo").onclick = () => go("stores");
   if ($("#taCopy")) $("#taCopy").onclick = async () => { try { await navigator.clipboard.writeText(taLink()); toast("Link copied."); } catch(e){ toast(taLink(), 6000); } };
@@ -5422,12 +5449,12 @@ AFTER.tatt = () => {
 };
 async function taExcel(){
   const rows = [...taRows()].reverse(); if (!rows.length) return toast("No attendance to export for these dates."); await loadXLSX(); const dist = c => c.d == null ? "" : Math.round(c.d), hrs = ms => Math.round(ms/36e3)/100;
-  const list = rows.map(s => { const a = taCheck(s,"in"), b = taCheck(s,"out"); return {"Date":taDate(taDayOf(s),{day:"2-digit",month:"short",year:"numeric"}), "Trainer":s.name, "Client":s.clientName, "Site":s.storeName, "Login":taTime(taMs(s.inAt)), "Logout":taOutMs(s) ? taOutTxt(s) : "Still logged in", "Hours": taOutMs(s) ? hrs(taLen(s)) : "", "Auto logout":taAuto(s) ? "Yes" : "",
+  const list = rows.map(s => { const a = taCheck(s,"in"), b = taCheck(s,"out"); return {"Date":taDate(taDayOf(s),{day:"2-digit",month:"short",year:"numeric"}), "Trainer":s.name, "Purpose of visit":s.purpose || "", "Client":s.clientName, "Site":s.kind === "student" ? "IELTS student" : s.storeName, "Login":taTime(taMs(s.inAt)), "Logout":taOutMs(s) ? taOutTxt(s) : "Still logged in", "Hours": taOutMs(s) ? hrs(taLen(s)) : "", "Auto logout":taAuto(s) ? "Yes" : "",
     "Login distance (m)":dist(a), "Logout distance (m)":dist(b), "Login GPS accuracy (m)":a.loc?.acc ?? "", "Logout GPS accuracy (m)":b.loc?.acc ?? "", "Location check": taBad(s) ? "To check" : s.okAt ? "Accepted by " + (s.okBy || "admin") : "", "Login location":a.loc ? taGmap(a.loc) : a.txt, "Logout location":b.loc ? taGmap(b.loc) : b.txt, "Correction":s.note || ""}; });
   const g = {}; rows.filter(taOutMs).forEach(s => { const x = g[s.pid] ||= {n:s.name, d:new Set(), c:0, t:0, a:0}; x.d.add(taDayOf(s)); x.c++; x.t += taLen(s); if (taAuto(s)) x.a++; });
   const tot = Object.values(g).sort((a,b) => a.n.localeCompare(b.n)).map(x => ({"Trainer":x.n, "Days":x.d.size, "Site visits":x.c, "Total hours":hrs(x.t), "Auto logouts":x.a})), wb = XLSX.utils.book_new();
   const add = (r, name) => { const ws = XLSX.utils.json_to_sheet(r.length ? r : [{"Trainer":"No finished logins"}]); ws["!cols"] = Object.keys(r[0] || {T:1}).map(k => ({wch:Math.min(46, Math.max(k.length+2, ...r.map(x => String(x[k]).length+1)))})); XLSX.utils.book_append_sheet(wb, ws, name); };
-  add(list, "Attendance"); add(tot, "Totals by trainer"); const [a,b] = taRange(taF()); XLSX.writeFile(wb, `Trainer attendance ${a}${a===b ? "" : " to " + b}.xlsx`); toast("Excel downloaded.");
+  add(list, "Attendance"); add(tot, "Totals by trainer"); const pg = {}; rows.filter(taOutMs).forEach(s => { const x = pg[s.pid + "|" + (s.purpose || "")] ||= {n:s.name, p:s.purpose || "Not recorded", c:0, t:0}; x.c++; x.t += taLen(s); }); add(Object.values(pg).sort((a,b) => a.n.localeCompare(b.n) || a.p.localeCompare(b.p)).map(x => ({"Trainer":x.n, "Purpose of visit":x.p, "Visits":x.c, "Total hours":hrs(x.t)})), "Totals by purpose"); const [a,b] = taRange(taF()); XLSX.writeFile(wb, `Trainer attendance ${a}${a===b ? "" : " to " + b}.xlsx`); toast("Excel downloaded.");
 }
 NICON.tclock = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7v5l3 2"; NICON.tatt = "M12 21s7-6.200 7-11.500a7 7 0 0 0-14 0C5 14.800 12 21 12 21z M12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z";
 
@@ -7976,11 +8003,14 @@ service cloud.firestore {
       allow get: if staff() && resource == null;
       allow read: if admin() || own();
       allow create: if staff() && request.resource.data.pid == me().obsId && request.resource.data.uid == request.auth.uid && request.resource.data.name == me().name
-        && request.resource.data.keys().hasOnly(['pid', 'uid', 'name', 'storeId', 'storeName', 'clientId', 'clientName', 'site', 'inAt', 'endMs', 'inLoc', 'inWhy', 'outAt', 'outLoc', 'outWhy', 'autoOut'])
+        && request.resource.data.keys().hasOnly(['pid', 'uid', 'name', 'purpose', 'kind', 'studentPid', 'storeId', 'storeName', 'clientId', 'clientName', 'site', 'inAt', 'endMs', 'inLoc', 'inWhy', 'outAt', 'outLoc', 'outWhy', 'autoOut'])
         && request.resource.data.inAt == request.time && request.resource.data.endMs == midnight()
         && request.resource.data.outAt == null && request.resource.data.outLoc == null && request.resource.data.autoOut == false
         && place(request.resource.data.inLoc)
-        && request.resource.data.site == get(/databases/$(db)/documents/stores/$(request.resource.data.storeId)).data.get('geo', null)
+        && request.resource.data.clientName is string && request.resource.data.clientName.size() <= 120
+        && request.resource.data.get('purpose', '').size() <= 40 && (request.resource.data.get('purpose', '') != 'Business Development Visit' || me().get('bdVisit', false) == true)
+        && ((request.resource.data.storeId == '' && request.resource.data.site == null && request.resource.data.clientName.size() > 0 && (request.resource.data.kind == 'student' || (request.resource.data.kind == 'bd' && me().get('bdVisit', false) == true)))
+          || (request.resource.data.storeId != '' && request.resource.data.site == get(/databases/$(db)/documents/stores/$(request.resource.data.storeId)).data.get('geo', null)))
         && getAfter(/databases/$(db)/documents/trainerState/$(me().obsId)).data.openId == id;
       allow update: if admin() || (own() && resource.data.outAt == null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['outAt', 'outLoc', 'outWhy', 'autoOut'])
