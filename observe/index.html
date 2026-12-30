@@ -470,6 +470,135 @@ nav.tabs.side{transition:transform .2s ease}
 .ta button:focus-visible{outline:3px solid #f5b942;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.ta,.ta *{animation:none!important;transition:none!important}}
 </style>
+<style id="theme2">/* ===== ElearnersForum look v2: calm, clear, consistent ===== */
+:root{--bg:#f4f7fc;--ink:#0f1c3f;--muted:#5b6b8c;--line:#e2e8f3;--tint:#eef3fd;
+  --font-body:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-display:var(--font-body)}
+html body{background:var(--bg);letter-spacing:.005em}
+html body h1,html body h2,html body h3{font-stretch:normal;letter-spacing:-.012em}
+/* top bar */
+html body .top{background:#0b1838;box-shadow:0 1px 0 rgba(255,255,255,.04),0 4px 14px rgba(8,20,54,.18)}
+html body .top .title b{font-size:16.5px;font-weight:700}
+/* menu */
+html body nav.tabs.side{background:#0b1838;padding:12px 10px 30px}
+html body nav.tabs.side .sidegroup{border-bottom:0;padding-bottom:2px;margin-bottom:2px}
+html body nav.tabs.side .sidehead{display:flex;gap:10px;font-size:13px;font-weight:700;letter-spacing:.01em;text-transform:none;color:#e3e9fa;padding:10px 12px;border-radius:10px}
+html body nav.tabs.side .sidegroup.closed .sidehead{color:#9fb0d8}
+html body nav.tabs.side .sidehead:hover{background:rgba(255,255,255,.06);color:#fff}
+html body nav.tabs.side .sidehead .gi{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+html body nav.tabs.side .sidehead .chev{opacity:.6}
+html body nav.tabs.side .sideitems{margin:2px 0 8px 20px;padding-left:10px;border-left:1px solid rgba(255,255,255,.1)}
+html body nav.tabs.side button[data-v]{font-size:13.5px;font-weight:500;color:#c3cfee;padding:7px 10px;margin:1px 0;border-radius:9px}
+html body nav.tabs.side button[data-v] .ni{width:16px;height:16px;opacity:.7}
+html body nav.tabs.side button[data-v]:hover{background:rgba(255,255,255,.07);color:#fff}
+html body nav.tabs.side button[data-v].on{background:#fff;color:#0b1838;font-weight:700;box-shadow:none}
+html body nav.tabs.side button[data-v].on .ni{opacity:1;stroke:#2563eb}
+/* page header: light card instead of the heavy blue banner */
+html body #view .pagehead,html body #view .pagehead.hero{position:relative;display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:18px 22px;margin-bottom:18px;box-shadow:0 1px 2px rgba(15,28,63,.04),0 6px 18px rgba(15,28,63,.04);overflow:visible}
+html body #view .pagehead.hero::after{display:none}
+html body #view .pagehead>div:first-of-type{flex:1;min-width:220px}
+html body #view .pagehead h1,html body #view .pagehead.hero h1{color:var(--ink);font-size:22px;font-weight:750;margin:0}
+html body #view .pagehead p,html body #view .pagehead.hero p{color:var(--muted);font-size:13.5px;max-width:820px;margin-top:4px}
+html body #view .pagehead .eyebrow{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#2563eb;margin-bottom:3px}
+html body .phic{width:46px;height:46px;border-radius:12px;background:#eef3ff;border:1px solid #dbe5fb;backdrop-filter:none}
+html body .phsvg{stroke:#2563eb;width:23px;height:23px}
+html body #view .pagehead.hero .btn{background:var(--accent);color:#fff;border-color:var(--accent);box-shadow:0 1px 2px rgba(37,99,235,.25)}
+html body #view .pagehead.hero .btn.ghost{background:#fff;color:#1e3a8a;border-color:#cfd9ee;box-shadow:none}
+html body #view .pagehead.hero .btn.ghost:hover{background:#f3f6fd}
+/* buttons */
+html body .btn{border-width:1px;border-radius:10px;font-weight:600;min-height:36px;box-shadow:0 1px 2px rgba(37,99,235,.18)}
+html body .btn:hover{background:var(--accent-hover)}
+html body .btn.ghost{background:#fff;color:#1e3a8a;border-color:#cfd9ee;box-shadow:none}
+html body .btn.ghost:hover{background:#f3f6fd;border-color:#b5c5e6}
+html body .btn.danger{background:#fff;color:#b91c1c;border-color:#f1caca;box-shadow:none}
+html body .btn.danger:hover{background:#fef2f2}
+html body .btn.sm{min-height:32px;padding:5px 12px;font-size:12.5px}
+html body .btn:disabled{opacity:.45;box-shadow:none}
+/* surfaces */
+html body .card,html body .kpi,html body table.t{border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(15,28,63,.04),0 6px 18px rgba(15,28,63,.04)}
+html body .kpi .k{color:#64748b;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+html body .kpi .v{font-weight:750;letter-spacing:-.02em}
+html body .t th{background:#f7f9fd;color:#64748b;font-weight:700}
+html body .t td{border-color:#eef2f8}
+html body .t tr.click:hover td,html body .t tbody tr:hover td{background:#fafcff}
+html body .t td.act .btn{min-height:30px;padding:4px 12px;font-size:12.5px}
+/* form fields */
+html body select,html body input[type=text],html body input[type=search],html body input[type=password],html body input[type=date],html body input[type=number],html body textarea{border:1px solid #d3dcec;border-radius:10px;background:#fff;color:var(--ink)}
+html body select:focus,html body input:focus,html body textarea:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+html body .filters{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;gap:8px}
+/* segmented switch */
+html body .seg{background:#eef2f8;border:1px solid var(--line);border-radius:12px;padding:4px}
+html body .seg button{border-radius:9px;font-weight:600;color:#4b5b7c}
+html body .seg button.on{background:#fff;color:#0f1c3f;box-shadow:0 1px 3px rgba(15,28,63,.12)}
+/* pills */
+html body .pill{border-radius:999px;font-weight:600}
+/* observer home */
+.welcome{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-bottom:18px}
+.qstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.qstat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:0 1px 2px rgba(15,28,63,.04)}
+.qstat .k{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#64748b}.qstat .v{font-size:24px;font-weight:750;margin-top:2px}
+html body .card.store{display:flex;flex-direction:column;gap:6px;border-top:4px solid #2563eb}
+html body .card.store .btn{align-self:flex-start;margin-top:auto}
+@media(max-width:800px){.qstats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){html body #view .pagehead,html body #view .pagehead.hero{padding:14px 16px}html body #view .pagehead h1{font-size:19px}}
+html body .t td .btn{white-space:nowrap}
+html body #view .pagehead.hero .btn.danger{background:#fff;color:#b91c1c;border-color:#f1caca;box-shadow:none}html body #view .pagehead.hero .btn.danger:hover{background:#fef2f2}
+/* compact tables (tablets, small laptops): keep each row on one line, buttons at the end */
+@media (max-width:1340px){
+  html body .t tr{display:flex;flex-wrap:wrap;align-items:center;gap:8px 26px;padding:12px 16px}
+  html body .t td{flex:0 1 auto;width:auto;padding:0;min-width:0;grid-column:auto}
+  html body .t td:first-child{flex:0 1 auto}
+  html body .t td.act{margin-left:auto;flex:0 0 auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;padding:0;min-width:0;text-align:right}
+  html body .t td.act .btn{width:auto;margin:0}
+  html body .t td.selcell{flex:0 0 auto}
+}
+@media (max-width:560px){html body .t td.act{margin-left:0;justify-content:flex-start;flex-basis:100%}}
+@media (max-width:1340px){
+  html body .t td.act{flex-wrap:nowrap;align-items:center}
+  html body .t td.act .btn{display:inline-flex;flex:0 0 auto;min-width:76px}
+  html body .t tr.click:hover td,html body .t tbody tr:hover td{background:transparent}
+  html body .t tbody tr:hover{background:#fafcff}
+}
+@media (max-width:1340px){
+  html body .t td.act .acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+  html body .t td.act .acts .btn,html body .t td.act .acts .btn.sm{width:auto;min-width:84px;padding:0 14px}
+}
+@media (max-width:560px){html body .t td.act .acts{justify-content:flex-start}}
+@media (max-width:1340px){html body[data-role] .t tbody tr:hover td,html body[data-role] .t tr.click:hover td{background:transparent!important}html body[data-role] .t tbody tr:hover{background:#fafcff}}
+/* Clients list: one line per client, buttons lined up on the right */
+html body #view[data-v=clients] .cl-link{all:unset;cursor:pointer;display:block;border-radius:8px;padding:2px 4px;margin:-2px -4px}
+html body #view[data-v=clients] .cl-link:hover .cl-nm{color:#2563eb;text-decoration:underline}
+html body #view[data-v=clients] .cl-link:focus-visible{outline:2px solid #2563eb}
+html body #view[data-v=clients] .cl-nm{font-size:14.5px;display:block}
+html body #view[data-v=clients] .cl-mt{font-size:12.5px;color:var(--muted);display:block;margin-top:2px}
+@media (min-width:561px){
+  html body #view[data-v=clients] .t thead{display:none}
+  html body #view[data-v=clients] .t,html body #view[data-v=clients] .t tbody{display:block;width:100%}
+  html body #view[data-v=clients] .t tr{display:grid;grid-template-columns:minmax(160px,1fr) auto auto auto auto;gap:10px 12px;align-items:center;padding:14px 18px;border-bottom:1px solid #eef2f8}
+  html body #view[data-v=clients] .t tr:last-child{border-bottom:0}
+  html body #view[data-v=clients] .t td{display:block;width:auto;padding:0;border:0;min-width:0;grid-column:auto;grid-row:auto}
+  html body #view[data-v=clients] .t td[data-l]::before{display:none}
+  html body #view[data-v=clients] .t td.act{margin:0;justify-self:end}
+  html body #view[data-v=clients] .t td.act .acts{display:flex;flex-wrap:nowrap;gap:6px;justify-content:flex-end}
+  html body #view[data-v=clients] .t td.act .acts .btn{min-width:70px;width:auto;padding:0 12px}
+}
+@media (min-width:561px) and (max-width:980px){
+  html body #view[data-v=clients] .t tr{grid-template-columns:minmax(150px,1fr) auto auto auto;grid-template-areas:"nm qs sop act" "nm log log act"}
+  html body #view[data-v=clients] .t td:nth-child(1){grid-area:nm}html body #view[data-v=clients] .t td:nth-child(2){grid-area:qs}
+  html body #view[data-v=clients] .t td:nth-child(3){grid-area:sop}html body #view[data-v=clients] .t td:nth-child(4){grid-area:log;justify-self:end}
+  html body #view[data-v=clients] .t td.act{grid-area:act}html body #view[data-v=clients] .t td.act .acts{flex-direction:column}
+}
+@media (max-width:560px){
+  html body #view[data-v=clients] .t tr{display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px}
+  html body #view[data-v=clients] .t td{padding:0;width:auto}
+  html body #view[data-v=clients] .t td[data-l]::before{display:none}
+  html body #view[data-v=clients] .t td:nth-child(1){flex:1 1 100%}
+  html body #view[data-v=clients] .t td.act{flex:1 1 100%;margin:4px 0 0}
+}
+@media (min-width:981px){html body #view[data-v=clients] .t tr{grid-template-columns:minmax(160px,1fr) 156px 184px 150px auto}}
+@media (min-width:561px) and (max-width:980px){html body #view[data-v=clients] .t tr{grid-template-columns:minmax(150px,1fr) 156px 184px auto}html body #view[data-v=clients] .t td:nth-child(4){width:184px}}
+@media (min-width:561px){html body #view[data-v=clients] .t td:nth-child(2) .btn,html body #view[data-v=clients] .t td:nth-child(3) .btn,html body #view[data-v=clients] .t td:nth-child(4) .btn{width:100%;justify-content:center}}
+@media (max-width:560px){html body #view[data-v=clients] .t td:nth-child(2),html body #view[data-v=clients] .t td:nth-child(3),html body #view[data-v=clients] .t td:nth-child(4){flex:1 1 auto}html body #view[data-v=clients] .t td:nth-child(n+2):not(.act) .btn{width:100%}}
+</style>
 </head>
 <body>
 <header class="top">
@@ -2805,7 +2934,7 @@ const ALERT_EMAIL = "info@elearnersforum.com";
 
 const COLS = ["clientTypes","locations","clients","stores","modules","questions","questionnaires","users","reports","settings","attendance"];
 const ICOLS = ["ieltsConfig","ieltsBatches","ieltsModules","ieltsTests","ieltsKeys","ieltsSubmissions","ieltsUploads","ieltsViews","ieltsKeyHash","ieltsDecks","ieltsCards"]; // IELTS app
-const ALLCOLS = [...COLS, ...ICOLS, "ieltsSessions", "siteFeedback", "trainerSessions", "trainerState"];
+const ALLCOLS = [...COLS, ...ICOLS, "ieltsSessions", "siteFeedback", "trainerSessions", "trainerState", "sops", "sopLog"];
 const DB = {}; ALLCOLS.forEach(c => DB[c] = []);
 const S = { me:null, view:null, reportId:null, scMode:"client", scClient:"", scForm:"", scRange:"all", qMod:"", qFind:"", qQn:"", qSel:new Set(), scPerson:"", rf:{client:"",store:"",observer:"",status:""} };
 let B = null; // backend
@@ -2830,7 +2959,7 @@ const allRoles = u => [...new Set([u?.baseRole || u?.role, ...xRoles(u)].filter(
 const isCombo = u => { const a = allRoles(u); return a.includes("observer") && a.includes("coach"); };
 // a combined observer + coach acts as a coach on IELTS pages and as an observer everywhere else
 const syncComboRole = () => { if (S.me && isCombo(S.me)) S.me.role = IVIEWS[S.view] ? "coach" : "observer"; };
-const listedUsers = () => DB.users.filter(u => !u.deleted && !u.replacedBy && (!isIeltsRole(u) || xRoles(u).includes("observer"))).sort(sortName); // observers & admins (and coaches who are also observers)
+const listedUsers = () => DB.users.filter(u => !u.deleted && !u.replacedBy && (!isIeltsRole(u) || xRoles(u).includes("observer")) && u.role !== "client").sort(sortName); // observers & admins (and coaches who are also observers)
 const ieltsUsers = role => DB.users.filter(u => !u.deleted && !u.replacedBy && (u.role === role || (role === "coach" && xRoles(u).includes("coach")))).sort(sortName);
 const activeUsers = () => listedUsers().filter(u => u.active && !u.disabled);
 const obsStatus = obsId => { const us = DB.users.filter(u => u.obsId === obsId && !u.replacedBy); if (!us.length) return ""; const u = us[0]; return u.deleted ? "deleted" : u.disabled ? "disabled" : ""; };
@@ -3019,6 +3148,7 @@ function LocalBackend(){
     },
     async logout(){ localStorage.removeItem(SKEY); onAuth(null); },
     subscribe(me, fn){ S.taReady = true; cb = fn; push(); return () => {}; },
+    watchSops(){},
     async add(col, d){ const id = rid(); data.cols[col] = data.cols[col]||{}; data.cols[col][id] = {...d, createdAt:Date.now()}; save(); return id; },
     async update(col, id, patch){ if (!data.cols[col]?.[id]) return; Object.assign(data.cols[col][id], patch); save(); },
     async set(col, id, d){ data.cols[col] = data.cols[col]||{}; data.cols[col][id] = {...(data.cols[col][id]||{}), ...d}; save(); },
@@ -3152,13 +3282,23 @@ async function FirebaseBackend(cfg){
         await AU.signInWithEmailAndPassword(auth, l.data().email, pw);
       } catch(e){ throw friendly(e); }
     },
-    async logout(){ unsubs.forEach(f=>f()); unsubs = []; await AU.signOut(auth); },
+    async logout(){ unsubs.forEach(f=>f()); unsubs = []; if (window.__sopUn) { window.__sopUn(); window.__sopUn = null; } await AU.signOut(auth); },
+    watchSops(on, fn){ if (window.__sopUn) { window.__sopUn(); window.__sopUn = null; } DB.sops = []; if (on) window.__sopUn = F.onSnapshot(F.collection(fs,"sops"), snap => { DB.sops = snap.docs.map(d => ({...d.data(), id:d.id})); fn(); }, err => console.error("sops", err)); },
     async idToken(){ return auth.currentUser ? auth.currentUser.getIdToken() : ""; },
     subscribe(me, fn){
       unsubs.forEach(f=>f()); unsubs = [];
       const snapErr = c => err => { console.error(c, err); toast("Could not load " + c + ": " + friendly(err).message, 5000); };
       const toRows = snap => snap.docs.map(d => { const x = {...d.data(), id:d.id}; if (x.serverAt?.toMillis) x.serverAt = x.serverAt.toMillis(); return x; });
       const combo = isCombo(me), asCoach = me.role === "coach" || combo;
+      if (me.role === "client") { // client portal: only this client's own data, and only the reports the admin made visible
+        const cid = me.clientId || "-"; DB.users = [me];
+        unsubs.push(F.onSnapshot(F.doc(fs,"users",me.id), d => { if (d.exists()) { const p = {...d.data(), id:d.id}; Object.assign(S.me, p); DB.users = [p]; fn(); } }, () => {}));
+        unsubs.push(F.onSnapshot(F.doc(fs,"clients",cid), d => { DB.clients = d.exists() ? [{...d.data(), id:d.id}] : []; fn(); }, snapErr("client")));
+        unsubs.push(F.onSnapshot(F.query(F.collection(fs,"stores"), F.where("clientId","==",cid)), snap => { DB.stores = toRows(snap); fn(); }, snapErr("stores")));
+        unsubs.push(F.onSnapshot(F.query(F.collection(fs,"reports"), F.where("clientId","==",cid), F.where("clientVisible","==",true)), snap => { DB.reports = toRows(snap); fn(); }, snapErr("reports")));
+        unsubs.push(F.onSnapshot(F.query(F.collection(fs,"sopLog"), F.where("clientId","==",cid)), snap => { DB.sopLog = toRows(snap); fn(); }, snapErr("activity")));
+        return;
+      }
       if (asCoach || me.role === "student") { // IELTS app users: only the IELTS data they are allowed to see
         let mine = me, others = [];
         const setUsers = () => { DB.users = [mine, ...others.filter(u => u.id !== mine.id)]; };
@@ -3172,7 +3312,7 @@ async function FirebaseBackend(cfg){
         }
         if (!combo) return; // a combined observer + coach also loads the observer data below
       }
-      if (me.role === "admin") for (const c of [...ICOLS, "ieltsSessions", "siteFeedback"]) unsubs.push(F.onSnapshot(F.collection(fs,c), snap => { DB[c] = toRows(snap); fn(); }, snapErr(c)));
+      if (me.role === "admin") for (const c of [...ICOLS, "ieltsSessions", "siteFeedback", "sopLog"]) unsubs.push(F.onSnapshot(F.collection(fs,c), snap => { DB[c] = toRows(snap); fn(); }, snapErr(c)));
       { // trainer attendance: admin sees everyone, a trainer sees only their own
         S.taOff = false; S.taReady = false; let gotS = false, gotT = me.role === "admin"; const ok = () => { S.taReady = gotS && gotT; fn(); }, off = err => { console.warn("trainer attendance", err); S.taOff = true; fn(); };
         const ts = F.collection(fs,"trainerSessions");
@@ -3289,12 +3429,12 @@ async function sendAlert(r, test=false){
 const STUDENT_MODULES = false;
 const NAV = {
   admin: [
-    ["Observer app", [["dashboard","Scorecards"],["reports","Reports"],["observers","Observers"],["stores","Stores & assignment"],["share","Share access"]]],
+    ["Observer app", [["dashboard","Scorecards"],["reports","Reports"],["observers","Observers"],["share","Share access"]]],
     ["Attendance app", [["attendance","Attendance"],["tatt","Trainer attendance"]]],
+    ["Clients & stores", [["clients","Clients"],["stores","Stores & assignment"],["sops","SOP library"],["locations","Locations"],["clientTypes","Client types"]]],
     ["Question library", [["questionnaires","Questionnaires"],["questions","Questions"],["modules","Modules"]]],
     ["IELTS app", [["iprog","Progress"],["icoaches","Coaches"],["istuds","Students"],["ibatches","Batches & access"],["isubs","Submissions"],["itestsA","Mock tests"],["idecks","Trainer decks"],["imodsA","Course modules"],["idocsA","Student documents"],["ipeople","Coaches & students"],["isetup","IELTS settings"]]],
     ["Website", [["sitefb","Website feedback"]]],
-    ["Clients & places", [["clients","Clients"],["clientTypes","Client types"],["locations","Locations"]]],
     ["Account", [["profile","My profile"],["settings","Settings"]]]
   ],
   coach: [
@@ -3305,6 +3445,10 @@ const NAV = {
     ["My IELTS course", [["iprog","My progress"], ...(STUDENT_MODULES ? [["imods","Course modules"]] : []), ["itests","Mock tests"],["imyres","My results"],["idocs","My documents"]]],
     ["Account", [["profile","My profile"]]]
   ],
+  client: [
+    ["Client portal", [["chome","Overview"],["csops","SOP selection"],["dashboard","Scorecards"],["creports","Reports"]]],
+    ["Account", [["profile","My profile"]]]
+  ],
   observer: [
     ["Observer app", [["observe","My stores"],["myreports","My reports"],["dashboard","Scorecards"]]],
     ["Attendance app", [["tclock","My login & logout"],["attendance","Attendance"]]],
@@ -3312,6 +3456,7 @@ const NAV = {
   ]
 };
 function go(v, extra={}){
+  if (S.view === "sopedit" && S.sopEdDirty && v !== "sopedit") { confirmBox("Leave without saving?", "Your changes to this document haven’t been saved.", "Leave").then(ok => { if (ok) { S.sopEdDirty = false; go(v, extra); } }); return; }
   if (S.view === "preview" && S.pvTouched && v !== "preview") { // answers typed in a preview are not saved: ask before leaving
     confirmBox("Leave the preview?", "Answers typed in the preview are <b>not saved</b> and will be lost if you leave.", "Leave preview").then(ok => { if (ok) { S.pvTouched = false; go(v, extra); } }); return; }
   Object.assign(S, extra); S.view = v; syncComboRole(); S.formReady = false; S.shareReady = false; render(); window.scrollTo(0,0); }
@@ -3337,25 +3482,30 @@ document.addEventListener("click", e => { if (e.target.closest("#menuBtn")) { if
 document.addEventListener("keydown", e => { if (e.key === "Escape") setMenu(false); });
 function renderChrome(){
   const tabs = $("#tabs"), chip = $("#userchip");
-  if (!S.me) { tabs.hidden = true; chip.hidden = true; document.body.classList.remove("has-side"); $("#menuBtn").hidden = true; setMenu(false); return; }
+  if (!S.me) { if (sopWatching && B?.watchSops) B.watchSops(false); sopWatching = null; tabs.hidden = true; chip.hidden = true; document.body.classList.remove("has-side"); $("#menuBtn").hidden = true; setMenu(false); return; }
   const groups = isCombo(S.me) ? [...NAV.observer.filter(([g]) => g !== "Account"), ...NAV.coach.filter(([g]) => g !== "Account"), ["Account", [["profile","My profile"]]]] : NAV[NAV[S.me.role] ? S.me.role : "observer"];
   tabs.hidden = false; document.body.classList.add("has-side"); $("#menuBtn").hidden = false;
   document.documentElement.style.setProperty("--toph", $(".top").offsetHeight + "px");
   const item = ([k,l]) => `<button type="button" data-v="${k}" class="${S.view===k || (S.view==="preview"&&k===(S.pv?.from||"observers")) || ((S.view==="form"||S.view==="visit")&&k==="observe") || (IVIEW_PARENT[S.view]===k) || (S.view==="report"&&(k==="reports"||k==="myreports")) ? "on":""}">${nicon(k)}<span>${esc(l)}</span></button>`;
   const shut = sideShut();
-  tabs.innerHTML = groups.map(([g, items]) => { const closed = shut.includes(g) && !items.some(([k]) => k === S.view);
-    return `<div class="sidegroup${closed?" closed":""}"><button type="button" class="sidehead" data-g="${esc(g)}" aria-expanded="${!closed}">${esc(g)}<span class="chev" aria-hidden="true">▾</span></button><div class="sideitems">${items.map(item).join("")}</div></div>`; }).join("");
+  const want = !!S.me && S.me.role !== "student"; if (want !== sopWatching && B.watchSops) { sopWatching = want; B.watchSops(want, () => { if (S.view === "sops" || S.view === "sop") render(); }); }
+  const G = sopMenu(groups); S._groups = G;
+  tabs.innerHTML = G.map(([g, items]) => { const active = items.some(([k]) => k === S.view || IVIEW_PARENT[S.view] === k); const closed = G.length > 3 ? (!active && !(S.sideOpen || []).includes(g)) : (shut.includes(g) && !active);
+    return `<div class="sidegroup${closed?" closed":""}"><button type="button" class="sidehead" data-g="${esc(g)}" aria-expanded="${!closed}">${gicon(g)}${esc(g)}<span class="chev" aria-hidden="true">▾</span></button><div class="sideitems">${items.map(item).join("")}</div></div>`; }).join("");
   tabs.querySelectorAll(".sidehead").forEach(h => h.onclick = () => { const grp = h.parentElement, closed = !grp.classList.contains("closed");
     grp.classList.toggle("closed", closed); h.setAttribute("aria-expanded", String(!closed));
+    S.sideOpen = (S.sideOpen || []).filter(x => x !== h.dataset.g); if (!closed) S.sideOpen.push(h.dataset.g);
     const l = sideShut().filter(x => x !== h.dataset.g); if (closed) l.push(h.dataset.g); try { localStorage.setItem("ef-side-shut", JSON.stringify(l)); } catch(e){} });
   tabs.querySelectorAll("button[data-v]").forEach(b => b.onclick = () => { setMenu(false); go(b.dataset.v); });
-  const sub = $(".top .title span"); if (sub) sub.textContent = S.me.role === "admin" ? "Observer · Attendance · IELTS" : isCombo(S.me) ? "Observer · Attendance · IELTS coaching" : S.me.role === "coach" ? "IELTS coaching" : S.me.role === "student" ? "IELTS preparation" : "Observer app · Attendance app";
+  const sub = $(".top .title span"); if (sub) sub.textContent = S.me.role === "admin" ? "Observer · Attendance · IELTS" : S.me.role === "client" ? "Client portal" : isCombo(S.me) ? "Observer · Attendance · IELTS coaching" : S.me.role === "coach" ? "IELTS coaching" : S.me.role === "student" ? "IELTS preparation" : "Observer app · Attendance app";
   chip.hidden = false;
   chip.innerHTML = `<span class="who"><strong>${esc(S.me.name)}</strong> · ${isCombo(S.me) ? "Observer &amp; Coach" : roleLabel(S.me.role)}</span><button type="button" id="logout">Sign out</button>`;
   $("#logout").onclick = async () => { if (S.view === "form") await flushDraft(); if (S.me?.role === "coach") await coachSessionEnd(); await B.logout(); };
 }
 
 const NICON = {"iprog": "M3 3v18h18 M7 15l4-4 3 3 5-6", "icoaches": "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75", "istuds": "M22 10 12 5 2 10l10 5 10-5z M6 12v5c3 3 9 3 12 0v-5", "ibatches": "M12 2 2 7l10 5 10-5-10-5z M2 17l10 5 10-5 M2 12l10 5 10-5", "isubs": "M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11", "itestsA": "M9 2h6v4H9z M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2 M9 13h6 M9 17h4", "idecks": "M3 4h18v12H3z M12 16v4 M8 20h8", "imodsA": "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5", "idocsA": "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "ipeople": "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M19 8v6 M22 11h-6", "isetup": "M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6", "settings": "M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6", "profile": "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "dashboard": "M18 20V10 M12 20V4 M6 20v-6", "reports": "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8", "myreports": "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8", "observers": "M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "observe": "M3 9l1-5h16l1 5 M3 9h18v11H3z M9 20v-6h6v6", "stores": "M3 9l1-5h16l1 5 M3 9h18v11H3z M9 20v-6h6v6", "share": "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8 M16 6l-4-4-4 4 M12 2v13", "sitefb": "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z M8 9h8 M8 13h5", "attendance": "M3 4h18v18H3z M16 2v4 M8 2v4 M3 10h18 M9 16l2 2 4-4", "questionnaires": "M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01", "questions": "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3 M12 17h.01", "modules": "M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z", "clients": "M2 7h20v14H2z M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2", "clientTypes": "M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z M7 7h.01", "locations": "M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z M12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "imods": "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5", "itests": "M9 2h6v4H9z M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2 M9 13h6 M9 17h4", "imyres": "M12 15a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M8.2 13.9 7 23l5-3 5 3-1.2-9.1", "idocs": "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "ibatch": "M12 2 2 7l10 5 10-5-10-5z M2 17l10 5 10-5 M2 12l10 5 10-5", "istud": "M22 10 12 5 2 10l10 5 10-5z M6 12v5c3 3 9 3 12 0v-5", "ideck": "M3 4h18v12H3z M12 16v4 M8 20h8", "itedit": "M9 2h6v4H9z M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2 M9 13h6 M9 17h4", "imark": "M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"};
+const GICON = {"Observer app":"dashboard","Attendance app":"attendance","Clients & stores":"clients","Question library":"questionnaires","IELTS app":"istuds","Website":"sitefb","Account":"profile","Client portal":"chome","My IELTS course":"istuds","My stores":"stores","Clients & places":"clients"};
+const gicon = g => GICON[g] ? nicon(GICON[g], "gi") : "";
 const nicon = (k, cls = "ni") => NICON[k] ? `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${NICON[k]}"/></svg>` : "";
 function render(){
   syncComboRole();
@@ -3371,19 +3521,554 @@ function render(){
   if (S.view === "settings" && libBusy && $("[data-lib]")) return; // keep the progress shown while loading
   if (S.view === "preview" && !S.forceRender && $("#pvForm")) return; // keep the answers being tried out
   if (S.view === "attendance" && !S.forceRender && ["afFrom","afTo","afFind"].includes(document.activeElement?.id)) return; // don't interrupt typing
-  if (IKEEP[S.view] && !S.forceRender && IKEEP[S.view]()) return; // IELTS: keep a test, editor or marking sheet being worked on
+  if (IKEEP[S.view] && !S.forceRender && IKEEP[S.view]()) return;
+  if (S.view === "sopedit" && !S.forceRender && $("#sopEd")) return; // keep a store version being edited // IELTS: keep a test, editor or marking sheet being worked on
   document.body.querySelector(".sticky")?.remove();
   const demo = B.mode === "demo" ? `<div class="banner"><b>Demo mode</b> — data is kept only in this browser. Follow the setup guide to put the app online so every observer, on any device, shares one live database.</div>` : "";
   const fn = { dashboard:renderDashboard, reports:renderReports, myreports:renderReports, observers:renderObservers, stores:()=>renderEntity("stores"),
     clients:()=>renderEntity("clients"), clientTypes:()=>renderEntity("clientTypes"), locations:()=>renderEntity("locations"), modules:()=>renderEntity("modules"),
-    questions:renderQuestions, questionnaires:()=>renderEntity("questionnaires"), preview:renderPreview, attendance:renderAttendance, tclock:renderTClock, tatt:renderTAtt, sitefb:renderSiteFb, settings:renderSettings, share:renderShare, profile:renderProfile, observe:renderObserve, visit:renderVisit, report:renderReport, ...IVIEWS }[S.view];
+    questions:renderQuestions, questionnaires:()=>renderEntity("questionnaires"), preview:renderPreview, attendance:renderAttendance, clientv:renderClientV, chome:renderCHome, csops:renderCSops, creports:renderCReports, sops:renderSops, sop:renderSop, sopedit:renderSopEdit, tclock:renderTClock, tatt:renderTAtt, sitefb:renderSiteFb, settings:renderSettings, share:renderShare, profile:renderProfile, observe:renderObserve, visit:renderVisit, report:renderReport, ...IVIEWS }[S.view];
   v.innerHTML = demo + (fn ? fn() : "");
   document.body.dataset.role = S.me?.role || ""; v.dataset.v = S.view || "";
-  const ph = v.querySelector(".pagehead"); if (ph && (S.me.role === "admin" || S.me.role === "coach") && !ph.querySelector(".phic")) { ph.classList.add("hero"); const ic = nicon(S.view, "phsvg") || nicon(IVIEW_PARENT[S.view], "phsvg"); if (ic) ph.insertAdjacentHTML("afterbegin", `<span class="phic">${ic}</span>`); }
+  const ph = v.querySelector(".pagehead"); if (ph && S.me && !ph.querySelector(".phic")) { ph.classList.add("hero"); const ic = nicon(S.view, "phsvg") || nicon(IVIEW_PARENT[S.view], "phsvg"); if (ic) ph.insertAdjacentHTML("afterbegin", `<span class="phic">${ic}</span>`);
+    const eb = (S._groups || []).find(([g, its]) => its.some(([k]) => k === S.view || IVIEW_PARENT[S.view] === k))?.[0], tb = ph.querySelector(":scope > div"); if (eb && tb && !tb.querySelector(".eyebrow")) tb.insertAdjacentHTML("afterbegin", `<div class="eyebrow">${esc(eb)}</div>`); }
   if (S.view === "share") S.shareReady = !!$("#shMsg");
   const after = AFTER[S.view] || AFTER[ENT[S.view] ? "entity" : ""]; after && after();
 }
 const AFTER = {};
+/* =================== Store SOP library =================== */
+// Master library: admin only. The admin switches SOPs on per client; observers then see the switched-on SOPs for the stores
+// they are assigned to. A store can have its own version of any document (edited in the app or uploaded Word) without
+// changing the original.
+let sopWatching = null;
+const sopAdmin = () => S.me?.role === "admin";
+const sopMyStores = () => sopAdmin() ? [...DB.stores] : DB.stores.filter(s => (s.observerIds || []).includes(S.me?.obsId));
+const sopOnFor = clientId => new Set((byId("clients", clientId)?.sopOn) || []);
+const sopAvailFor = clientId => new Set((byId("clients", clientId)?.sopAvail) || []);
+const sopStoreCodes = st => { const on = sopOnFor(st.clientId), av = sopAvailFor(st.clientId); return DB.sops.filter(x => on.has(x.code) && av.has(x.code)).map(x => x.code); };
+const sopCounts = clientId => { const av = sopAvailFor(clientId), on = sopOnFor(clientId); const a = DB.sops.filter(x => av.has(x.code)).length, s = DB.sops.filter(x => av.has(x.code) && on.has(x.code)).length; return {a, s}; };
+const sopCan = () => !!S.me && (sopAdmin() || (S.me.role !== "student" && sopMyStores().some(st => sopStoreCodes(st).length)));
+const sopMenu = groups => { // observers: the SOP library sits with their stores
+  if (!sopCan() || sopAdmin() || groups.some(([, it]) => it.some(([k]) => k === "sops"))) return groups;
+  if (groups.some(([g]) => g === "Observer app")) return groups.map(([g, it]) => g === "Observer app" ? [g, it.flatMap(i => i[0] === "observe" ? [i, ["sops","SOP library"]] : [i])] : [g, it]);
+  return [...groups.filter(([g]) => g !== "Account"), ["My stores", [["sops","SOP library"]]], ...groups.filter(([g]) => g === "Account")]; };
+// SOP status shown on the Clients and Stores lists, with a link into the SOP library
+function sopClientCell(c){ if (!DB.sops.length) return `<span class="muted small">No SOPs imported</span>`; const {a, s} = sopCounts(c.id);
+  return `<button type="button" class="btn ghost sm" data-sopgo="c:${esc(c.id)}" title="Manage SOPs for this client">SOPs opted: ${s} out of ${a}</button>`; }
+function sopStoreCell(st){ if (!DB.sops.length) return `<span class="muted small">—</span>`; const on = sopStoreCodes(st).length, v = Object.keys(st.sopCustom || {}).length;
+  return `<button type="button" class="btn ghost sm" data-sopgo="s:${esc(st.id)}" title="Open this store’s SOP documents">${on ? `${on} SOP${on === 1 ? "" : "s"} opted` : "None opted"} · Open</button>`; }
+document.addEventListener("click", e => { const b = e.target.closest("[data-sopgo]"); if (!b || !sopAdmin()) return; e.preventDefault(); e.stopPropagation();
+  const [t, id] = b.dataset.sopgo.split(":"); S.sopTab = "clients"; S.sopQ = "";
+  if (t === "c") { S.sopClient = id; S.sopStore = ""; S.sopPane = "sops"; } else { const st = byId("stores", id); S.sopClient = st?.clientId; S.sopStore = id; S.sopPane = "docs"; }
+  go("sops"); if (t === "s") setTimeout(() => document.getElementById("sopStoreDocs")?.scrollIntoView({behavior: "smooth", block: "start"}), 80); }, true);
+NICON.sops = "M9 2h6v4H9z M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2 M8 12h8 M8 16h5";
+NICON.sopedit = "M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z";
+const SOP_DEPTS = [["OPS","Store Operations","#2563eb"],["CJ","Customer Journey","#0d9488"],["CLN","Clinical","#7c3aed"],["AS","After-Sales","#ea580c"],
+  ["INV","Inventory","#0891b2"],["FIN","Finance","#16a34a"],["HR","Human Resources","#db2777"],["QHS","Quality, Health & Safety","#b45309"]];
+const sopDeptName = k => (SOP_DEPTS.find(d => d[0] === k) || [k, k])[1];
+const sopDepts = list => [...SOP_DEPTS, ...[...new Set(list.map(x => x.dept))].filter(k => !SOP_DEPTS.some(d => d[0] === k)).map(k => [k, k, "#64748b"])];
+const SOP_KIND = {sop:["SOP","good"], checklist:["Staff checklist",""], form:["Form","draft"]};
+const sopWhen = t => t ? new Date(t).toLocaleString("en-IN", {day:"numeric", month:"short", year:"numeric", hour:"numeric", minute:"2-digit"}) : "";
+const sopSorted = () => [...DB.sops].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", {numeric:true}));
+const sopFilesSorted = x => [...(x.files || [])].sort((a, b) => (a.kind === "sop" ? -1 : b.kind === "sop" ? 1 : String(a.id).localeCompare(String(b.id), "en", {numeric:true})));
+const sopFindFile = id => { for (const x of DB.sops) for (const f of x.files || []) if (f.id === id) return [f, x]; return [null, null]; };
+const sopCustom = (storeId, fileId) => storeId ? (byId("stores", storeId)?.sopCustom || {})[fileId] || null : null;
+const sopKey = (storeId, fileId) => `${storeId}_${fileId}`;
+const sopFileCache = {};
+async function sopFile(id){ if (sopFileCache[id]) return sopFileCache[id]; const d = await B.getPublic("sopFiles", id); if (d) sopFileCache[id] = d; return d; }
+async function sopStoreDoc(storeId, fileId){ const k = "st:" + sopKey(storeId, fileId); if (sopFileCache[k]) return sopFileCache[k]; const d = await B.getPublic("sopStore", sopKey(storeId, fileId)); if (d) sopFileCache[k] = d; return d; }
+const sopForget = (storeId, fileId) => { delete sopFileCache["st:" + sopKey(storeId, fileId)]; };
+// the document a store actually uses: its own version if there is one, otherwise the original
+async function sopCurrent(fileId, storeId){ const c = sopCustom(storeId, fileId);
+  if (c) { const d = await sopStoreDoc(storeId, fileId).catch(() => null); if (d) return {...d, isStore: true}; }
+  const o = await sopFile(fileId); return o ? {...o, mode: "original", isStore: false} : null; }
+function sopSave(blob, name){ const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); }
+async function sopDownload(fileId, storeId){
+  try { const d = await sopCurrent(fileId, storeId); if (!d) throw new Error("File not found");
+    const st = storeId ? byId("stores", storeId) : null, tag = d.isStore && st ? ` (${String(st.name).replace(/[^\p{L}\p{N} ._-]/gu, "")})` : "";
+    if (d.data) { const bin = atob(d.data), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      return sopSave(new Blob([u8], {type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}), (d.name || fileId + ".docx").replace(/\.docx$/i, "") + tag + ".docx"); }
+    const doc = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:4px 6px;vertical-align:top}</style></head><body>${d.html || ""}</body></html>`;
+    sopSave(new Blob(["\ufeff", doc], {type:"application/msword"}), fileId + tag + ".doc");
+  } catch(e){ toast("Couldn’t download: " + (e.message || e)); } }
+const SOP_CSS = `<style>
+.soptools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}.soptools input{flex:1 1 240px;max-width:420px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff}
+.sopacc{background:#fff;border:1px solid var(--line);border-left:5px solid var(--c);border-radius:14px;margin-top:12px;box-shadow:0 2px 10px rgba(11,30,91,.04)}
+.sopacc>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:13px 18px;flex-wrap:wrap}.sopacc>summary::-webkit-details-marker{display:none}
+.sopacc>summary h2{margin:0;font-size:18px}.sopacc .cnt{font-size:13px;color:var(--muted)}.sopacc .chev{margin-left:auto;color:var(--muted);transition:transform .2s}.sopacc[open] .chev{transform:rotate(180deg)}
+.sopacc .inner{padding:0 18px 16px;display:grid;gap:10px}
+.sopcard{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.sopcard .sh{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:#f7faff;border-bottom:1px solid #eef2f9}
+.sopcard .sh b{font-size:15px}.sopcard .sh .code{font:700 12px/1 ui-monospace,Menlo,monospace;color:var(--c);background:#fff;border:1px solid var(--line);border-radius:6px;padding:5px 7px}
+.sopcard .sh .sp{margin-left:auto}
+.sopf{display:grid;grid-template-columns:130px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 14px;border-top:1px solid #eef2f9}.sopf:first-of-type{border-top:0}
+.sopf .nm{min-width:0}.sopf .nm div{overflow-wrap:anywhere}.sopf .act{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.sopf .act .btn{min-height:32px;padding:4px 12px}
+@media(max-width:700px){.sopf{grid-template-columns:minmax(0,1fr)}.sopf .act{justify-content:flex-start}}
+.sopdoc{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px 26px;line-height:1.55;overflow-x:auto}
+.sopdoc h1,.sopdoc h2,.sopdoc h3{color:var(--ink)}.sopdoc table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14px}
+.sopdoc td,.sopdoc th{border:1px solid #cfd8ea;padding:6px 8px;vertical-align:top}.sopdoc tr:first-child td{background:#f1f5fd;font-weight:700}.sopdoc p{margin:6px 0}
+@media(max-width:600px){.sopdoc{padding:14px}.sopdoc table{font-size:12.5px}}
+</style>`;
+function sopKindOf(code){ if (/^SOP-/.test(code)) return "sop"; return /-01$/.test(code) ? "checklist" : "form"; }
+const SOP_CSS2 = `<style>
+.soptabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.sopchips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.soprow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 14px;border-top:1px solid #eef2f9}.soprow:first-child{border-top:0}
+.soprow .code{font:700 12px/1 ui-monospace,Menlo,monospace;color:var(--c);background:#fff;border:1px solid var(--line);border-radius:6px;padding:5px 7px}
+.sw{position:relative;display:inline-block;width:46px;height:26px;flex:none}.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw span{position:absolute;inset:0;background:#cbd5e1;border-radius:20px;transition:.2s;cursor:pointer}.sw span:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.sw input:checked+span{background:#16a34a}.sw input:checked+span:before{transform:translateX(20px)}.sw input:focus-visible+span{outline:2px solid var(--brand,#2563eb);outline-offset:2px}
+.sopbox{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:12px}
+.sopbox h3{margin:0 0 4px;font-size:17px}
+.sopedbar{display:flex;gap:6px;flex-wrap:wrap;position:sticky;top:calc(var(--toph,60px) + 6px);z-index:5;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;margin:10px 0;box-shadow:0 4px 14px rgba(11,30,91,.08)}
+.sopedbar button{min-width:38px}
+#sopEd{outline:none;min-height:50vh}#sopEd:focus{box-shadow:0 0 0 3px rgba(37,99,235,.18)}
+@media(max-width:700px){.soprow{grid-template-columns:minmax(0,1fr) auto}.soprow .code{grid-column:1/-1;justify-self:start}}
+</style>`;
+const sopStatusPill = c => c ? `<span class="pill" style="background:#fff4e5;color:#9a3412" title="${esc(c.mode === "word" ? "Word file uploaded" : "Edited in the app")} ${esc(sopWhen(c.at))}">Store version</span>` : "";
+function sopFileRow(f, storeId, adminTools){
+  const [kl, kc] = SOP_KIND[f.kind] || SOP_KIND.form, c = sopCustom(storeId, f.id);
+  const sub = c ? `${c.mode === "word" ? "Store’s own Word file" : "Edited for this store"} · ${esc(sopWhen(c.at))}${c.by ? " · " + esc(c.by) : ""}` : (sopAdmin() && !storeId && f.uploadedAt ? `uploaded ${esc(sopWhen(f.uploadedAt))}` : "");
+  return `<div class="sopf"><div><span class="pill ${kc}">${esc(kl)}</span></div><div class="nm"><div><b>${esc(f.title)}</b> ${sopStatusPill(c)}</div><div class="small muted">${esc(f.id)}${sub ? " · " + sub : ""}</div></div>
+    <div class="act"><button class="btn ghost sm" data-sopv="${esc(f.id)}">View</button><button class="btn ghost sm" data-sopd="${esc(f.id)}">Download</button>${adminTools ? `<button class="btn ghost sm" data-sope="${esc(f.id)}">Edit</button><button class="btn ghost sm" data-sopu="${esc(f.id)}">Upload Word</button>${c ? `<button class="btn danger sm" data-sopr="${esc(f.id)}">Back to original</button>` : ""}` : ""}</div></div>`;
+}
+function sopAccordions(list, storeId, adminTools, q, cardTools, countTxt){
+  const open = S.sopOpen ||= {};
+  return sopDepts(list).map(([k, l, c]) => { const g = list.filter(x => x.dept === k); if (!g.length) return "";
+    return `<details class="sopacc" style="--c:${c}" data-sopacc="${esc(k)}" ${q || open[k] ? "open" : ""}><summary><h2>${esc(l)}</h2>${countTxt ? `<span class="cnt">${countTxt(g)}</span>` : ""}<span class="chev">▾</span></summary>
+      <div class="inner">${g.map(x => `<div class="sopcard"><div class="sh"><span class="code">${esc(x.code)}</span><b>${esc(x.title)}</b><span class="sp"></span>${cardTools ? cardTools(x) : ""}</div>
+        ${sopFilesSorted(x).map(f => sopFileRow(f, storeId, adminTools)).join("")}</div>`).join("")}</div></details>`; }).join("");
+}
+const sopHit = (x, q) => !q || [x.code, x.title, ...(x.files || []).map(f => f.id + " " + f.title)].join(" ").toLowerCase().includes(q);
+const sopSearch = (ph) => `<div class="soptools"><input id="sopQ" type="search" placeholder="${esc(ph)}" value="${esc(S.sopQ || "")}"><button class="btn ghost sm" id="sopAll">${SOP_DEPTS.every(([k]) => (S.sopOpen || {})[k]) ? "Close all" : "Open all"}</button></div>`;
+
+function renderSops(){
+  if (!sopCan()) return `<div class="card empty">No SOPs have been switched on for your stores yet.</div>`;
+  const q = (S.sopQ || "").toLowerCase(), all = sopSorted();
+  if (!sopAdmin()) { // observers: the SOPs switched on for their stores
+    const stores = sopMyStores().filter(st => sopStoreCodes(st).length).sort(sortName);
+    if (!stores.find(s => s.id === S.sopStore)) S.sopStore = stores[0]?.id;
+    const st = byId("stores", S.sopStore), on = new Set(sopStoreCodes(st)), list = all.filter(x => on.has(x.code)).filter(x => sopHit(x, q));
+    return SOP_CSS + SOP_CSS2 + `<div class="pagehead"><div><h1>SOP library</h1><p>The SOPs, staff checklists and forms in use at your stores. Documents marked <b>Store version</b> have been adapted for that store.</p></div></div>
+      ${stores.length > 1 ? `<div class="soppick"><label class="small" for="sopStSel">Store</label><select id="sopStSel">${stores.map(s => `<option value="${esc(s.id)}" ${s.id === st.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>` : ""}
+      <div class="sopbox"><h3>${esc(st.name)}</h3><div class="small muted">${esc(nameOf("clients", st.clientId))} · ${on.size} SOP${on.size === 1 ? "" : "s"} in use</div></div>
+      ${sopSearch("Search by code or title, e.g. CJ-003 or repair")}
+      ${list.length ? sopAccordions(list, st.id, false, q, null, g => `${g.length} in use`) : `<div class="card empty" style="margin-top:12px">Nothing matches “${esc(S.sopQ)}”.</div>`}`;
+  }
+  const tab = S.sopTab ||= "clients";
+  const tabs = `<div class="soptabs"><button class="btn ${tab === "clients" ? "" : "ghost"}" data-soptab="clients">Clients &amp; stores</button><button class="btn ${tab === "master" ? "" : "ghost"}" data-soptab="master">Master library</button></div>`;
+  const nDocs = all.reduce((n, x) => n + (x.files || []).length, 0);
+  const head = `<div class="pagehead"><div><h1>SOP library</h1><p>Part of <b>Clients &amp; stores</b>: activate SOPs for each client; the client opts for the ones they want, and observers see the opted SOPs for the stores assigned to them. Store versions never change the master documents.</p></div>
+    <div class="btnrow"><button class="btn" id="sopImp">+ Import SOP files</button></div></div>`;
+  if (!all.length) return SOP_CSS + SOP_CSS2 + head + `<div class="card empty" style="margin-top:12px">No SOPs yet. Use <b>Import SOP files</b> to add the library (the .zip of the SOP folders, or the Word files).</div>`;
+  if (tab === "master") {
+    const list = all.filter(x => sopHit(x, q));
+    return SOP_CSS + SOP_CSS2 + head + tabs + `<div class="small muted" style="margin-top:10px">The original documents. Edit a document for one store under <b>Clients &amp; stores</b>; importing a file with the same code here replaces the original for every client.</div>
+      ${sopSearch("Search by code or title, e.g. CJ-003 or repair")}
+      ${list.length ? sopAccordions(list, "", false, q, x => `<button class="btn danger sm" data-sopdel="${esc(x.id)}">Delete</button>`) : `<div class="card empty" style="margin-top:12px">Nothing matches “${esc(S.sopQ)}”.</div>`}`;
+  }
+  const clients = [...DB.clients].sort(sortName);
+  if (!clients.length) return SOP_CSS + SOP_CSS2 + head + tabs + `<div class="card empty" style="margin-top:12px">Add a client first under Clients &amp; places.</div>`;
+  if (!clients.find(c => c.id === S.sopClient)) S.sopClient = clients[0].id;
+  const cl = byId("clients", S.sopClient), on = sopOnFor(cl.id), av = sopAvailFor(cl.id), shared = new Set(cl.sopShared || []), stores = DB.stores.filter(s => s.clientId === cl.id).sort(sortName);
+  const {a: nAv, s: nOn} = sopCounts(cl.id);
+  const toggles = sopDepts(all).map(([k, l, c]) => { const g = all.filter(x => x.dept === k && sopHit(x, q)); if (!g.length) return ""; const na = g.filter(x => av.has(x.code)).length, ns = g.filter(x => av.has(x.code) && on.has(x.code)).length;
+    return `<details class="sopacc" style="--c:${c}" data-sopacc="t-${esc(k)}" ${(S.sopOpen || {})["t-" + k] !== false ? "open" : ""}><summary><h2>${esc(l)}</h2><span class="cnt">${na ? `SOPs opted: ${ns} out of ${na}` : "Not activated"}</span><span class="chev">▾</span></summary>
+      <div class="inner"><div class="sopcard">${g.map(x => { const isAv = av.has(x.code), isOn = isAv && on.has(x.code);
+        return `<div class="soprow"><span class="code">${esc(x.code)}</span><div><b>${esc(x.title)}</b><div class="small muted">SOP, staff checklist${(x.files || []).length > 2 ? " and forms" : ""}</div></div>
+        <div style="display:flex;gap:12px;align-items:center;justify-content:flex-end;flex-wrap:wrap">${(() => { const n = (x.files || []).filter(f => shared.has(f.id)).length; return `<button type="button" class="btn ghost sm" data-sopshare="${esc(x.code)}" title="Choose which documents of this SOP the client can open">${n ? "Shared with client" : "Share with client"}</button>`; })()}
+        <span class="small" style="display:inline-flex;gap:6px;align-items:center">Activated <label class="sw" title="${isAv ? "Activated" : "Not activated"} for ${esc(cl.name)}"><input type="checkbox" data-sopav="${esc(x.code)}" ${isAv ? "checked" : ""} aria-label="Activate ${esc(x.code)} for ${esc(cl.name)}"><span></span></label></span>
+        <span class="small" style="display:inline-flex;gap:6px;align-items:center;${isAv ? "" : "opacity:.45"}">Opted <label class="sw" title="${isOn ? "Opted" : "Not opted"}"><input type="checkbox" data-sopon="${esc(x.code)}" ${isOn ? "checked" : ""} ${isAv ? "" : "disabled"} aria-label="${esc(x.code)} selected for ${esc(cl.name)}"><span></span></label></span></div></div>`; }).join("")}</div></div></details>`; }).join("");
+  if (!stores.find(s => s.id === S.sopStore)) S.sopStore = stores[0]?.id;
+  const st = byId("stores", S.sopStore), listOn = all.filter(x => av.has(x.code) && on.has(x.code));
+  const pane = S.sopPane ||= "sops", cq = (S.sopCq || "").toLowerCase();
+  const bar = (s, a) => `<div class="sopbar"><i style="width:${a ? Math.round(s / a * 100) : 0}%"></i></div>`;
+  const listed = clients.filter(c => !cq || String(c.name).toLowerCase().includes(cq));
+  const clientList = `<aside class="soplist" aria-label="Clients"><div class="soplist-h"><b>Clients</b><span class="small muted">${clients.length}</span></div>
+    ${clients.length > 6 ? `<input id="sopCq" type="search" placeholder="Search clients" value="${esc(S.sopCq || "")}">` : ""}
+    <div class="soplist-b">${listed.map(c => { const {a, s} = sopCounts(c.id), ns = DB.stores.filter(x => x.clientId === c.id).length;
+      return `<button type="button" class="sopli ${c.id === cl.id ? "on" : ""}" data-sopcl="${esc(c.id)}"><span class="nm">${esc(c.name)}</span><span class="mt">${ns} store${ns === 1 ? "" : "s"} · ${a ? `SOPs opted: ${s} out of ${a}` : "No SOPs activated yet"}</span>${bar(s, a)}</button>`; }).join("") || `<div class="small muted" style="padding:10px">No client matches.</div>`}</div></aside>`;
+  const clientPick = `<div class="soppick sopmob"><label class="small" for="sopClSel">Client</label><select id="sopClSel">${clients.map(c => `<option value="${esc(c.id)}" ${c.id === cl.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>`;
+  const nLog = clientLogins(cl.id).length;
+  const headCard = `<div class="sophead"><div class="t"><h2>${esc(cl.name)}</h2><div class="small muted">${stores.length} store${stores.length === 1 ? "" : "s"} · ${nLog ? `${nLog} client login${nLog === 1 ? "" : "s"}` : "no client login yet"}</div></div>
+      <div class="kp"><div class="small muted">SOPs opted</div><div class="v"><b>${nOn}</b> out of <b>${nAv}</b></div>${bar(nOn, nAv)}</div>
+      <div class="ac"><button class="btn ghost sm" data-clog="${esc(cl.id)}">Client logins</button><button class="btn ghost sm" id="sopAllOn">Activate all</button><button class="btn ghost sm" id="sopAllOff">Deactivate all</button></div></div>`;
+  const paneTabs = `<div class="seg sopseg" role="tablist">${[["sops","SOPs"],["docs","Store documents"],["activity","Activity"]].map(([k, l]) => `<button type="button" role="tab" data-soppane="${k}" class="${pane === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+  const storePart = !stores.length ? `<div class="card empty">${esc(cl.name)} has no stores yet. Add them under Stores &amp; assignment.</div>`
+    : !listOn.length ? `<div class="card empty">Once the client opts for activated SOPs, their store documents appear here.</div>`
+    : `<div class="soptools"><div class="soppick" style="margin:0"><label class="small" for="sopStSel">Store</label><select id="sopStSel">${stores.map(s => `<option value="${esc(s.id)}" ${s.id === st.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div><input id="sopQ" type="search" placeholder="Search this store’s documents" value="${esc(S.sopQ || "")}"></div>
+      <div class="small muted" style="margin:8px 0 0">Observers at <b>${esc(st.name)}</b>: ${(st.observerIds || []).map(o => DB.users.find(u => u.obsId === o)?.name).filter(Boolean).map(esc).join(", ") || "none assigned yet"}. Use <b>Edit</b> or <b>Upload Word</b> to make a version for this store only.</div>
+      ${sopAccordions(listOn.filter(x => sopHit(x, q)), st.id, true, q, null, g => `${g.length} in use`)}`;
+  const body = pane === "docs" ? storePart
+    : pane === "activity" ? `<div class="small muted" style="margin:0 0 8px">Every SOP activated, opted for or opted out of, by the client or by you, and documents shared with them.</div>${sopLogHTML(cl.id, 80)}`
+    : `<div class="small muted" style="margin:0 0 4px"><b>Activate</b> the SOPs you offer to ${esc(cl.name)}. The client <b>opts</b> for the ones they want; only opted SOPs reach their stores and observers.</div>
+       <div class="soptools"><input id="sopQ" type="search" placeholder="Search SOPs by code or title" value="${esc(S.sopQ || "")}"></div>${toggles || `<div class="card empty" style="margin-top:12px">Nothing matches “${esc(S.sopQ)}”.</div>`}`;
+  return SOP_CSS + SOP_CSS2 + SOP_CSS3 + head + tabs + `<div class="sopsplit">${clientList}<section class="sopmain">${clientPick}${headCard}${paneTabs}<div class="soppane">${body}</div></section></div>`;
+}
+const SOP_CSS3 = `<style>
+.sopsplit{display:grid;grid-template-columns:290px minmax(0,1fr);gap:18px;align-items:start;margin-top:14px}
+.soplist{position:sticky;top:calc(var(--toph,60px) + 12px);background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 2px 12px rgba(11,30,91,.05);overflow:hidden;display:flex;flex-direction:column;max-height:calc(100vh - 120px)}
+.soplist-h{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid #eef2f9}
+.soplist>input{margin:10px 12px 4px;padding:8px 11px;border:1px solid var(--line);border-radius:10px;font:inherit}
+.soplist-b{overflow:auto;padding:6px}
+.sopli{display:block;width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit;color:inherit;margin:2px 0}
+.sopli:hover{background:#f5f8ff}.sopli.on{background:#eef4ff;border-color:#c9d8fb;box-shadow:inset 3px 0 0 #2563eb}
+.sopli .nm{display:block;font-weight:700;color:var(--ink);overflow-wrap:anywhere}.sopli .mt{display:block;font-size:12.5px;color:var(--muted);margin:2px 0 6px}
+.sopbar{height:6px;background:#e5eaf4;border-radius:6px;overflow:hidden}.sopbar i{display:block;height:100%;background:linear-gradient(90deg,#16a34a,#22c55e);border-radius:6px}
+.sopmain{min-width:0}
+.sophead{display:grid;grid-template-columns:minmax(0,1fr) 210px auto;gap:16px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:0 2px 12px rgba(11,30,91,.05)}
+.sophead h2{margin:0 0 2px;font-size:21px}.sophead .kp .v{font-size:18px;margin:2px 0 6px}.sophead .ac{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.sopseg{margin:14px 0 10px;display:inline-flex}
+.soppane{min-width:0}
+.soppick{display:flex;flex-direction:column;gap:4px;margin:0 0 12px}.soppick select{padding:9px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff;min-width:220px;max-width:100%}
+.sopmob{display:none}
+@media(max-width:1100px){.sophead{grid-template-columns:minmax(0,1fr) auto}.sophead .ac{grid-column:1/-1;justify-content:flex-start}}
+@media(max-width:600px){.sopseg button{padding:8px 6px;font-size:13px;white-space:nowrap}}
+@media(max-width:900px){.sopsplit{grid-template-columns:minmax(0,1fr)}.soplist{display:none}.sopmob{display:flex}.sophead{grid-template-columns:minmax(0,1fr)}.sopseg{display:flex;width:100%}.sopseg button{flex:1 1 0}}
+</style>`;
+AFTER.sops = () => {
+  const qi = $("#sopQ"); if (qi) qi.oninput = () => { S.sopQ = qi.value; const pos = qi.selectionStart; render(); const n = $("#sopQ"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
+  document.querySelectorAll("[data-sopacc]").forEach(d => d.addEventListener("toggle", () => { (S.sopOpen ||= {})[d.dataset.sopacc] = d.open; }));
+  $("#sopAll") && ($("#sopAll").onclick = () => { const o = S.sopOpen ||= {}, allOpen = SOP_DEPTS.every(([k]) => o[k]); SOP_DEPTS.forEach(([k]) => o[k] = !allOpen); render(); });
+  document.querySelectorAll("[data-soptab]").forEach(b => b.onclick = () => { S.sopTab = b.dataset.soptab; S.sopQ = ""; render(); });
+  document.querySelectorAll("[data-sopcl]").forEach(b => b.onclick = () => { S.sopClient = b.dataset.sopcl; S.sopStore = ""; S.sopQ = ""; render(); });
+  $("#sopClSel") && ($("#sopClSel").onchange = e => { S.sopClient = e.target.value; S.sopStore = ""; S.sopQ = ""; render(); });
+  $("#sopStSel") && ($("#sopStSel").onchange = e => { S.sopStore = e.target.value; render(); });
+  document.querySelectorAll("[data-soppane]").forEach(b => b.onclick = () => { S.sopPane = b.dataset.soppane; S.sopQ = ""; render(); });
+  const cqi = $("#sopCq"); if (cqi) cqi.oninput = () => { S.sopCq = cqi.value; const pos = cqi.selectionStart; render(); const n = $("#sopCq"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
+  document.querySelectorAll("[data-sopst]").forEach(b => b.onclick = () => { S.sopStore = b.dataset.sopst; render(); });
+  const store = () => (sopAdmin() && S.sopTab === "master") ? "" : (S.sopStore || "");
+  document.querySelectorAll("[data-sopv]").forEach(b => b.onclick = () => go("sop", {sopId: b.dataset.sopv, sopViewStore: store()}));
+  document.querySelectorAll("[data-sopd]").forEach(b => b.onclick = () => sopDownload(b.dataset.sopd, store()));
+  document.querySelectorAll("[data-sope]").forEach(b => b.onclick = () => go("sopedit", {sopId: b.dataset.sope, sopViewStore: store()}));
+  document.querySelectorAll("[data-sopu]").forEach(b => b.onclick = () => sopUploadStoreModal(b.dataset.sopu, store()));
+  document.querySelectorAll("[data-sopr]").forEach(b => b.onclick = () => sopResetStore(b.dataset.sopr, store()));
+  document.querySelectorAll("[data-sopav]").forEach(c => c.onchange = async () => { const cl = byId("clients", S.sopClient); if (!cl) return;
+    const av = sopAvailFor(cl.id), on = sopOnFor(cl.id), code = c.dataset.sopav; if (c.checked) av.add(code); else { av.delete(code); on.delete(code); }
+    try { await B.update("clients", cl.id, {sopAvail: [...av].sort(), sopOn: [...on].sort(), sopUpdatedAt: Date.now(), sopUpdatedBy: S.me.name}); sopLogAdd(cl, c.checked ? "activate" : "deactivate", byId("sops", code)); toast(`${code} ${c.checked ? "activated" : "deactivated"} for ${cl.name}`); }
+    catch(e){ toast(e.message || String(e)); render(); } });
+  document.querySelectorAll("[data-sopon]").forEach(c => c.onchange = async () => { const cl = byId("clients", S.sopClient); if (!cl) return;
+    const on = sopOnFor(cl.id); c.checked ? on.add(c.dataset.sopon) : on.delete(c.dataset.sopon);
+    try { await B.update("clients", cl.id, {sopOn: [...on].sort(), sopUpdatedAt: Date.now(), sopUpdatedBy: S.me.name}); sopLogAdd(cl, c.checked ? "on" : "off", byId("sops", c.dataset.sopon)); toast(`${c.dataset.sopon} ${c.checked ? "opted" : "opted out"} for ${cl.name}`); }
+    catch(e){ toast(e.message || String(e)); render(); } });
+  const setAll = async val => { const cl = byId("clients", S.sopClient); if (!cl) return;
+    if (!val && !await confirmBox("Deactivate all", `Deactivate every SOP for <b>${esc(cl.name)}</b>? This also clears the client’s selection, and observers at its stores will no longer see the SOPs. Store versions are kept.`, "Deactivate all")) return;
+    await B.update("clients", cl.id, val ? {sopAvail: DB.sops.map(x => x.code).sort(), sopUpdatedAt: Date.now(), sopUpdatedBy: S.me.name} : {sopAvail: [], sopOn: [], sopUpdatedAt: Date.now(), sopUpdatedBy: S.me.name}); sopLogAdd(cl, val ? "allactivate" : "alldeactivate"); toast(val ? "All SOPs activated" : "All SOPs deactivated"); };
+  document.querySelectorAll("[data-sopshare]").forEach(b => b.onclick = () => sopShareModal(b.dataset.sopshare));
+  $("#sopAllOn") && ($("#sopAllOn").onclick = () => setAll(true));
+  $("#sopAllOff") && ($("#sopAllOff").onclick = () => setAll(false));
+  document.querySelectorAll("[data-sopdel]").forEach(b => b.onclick = async () => { const x = byId("sops", b.dataset.sopdel); if (!x) return;
+    if (!await confirmBox("Delete SOP", `Delete <b>${esc(x.code)} ${esc(x.title)}</b> and its ${(x.files || []).length} original documents from the app for every client? This can’t be undone.`, "Delete")) return;
+    for (const f of x.files || []) { await B.remove("sopFiles", f.id).catch(() => {}); delete sopFileCache[f.id]; }
+    await B.remove("sops", x.id); toast("SOP deleted"); });
+  $("#sopImp") && ($("#sopImp").onclick = sopImportModal);
+};
+function sopHeadFor(f, x, storeId){ const [kl, kc] = SOP_KIND[f.kind] || SOP_KIND.form, st = storeId ? byId("stores", storeId) : null, c = sopCustom(storeId, f.id);
+  return `<p><span class="pill ${kc}">${esc(kl)}</span> <b>${esc(f.id)}</b> · ${esc(sopDeptName(x.dept))}${st ? ` · <b>${esc(st.name)}</b> (${esc(nameOf("clients", st.clientId))})` : " · master copy"} ${c ? sopStatusPill(c) : st ? `<span class="pill">Original</span>` : ""}</p>`; }
+function renderSop(){
+  const isCl = S.me?.role === "client", backV = isCl ? "csops" : "sops";
+  if (!sopCan() && !(isCl && sopClientShared().has(S.sopId))) return `<div class="card empty">This document hasn’t been shared with you. <button class="btn ghost sm" data-v2="${backV}">Back</button></div>`;
+  const [f, x] = sopFindFile(S.sopId), storeId = S.sopViewStore || "";
+  if (!f) return `<div class="card empty">This document is no longer in the library. <button class="btn ghost sm" data-v2="${backV}">Back</button></div>`;
+  if (!sopAdmin() && !isCl && (!sopMyStores().some(s => s.id === storeId) || !sopStoreCodes(byId("stores", storeId)).includes(x.code))) return `<div class="card empty">This document isn’t in use at your stores. <button class="btn ghost sm" data-v2="sops">Back</button></div>`;
+  const c = sopCustom(storeId, f.id);
+  return SOP_CSS + SOP_CSS2 + `<div class="pagehead"><div><h1>${esc(f.title)}</h1>${sopHeadFor(f, x, storeId)}</div>
+    <div class="btnrow"><button class="btn ghost" data-v2="${backV}">← ${isCl ? "SOP selection" : "SOP library"}</button>${sopAdmin() && storeId ? `<button class="btn ghost" id="sopEdit">Edit for this store</button>` : ""}<button class="btn" id="sopDl">Download</button></div></div>
+    <div class="small muted" style="margin:8px 0">${c?.mode === "edited" ? "This store’s edited version. Download gives a Word file of this version." : "Reading view. Download the Word file to print it or fill it in with the layout, header and logo exactly as designed."}</div>
+    <div class="sopdoc" id="sopDoc"><p class="muted">Opening…</p></div>`;
+}
+const sopClean = h => String(h || "").replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "").replace(/javascript:/gi, "");
+AFTER.sop = async () => {
+  document.querySelectorAll("[data-v2]").forEach(b => b.onclick = () => go(b.dataset.v2));
+  const id = S.sopId, storeId = S.sopViewStore || "";
+  $("#sopDl") && ($("#sopDl").onclick = () => sopDownload(id, storeId));
+  $("#sopEdit") && ($("#sopEdit").onclick = () => go("sopedit", {sopId: id, sopViewStore: storeId}));
+  const d = await sopCurrent(id, storeId).catch(() => null), box = $("#sopDoc"); if (!box || S.sopId !== id) return;
+  box.innerHTML = d?.html ? sopClean(d.html) : `<p class="muted">Couldn’t open this document. Use Download instead.</p>`;
+};
+function renderSopEdit(){
+  const [f, x] = sopFindFile(S.sopId), storeId = S.sopViewStore || "", st = byId("stores", storeId);
+  if (!sopAdmin() || !f || !st) return `<div class="card empty">This page isn’t available. <button class="btn ghost sm" data-v2="sops">Back</button></div>`;
+  const tb = [["bold","B","Bold"],["italic","I","Italic"],["underline","U","Underline"],["insertUnorderedList","• List","Bulleted list"],["insertOrderedList","1. List","Numbered list"],["undo","↶ Undo","Undo"],["redo","↷ Redo","Redo"]];
+  return SOP_CSS + SOP_CSS2 + `<div class="pagehead"><div><h1>Edit for ${esc(st.name)}</h1>${sopHeadFor(f, x, storeId)}</div>
+    <div class="btnrow"><button class="btn ghost" id="sopEdCancel">Cancel</button><button class="btn" id="sopEdSave">Save store version</button></div></div>
+    <div class="small muted" style="margin:8px 0">Changes are saved for <b>${esc(st.name)}</b> only. The master document and other stores stay as they are. Click into the text to change it; tables can be edited cell by cell.</div>
+    <div class="sopedbar">${tb.map(([c, l, t]) => `<button type="button" class="btn ghost sm" data-ec="${c}" title="${t}">${l}</button>`).join("")}</div>
+    <div class="sopdoc" id="sopEd" contenteditable="true" spellcheck="true"><p class="muted">Opening…</p></div>`;
+}
+AFTER.sopedit = async () => {
+  document.querySelectorAll("[data-v2]").forEach(b => b.onclick = () => go(b.dataset.v2));
+  const id = S.sopId, storeId = S.sopViewStore || "", ed = $("#sopEd"); if (!ed) return;
+  S.sopEdDirty = false; ed.setAttribute("contenteditable", "false");
+  const d = await sopCurrent(id, storeId).catch(() => null); if (S.view !== "sopedit" || $("#sopEd") !== ed) return;
+  ed.innerHTML = sopClean(d?.html) || "<p></p>"; ed.setAttribute("contenteditable", "true"); ed.oninput = () => S.sopEdDirty = true;
+  document.querySelectorAll("[data-ec]").forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => { ed.focus(); document.execCommand(b.dataset.ec, false, null); S.sopEdDirty = true; }; });
+  $("#sopEdCancel").onclick = async () => { if (S.sopEdDirty && !await confirmBox("Discard changes?", "Your changes to this document haven’t been saved.", "Discard")) return; S.sopEdDirty = false; go("sop", {sopId: id, sopViewStore: storeId}); };
+  $("#sopEdSave").onclick = async ev => { const btn = ev.currentTarget; btn.disabled = true;
+    try { const html = sopClean(ed.innerHTML); if (html.length > 950000) throw new Error("This document is too long to save.");
+      await B.set("sopStore", sopKey(storeId, id), {html, data: "", name: "", mode: "edited", storeId, fileId: id, updatedAt: Date.now(), updatedBy: S.me.name});
+      await sopMarkStore(storeId, id, "edited"); sopForget(storeId, id); S.sopEdDirty = false; toast("Store version saved");
+      go("sop", {sopId: id, sopViewStore: storeId}); }
+    catch(e){ toast("Couldn’t save: " + (e.message || e), 5000); btn.disabled = false; } };
+};
+async function sopMarkStore(storeId, fileId, mode){ const st = byId("stores", storeId), m = {...(st?.sopCustom || {})};
+  if (mode) m[fileId] = {mode, at: Date.now(), by: S.me.name}; else delete m[fileId];
+  await B.update("stores", storeId, {sopCustom: m}); }
+async function sopResetStore(fileId, storeId){ const st = byId("stores", storeId); if (!st) return;
+  if (!await confirmBox("Back to the original", `Remove <b>${esc(st.name)}</b>’s own version of <b>${esc(fileId)}</b>? The store goes back to the master document. This can’t be undone.`, "Use the original")) return;
+  await B.remove("sopStore", sopKey(storeId, fileId)).catch(() => {}); sopForget(storeId, fileId); await sopMarkStore(storeId, fileId, null); toast("Back to the original document"); }
+function sopUploadStoreModal(fileId, storeId){
+  const st = byId("stores", storeId), [f] = sopFindFile(fileId); if (!st || !f) return;
+  openModal("Upload a Word file for this store", `<p class="small" style="margin-top:0">This replaces <b>${esc(f.id)} ${esc(f.title)}</b> for <b>${esc(st.name)}</b> only. The master document and other stores don’t change. Choose the edited Word (.docx) file.</p>
+    <input type="file" id="sopUp" accept=".docx"><p class="err"></p>`,
+    [{label:"Cancel", cls:"ghost"}, {label:"Upload", fn: async () => { const file = $("#sopUp")?.files?.[0], er = document.querySelector("#modal .err");
+      if (!file) { er.textContent = "Choose the Word file first."; return false; }
+      if (!/\.docx$/i.test(file.name)) { er.textContent = "Choose a .docx Word file."; return false; }
+      await sopLoadLibs(false); const buf = await file.arrayBuffer(); let html = ""; try { html = (await mammoth.convertToHtml({arrayBuffer: buf})).value; } catch(e){}
+      const data = sopB64(buf); if (data.length + html.length > 950000) { er.textContent = "This file is too large (over about 700 KB)."; return false; }
+      await B.set("sopStore", sopKey(storeId, fileId), {data, html, name: file.name, mode: "word", storeId, fileId, updatedAt: Date.now(), updatedBy: S.me.name});
+      sopForget(storeId, fileId); await sopMarkStore(storeId, fileId, "word"); toast(`Saved as ${st.name}’s version`); }}]);
+}
+async function sopLoadLibs(needZip){
+  const add = src => new Promise((ok, bad) => { const sc = document.createElement("script"); sc.src = src; sc.onload = ok; sc.onerror = () => bad(new Error("Couldn’t load a reader tool. Check the internet connection.")); document.head.appendChild(sc); });
+  if (!window.mammoth) await add("https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js");
+  if (needZip && !window.JSZip) await add("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js");
+}
+const sopB64 = buf => { const u8 = new Uint8Array(buf); let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+const sopNice = t => t.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+function sopImportModal(){
+  openModal("Import SOP files", `<p class="small" style="margin-top:0">Choose the <b>.zip</b> of the SOP library, or pick the Word (.docx) files themselves. Files are matched by their code, e.g. <b>SOP-CJ-003</b> for the SOP and <b>F-CJ-003-01</b> for its staff checklist. A file with a code that’s already in the library replaces the old copy.</p>
+    <input type="file" id="sopIn" accept=".zip,.docx" multiple><div id="sopProg" class="small" style="margin-top:10px"></div><p class="err"></p>`,
+    [{label:"Cancel", cls:"ghost"}, {label:"Import", fn: sopImport}]);
+}
+async function sopImport(){
+  const files = [...($("#sopIn")?.files || [])], er = document.querySelector("#modal .err"), pr = $("#sopProg"); er.textContent = "";
+  if (!files.length) { er.textContent = "Choose the .zip or the Word files first."; return false; }
+  pr.textContent = "Loading the reader…"; await sopLoadLibs(files.some(f => /\.zip$/i.test(f.name)));
+  const items = []; // {path, name, buf}
+  for (const f of files) {
+    if (/\.zip$/i.test(f.name)) { const z = await JSZip.loadAsync(await f.arrayBuffer());
+      for (const e of Object.values(z.files)) { const nm = e.name.split("/").pop(); if (e.dir || /^__MACOSX\//.test(e.name) || nm.startsWith("~$") || nm.startsWith(".") || !/\.docx$/i.test(nm)) continue; items.push({path: e.name, name: nm, buf: await e.async("arraybuffer")}); } }
+    else if (/\.docx$/i.test(f.name)) items.push({path: f.name, name: f.name, buf: await f.arrayBuffer()});
+  }
+  const skipped = [], parsed = [];
+  for (let i = 0; i < items.length; i++) { const it = items[i]; pr.textContent = `Reading ${i + 1} of ${items.length}: ${it.name}`;
+    const m = it.name.match(/^(SOP|F)-([A-Z]+)-(\d{3})(?:-(\d{2}))?/i); if (!m) { skipped.push(it.name + " (no SOP or form code in the name)"); continue; }
+    const dept = m[2].toUpperCase(), num = m[3], id = m[1].toUpperCase() === "SOP" ? `SOP-${dept}-${num}` : `F-${dept}-${num}-${m[4] || "00"}`;
+    let html = ""; try { html = (await mammoth.convertToHtml({arrayBuffer: it.buf})).value; } catch(e){ html = ""; }
+    let title = sopNice(it.name.replace(/\.docx$/i, "").replace(/^(SOP|F)-[A-Z]+-\d{3}(-\d{2})?_?/i, ""));
+    if (id.startsWith("SOP-")) { const d = new DOMParser().parseFromString(html, "text/html"); const t = [...d.body.querySelectorAll("p,h1,h2,h3")].map(e => e.textContent.trim()).filter(Boolean).find(t => !/^standard operating procedure$/i.test(t)); if (t && t.length < 120) title = t; }
+    const folder = it.path.includes("/") ? it.path.split("/").slice(-2, -1)[0] : "";
+    const data = sopB64(it.buf); if (data.length + html.length > 950000) { skipped.push(it.name + " (too large, over about 700 KB)"); continue; }
+    let purpose = ""; if (id.startsWith("SOP-")) { const els = [...new DOMParser().parseFromString(html, "text/html").body.querySelectorAll("p,h1,h2,h3,h4,li")].map(e => e.textContent.replace(/\s+/g, " ").trim()).filter(Boolean); const i = els.findIndex(t => /purpose and scope/i.test(t)); if (i >= 0 && els[i + 1] && !/^covers/i.test(els[i + 1])) purpose = els[i + 1].slice(0, 600); }
+    parsed.push({id, sop: `SOP-${dept}-${num}`, dept, num, kind: sopKindOf(id), title, name: it.name, size: it.buf.byteLength, data, html, folder, purpose}); }
+  if (!parsed.length) { er.textContent = "No SOP files found. " + skipped.join("; "); pr.textContent = ""; return false; }
+  const now = Date.now(), groups = {};
+  parsed.forEach(p => (groups[p.sop] ||= []).push(p));
+  let done = 0;
+  for (const [code, ps] of Object.entries(groups)) {
+    for (const p of ps) { pr.textContent = `Saving ${++done} of ${parsed.length}: ${p.id}`;
+      await B.set("sopFiles", p.id, {data: p.data, html: p.html, name: p.name, size: p.size, sopCode: code, uploadedAt: now, uploadedBy: S.me.name}); delete sopFileCache[p.id]; }
+    const old = byId("sops", code), main = ps.find(p => p.kind === "sop");
+    const files = [...(old?.files || []).filter(f => !ps.some(p => p.id === f.id)), ...ps.map(p => ({id: p.id, kind: p.kind, title: p.kind === "sop" ? p.title : p.title, name: p.name, size: p.size, uploadedAt: now, uploadedBy: S.me.name}))];
+    const fallback = ps.find(p => p.folder)?.folder.replace(/^SOP-[A-Z]+-\d{3}\s*/i, "");
+    await B.set("sops", code, {code, dept: ps[0].dept, num: ps[0].num, title: main?.title || old?.title || sopNice(fallback || code), purpose: main?.purpose || old?.purpose || "", files, updatedAt: now, updatedBy: S.me.name});
+  }
+  toast(`Imported ${parsed.length} document${parsed.length === 1 ? "" : "s"} into ${Object.keys(groups).length} SOP${Object.keys(groups).length === 1 ? "" : "s"}${skipped.length ? ` · ${skipped.length} skipped` : ""}`, 5000);
+  if (skipped.length) console.warn("SOP import skipped:", skipped);
+}
+/* =================== Client portal =================== */
+// A client login is linked to one client. The client switches SOPs on or off for their stores (every change is logged),
+// reads only the purpose of each SOP plus any document the admin shares, and sees scorecards and the observation
+// reports the admin has made visible to them.
+const isClientUser = () => S.me?.role === "client";
+const sopClientShared = () => new Set((byId("clients", S.me?.clientId)?.sopShared) || []);
+const cliVisible = r => r.status === "submitted" && r.clientVisible === true && r.clientId === S.me?.clientId;
+NICON.chome = "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M9 22V12h6v10";
+NICON.csops = NICON.sops; NICON.creports = NICON.reports;
+function sopLogAdd(cl, action, x, extra){
+  if (!cl) return Promise.resolve();
+  return B.add("sopLog", {clientId: cl.id, clientName: cl.name || "", code: x?.code || "", title: x?.title || "", action, by: S.me.name || "", byRole: S.me.role === "admin" ? "admin" : "client", at: Date.now(), ...(extra || {})}).catch(e => console.warn("activity log", e));
+}
+const SOP_ACT = {on: "Opted", off: "Opted out", allon: "Opted for all SOPs", alloff: "Opted out of all SOPs", activate: "Activated", deactivate: "Deactivated", allactivate: "Activated all SOPs", alldeactivate: "Deactivated all SOPs", share: "Changed the documents shared"};
+function sopLogHTML(clientId, max){
+  const rows = (DB.sopLog || []).filter(l => l.clientId === clientId).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, max || 50);
+  if (!rows.length) return `<div class="small muted" style="padding:4px 0">No changes recorded yet.</div>`;
+  const when = t => t ? new Date(t).toLocaleString("en-IN", {day:"numeric", month:"short", hour:"numeric", minute:"2-digit"}) : "";
+  const tone = a => /^(on|allon|activate|allactivate)$/.test(a) ? "#15803d" : /^(off|alloff|deactivate|alldeactivate)$/.test(a) ? "#b91c1c" : "#64748b";
+  return `<style>.actl{list-style:none;margin:0;padding:0;font-size:12px;line-height:1.35}.actl li{display:flex;gap:8px;align-items:baseline;padding:3px 0;border-top:1px solid #f1f4f9;min-width:0}.actl li:first-child{border-top:0}
+    .actl .w{color:#8190ad;white-space:nowrap;flex:none;width:96px}.actl .d{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.actl .b{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:1px}</style>
+  <ul class="actl">${rows.map(l => `<li title="${esc((SOP_ACT[l.action] || l.action) + " " + (l.code || "") + " " + (l.title || "") + " — " + (l.by || "") + (l.note ? " · " + l.note : ""))}"><span class="w">${esc(when(l.at))}</span><span class="d"><span class="b" style="background:${tone(l.action)}"></span>${esc(SOP_ACT[l.action] || l.action)}${l.code ? ` <b>${esc(l.code)}</b>` : ""} <span class="muted">· ${esc(l.by || "—")}${l.byRole === "client" ? " (client)" : ""}</span></span></li>`).join("")}</ul>`;
+}
+function sopShareModal(code){
+  const cl = byId("clients", S.sopClient), x = byId("sops", code); if (!cl || !x) return;
+  const shared = new Set(cl.sopShared || []);
+  openModal(`Share with ${cl.name}`, `<p class="small" style="margin-top:0">The client always sees the purpose of <b>${esc(x.code)} ${esc(x.title)}</b>. Tick the documents they may also open and download. Where a store has its own version, they see that store’s version.</p>
+    <div style="display:grid;gap:6px">${sopFilesSorted(x).map(f => { const [kl] = SOP_KIND[f.kind] || SOP_KIND.form; return `<label class="chk" style="display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px"><input type="checkbox" data-shf="${esc(f.id)}" ${shared.has(f.id) ? "checked" : ""}><span><b>${esc(f.title)}</b> <span class="small muted">${esc(kl)} · ${esc(f.id)}</span></span></label>`; }).join("")}</div><p class="err"></p>`,
+    [{label: "Cancel", cls: "ghost"}, {label: "Save", fn: async () => {
+      const next = new Set(shared), added = [], removed = [];
+      document.querySelectorAll("[data-shf]").forEach(c => { if (c.checked && !shared.has(c.dataset.shf)) { next.add(c.dataset.shf); added.push(c.dataset.shf); } if (!c.checked && shared.has(c.dataset.shf)) { next.delete(c.dataset.shf); removed.push(c.dataset.shf); } });
+      if (!added.length && !removed.length) { toast("No changes"); return; }
+      await B.update("clients", cl.id, {sopShared: [...next].sort(), sopSharedAt: Date.now()});
+      sopLogAdd(cl, "share", x, {note: [added.length ? "shared " + added.join(", ") : "", removed.length ? "stopped sharing " + removed.join(", ") : ""].filter(Boolean).join("; ")});
+      toast("Sharing saved"); }}]);
+}
+/* ---- client pages ---- */
+function cliHeadCard(){ const cl = byId("clients", S.me.clientId);
+  return cl ? "" : `<div class="card empty">Your login isn’t linked to a client yet. Please contact ElearnersForum.</div>`; }
+function renderCHome(){
+  if (!isClientUser()) return `<div class="card empty">This page is for client logins.</div>`;
+  const cl = byId("clients", S.me.clientId); if (!cl) return cliHeadCard();
+  const stores = DB.stores.filter(s => s.clientId === cl.id).sort(sortName), rs = DB.reports.filter(cliVisible), {a: nAv, s: nOn} = sopCounts(cl.id);
+  const scored = rs.filter(r => r.pct != null), a = avg(scored.map(r => r.pct));
+  return `<div class="pagehead"><div><h1>${esc(cl.name)}</h1><p>Your stores, SOPs and observation progress with ElearnersForum.</p></div></div>
+    <div class="kpis"><div class="kpi"><div class="k">Stores</div><div class="v">${stores.length}</div></div>
+      <div class="kpi"><div class="k">SOPs opted</div><div class="v">${nOn} <span style="font-size:16px;font-weight:600;color:var(--muted)">out of ${nAv}</span></div></div>
+      <div class="kpi"><div class="k">Reports shared</div><div class="v">${rs.length}</div></div>
+      <div class="kpi"><div class="k">Average score</div><div class="v" style="color:var(--${rag(a) || "ink"})">${pctTxt(a)}</div><div class="s">${scored.length} scored observation${scored.length === 1 ? "" : "s"}</div></div></div>
+    <h3 style="margin:18px 0 10px">Your stores</h3>
+    ${stores.length ? `<table class="t"><thead><tr><th>Store</th><th>Reports</th><th>Average</th><th>Latest</th></tr></thead><tbody>${stores.map(s => { const sr = rs.filter(r => r.storeId === s.id).sort((x, y) => (y.submittedAt || 0) - (x.submittedAt || 0)), sa = avg(sr.filter(r => r.pct != null).map(r => r.pct));
+      return `<tr class="click" data-cst="${esc(s.id)}"><td data-l="Store"><b>${esc(s.name)}</b></td><td data-l="Reports">${sr.length}</td><td data-l="Average"><span class="pill ${rag(sa)}">${pctTxt(sa)}</span></td><td data-l="Latest">${sr[0] ? fmtDate(sr[0].submittedAt) : "—"}</td></tr>`; }).join("")}</tbody></table>` : `<div class="card empty">No stores yet.</div>`}
+    <div class="btnrow" style="margin-top:14px"><button class="btn" data-v2="csops">Choose your SOPs</button><button class="btn ghost" data-v2="dashboard">Scorecards</button><button class="btn ghost" data-v2="creports">Reports</button></div>`;
+}
+AFTER.chome = () => {
+  document.querySelectorAll("[data-v2]").forEach(b => b.onclick = () => go(b.dataset.v2));
+  document.querySelectorAll("[data-cst]").forEach(tr => tr.onclick = () => { S.crStore = tr.dataset.cst; go("creports"); });
+};
+function renderCSops(){
+  if (!isClientUser()) return `<div class="card empty">This page is for client logins.</div>`;
+  const cl = byId("clients", S.me.clientId); if (!cl) return cliHeadCard();
+  const on = sopOnFor(cl.id), av = sopAvailFor(cl.id), shared = sopClientShared(), all = sopSorted().filter(x => av.has(x.code)), q = (S.sopQ || "").toLowerCase(), list = all.filter(x => sopHit(x, q)), {a: nAv, s: nOn} = sopCounts(cl.id);
+  const stores = DB.stores.filter(s => s.clientId === cl.id);
+  const docRows = x => { const fs = sopFilesSorted(x).filter(f => shared.has(f.id)); if (!fs.length) return "";
+    return `<div class="small" style="margin-top:8px"><b>Documents shared with you</b></div>${fs.map(f => { const [kl, kc] = SOP_KIND[f.kind] || SOP_KIND.form, vs = stores.filter(s => sopCustom(s.id, f.id));
+      return `<div class="sopf" style="padding:6px 0"><div><span class="pill ${kc}">${esc(kl)}</span></div><div class="nm"><div><b>${esc(f.title)}</b></div><div class="small muted">${esc(f.id)}</div></div>
+        <div class="act"><button class="btn ghost sm" data-cv="${esc(f.id)}" data-cs="">View</button><button class="btn ghost sm" data-cd="${esc(f.id)}" data-cs="">Download</button>${vs.map(s => `<button class="btn ghost sm" data-cv="${esc(f.id)}" data-cs="${esc(s.id)}">${esc(s.name)} version</button>`).join("")}</div></div>`; }).join("")}`; };
+  const groups = sopDepts(list).map(([k, l, c]) => { const g = list.filter(x => x.dept === k); if (!g.length) return ""; const n = g.filter(x => on.has(x.code)).length;
+    return `<details class="sopacc" style="--c:${c}" data-sopacc="c-${esc(k)}" ${q || (S.sopOpen || {})["c-" + k] !== false ? "open" : ""}><summary><h2>${esc(l)}</h2><span class="cnt">SOPs opted: ${n} out of ${g.length}</span><span class="chev">▾</span></summary>
+      <div class="inner">${g.map(x => `<div class="sopcard"><div class="soprow" style="border:0"><span class="code">${esc(x.code)}</span><div><b>${esc(x.title)}</b>${x.purpose ? `<div class="small" style="margin-top:4px;color:#334155">${esc(x.purpose)}</div>` : ""}${docRows(x)}</div>
+        <span class="small" style="display:inline-flex;gap:6px;align-items:center">Opt <label class="sw" title="${on.has(x.code) ? "Opted" : "Not opted"}"><input type="checkbox" data-csop="${esc(x.code)}" ${on.has(x.code) ? "checked" : ""} aria-label="Opt for ${esc(x.code)}"><span></span></label></span></div></div>`).join("")}</div></details>`; }).join("");
+  return SOP_CSS + SOP_CSS2 + `<div class="pagehead"><div><h1>SOP selection</h1><p>These are the SOPs activated for you. Opt for the ones you want for your stores. Changes apply straight away and every change is recorded below.</p></div></div>
+    <div class="sopbox">SOPs opted: <b>${nOn}</b> out of <b>${nAv}</b> · <b>${esc(cl.name)}</b></div>
+    ${all.length ? sopSearch("Search by code or title, e.g. OPS-001 or repair") : ""}
+    ${all.length ? (groups || `<div class="card empty" style="margin-top:12px">Nothing matches “${esc(S.sopQ)}”.</div>`) : `<div class="card empty" style="margin-top:12px">No SOPs have been activated for you yet. ElearnersForum will activate them for you.</div>`}
+    <h2 style="margin:24px 0 8px;font-size:18px">Activity</h2>${sopLogHTML(cl.id, 60)}`;
+}
+AFTER.csops = () => {
+  const qi = $("#sopQ"); if (qi) qi.oninput = () => { S.sopQ = qi.value; const pos = qi.selectionStart; render(); const n = $("#sopQ"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
+  document.querySelectorAll("[data-sopacc]").forEach(d => d.addEventListener("toggle", () => { (S.sopOpen ||= {})[d.dataset.sopacc] = d.open; }));
+  $("#sopAll") && ($("#sopAll").onclick = () => { const o = S.sopOpen ||= {}, allOpen = SOP_DEPTS.every(([k]) => o["c-" + k] !== false); SOP_DEPTS.forEach(([k]) => o["c-" + k] = !allOpen); render(); });
+  document.querySelectorAll("[data-cv]").forEach(b => b.onclick = () => go("sop", {sopId: b.dataset.cv, sopViewStore: b.dataset.cs || ""}));
+  document.querySelectorAll("[data-cd]").forEach(b => b.onclick = () => sopDownload(b.dataset.cd, b.dataset.cs || ""));
+  document.querySelectorAll("[data-csop]").forEach(c => c.onchange = async () => { const cl = byId("clients", S.me.clientId); if (!cl) return;
+    const on = sopOnFor(cl.id), av = sopAvailFor(cl.id), x = byId("sops", c.dataset.csop); if (!av.has(c.dataset.csop)) return; c.checked ? on.add(c.dataset.csop) : on.delete(c.dataset.csop); [...on].forEach(k => { if (!av.has(k)) on.delete(k); }); c.disabled = true;
+    try { await B.update("clients", cl.id, {sopOn: [...on].sort(), sopUpdatedAt: Date.now(), sopUpdatedBy: S.me.name}); await sopLogAdd(cl, c.checked ? "on" : "off", x); toast(`${c.dataset.csop} ${c.checked ? "opted" : "opted out"}`); }
+    catch(e){ toast("Couldn’t save: " + (e.message || e), 5000); } finally { S.forceRender = true; try { render(); } finally { S.forceRender = false; } } });
+};
+function renderCReports(){
+  if (!isClientUser()) return `<div class="card empty">This page is for client logins.</div>`;
+  const stores = DB.stores.filter(s => s.clientId === S.me.clientId).sort(sortName);
+  let rs = DB.reports.filter(cliVisible); if (S.crStore) rs = rs.filter(r => r.storeId === S.crStore);
+  rs.sort((a, b) => (b.submittedAt || 0) - (a.submittedAt || 0));
+  return `<div class="pagehead"><div><h1>Observation reports</h1><p>${rs.length} report${rs.length === 1 ? "" : "s"} shared with you. Click a row to open it.</p></div></div>
+    <div class="filters"><select id="crs"><option value="">All stores</option>${stores.map(s => `<option value="${esc(s.id)}" ${s.id === S.crStore ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>
+    ${rs.length ? `<table class="t"><thead><tr><th>Date</th><th>Store</th><th>Staff observed</th><th>Questionnaire</th><th>Score</th></tr></thead><tbody>${rs.map(r => `<tr class="click" data-r="${esc(r.id)}"><td data-l="Date">${fmtDate(r.submittedAt)}</td><td data-l="Store"><b>${esc(r.storeName)}</b></td><td data-l="Staff observed">${esc(r.staffName || "Store level")}</td><td data-l="Questionnaire">${esc(String(r.questionnaireName || "").split(" · ")[0])}</td><td data-l="Score"><span class="pill ${rag(r.pct)}">${pctTxt(r.pct)}</span></td></tr>`).join("")}</tbody></table>`
+      : `<div class="card empty">No reports have been shared with you yet.</div>`}`;
+}
+AFTER.creports = () => {
+  $("#crs") && ($("#crs").onchange = e => { S.crStore = e.target.value; render(); });
+  document.querySelectorAll("[data-r]").forEach(tr => tr.onclick = () => go("report", {reportId: tr.dataset.r}));
+};
+/* ---- admin: client logins ---- */
+const clientLogins = cid => DB.users.filter(u => u.role === "client" && u.clientId === cid && !u.deleted && !u.replacedBy).sort(sortName);
+function clientLoginCell(c){ const n = clientLogins(c.id).length;
+  return `<button type="button" class="btn ghost sm" data-clog="${esc(c.id)}">${n ? `${n} client login${n === 1 ? "" : "s"}` : "+ Client login"}</button>`; }
+document.addEventListener("click", e => { const b = e.target.closest("[data-clog]"); if (!b || S.me?.role !== "admin") return; e.preventDefault(); e.stopPropagation(); clientLoginsModal(b.dataset.clog); }, true);
+function clientLoginsModal(cid, msg){
+  const cl = byId("clients", cid); if (!cl) return; const us = clientLogins(cid);
+  openModal(`Client logins · ${cl.name}`, `<p class="small" style="margin-top:0">A client login sees only <b>${esc(cl.name)}</b>: its stores, the SOP list (purpose only, plus documents you share), scorecards and the observation reports you make visible.</p>
+    ${msg ? `<div class="banner" style="margin:0 0 10px">${msg}</div>` : ""}
+    ${us.length ? `<div style="display:grid;gap:8px;margin-bottom:14px">${us.map(u => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(u.name)}</b><span class="small muted">username <b>${esc(u.username)}</b></span><span class="pill ${u.disabled ? "low" : "good"}">${u.disabled ? "Disabled" : "Active"}</span>
+        <button type="button" class="btn ghost sm" style="margin-left:auto" data-cldis="${esc(u.id)}">${u.disabled ? "Enable" : "Disable"}</button></div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><input type="password" placeholder="New password (6+ characters)" data-clpw="${esc(u.id)}" style="flex:1 1 200px" autocomplete="new-password"><button type="button" class="btn ghost sm" data-clset="${esc(u.id)}">Set new password</button></div></div>`).join("")}</div>` : `<p class="muted small">No logins yet for this client.</p>`}
+    <h3 style="margin:6px 0 8px;font-size:16px">Add a login</h3>
+    <label class="f">Name</label><input type="text" id="clN" placeholder="e.g. Owner’s name">
+    <label class="f">Username</label><input type="text" id="clU" placeholder="e.g. prism.owner" autocomplete="off" autocapitalize="none" spellcheck="false">
+    <label class="f">Password</label><input id="clP" type="password" placeholder="6+ characters" autocomplete="new-password">
+    <p class="err" id="clErr"></p>`,
+    [{label: "Close", cls: "ghost"}, {label: "Create login", fn: async () => { const n = $("#clN").value.trim(), u = $("#clU").value.trim(), p = $("#clP").value, er = $("#clErr");
+      if (!n || !u || !p) { er.textContent = "Fill in name, username and password."; return false; }
+      if (p.length < 6) { er.textContent = "The password needs at least 6 characters."; return false; }
+      try { await B.createUser({name: n, username: u, role: "client", clientId: cid, clientName: cl.name}, p); } catch(e){ er.textContent = e.message || String(e); return false; }
+      setTimeout(() => clientLoginsModal(cid, `Login created for <b>${esc(n)}</b>. Share the username and password with them; they sign in at www.elearnersforum.com/observe.`), 50); }}]);
+  document.querySelectorAll("[data-cldis]").forEach(b => b.onclick = async () => { const u = byId("users", b.dataset.cldis); if (!u) return;
+    try { await B.setDisabled(u, !u.disabled); clientLoginsModal(cid, `${esc(u.name)} ${u.disabled ? "enabled" : "disabled"}.`); } catch(e){ toast(e.message || String(e)); } });
+  document.querySelectorAll("[data-clset]").forEach(b => b.onclick = async () => { const u = byId("users", b.dataset.clset), p = document.querySelector(`[data-clpw="${CSS.escape(b.dataset.clset)}"]`)?.value || "";
+    if (p.length < 6) { toast("The password needs at least 6 characters."); return; }
+    try { await B.resetPassword(u, p); clientLoginsModal(cid, `New password set for <b>${esc(u.name)}</b>.`); } catch(e){ toast(e.message || String(e)); } });
+}
+/* ---- admin: which reports a client can see ---- */
+const cvSwitch = r => `<label class="sw cvsw" title="${r.clientVisible ? "Client can see this report" : "Hidden from the client"}" onclick="event.stopPropagation()"><input type="checkbox" data-cvr="${esc(r.id)}" ${r.clientVisible ? "checked" : ""} aria-label="Client can see this report"><span></span></label>`;
+async function setClientVisible(ids, on){ let n = 0;
+  for (const id of ids) { const r = byId("reports", id); if (!r || r.status !== "submitted" || !!r.clientVisible === on) continue;
+    await B.update("reports", id, {clientVisible: on, clientVisibleAt: Date.now(), clientVisibleBy: S.me.name}); n++; }
+  return n; }
+function bindClientVisible(){
+  document.querySelectorAll("[data-cvr]").forEach(c => { c.closest("td")?.addEventListener("click", e => e.stopPropagation()); c.onchange = async () => {
+    try { await setClientVisible([c.dataset.cvr], c.checked); toast(c.checked ? "Client can now see this report" : "Hidden from the client"); } catch(e){ toast(e.message || String(e)); c.checked = !c.checked; } }; });
+}
+const SW_CSS = `<style>.sw{position:relative;display:inline-block;width:46px;height:26px;flex:none}.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw span{position:absolute;inset:0;background:#cbd5e1;border-radius:20px;transition:.2s;cursor:pointer}.sw span:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.sw input:checked+span{background:#16a34a}.sw input:checked+span:before{transform:translateX(20px)}</style>`;
+try { document.head.insertAdjacentHTML("beforeend", SW_CSS); } catch(e){}
+/* =================== Client page (admin): everything about one client =================== */
+const cliQns = c => { const own = DB.questionnaires.filter(q => (q.clientIds || []).includes(c.id)); return own.length ? {list: own, all: false} : {list: DB.questionnaires.filter(q => !(q.clientIds || []).length), all: true}; };
+function cliQnCell(c){ const {list, all} = cliQns(c);
+  return `<button type="button" class="btn ghost sm" data-clq="${esc(c.id)}" title="See the questionnaires for this client">${all ? "All unassigned" : `${list.length} questionnaire${list.length === 1 ? "" : "s"}`} <b style="margin-left:2px">+</b></button>`; }
+function cliQnModal(cid){ const c = byId("clients", cid); if (!c) return; const {list, all} = cliQns(c);
+  openModal(`Questionnaires · ${c.name}`, `${all ? `<p class="small" style="margin-top:0">No questionnaire is assigned to ${esc(c.name)} directly, so it uses every questionnaire that isn’t assigned to a client:</p>` : ""}
+    ${list.length ? `<div style="display:grid;gap:6px">${list.map(q => { const [code, ...rest] = String(q.name).split(" · "); return `<div style="border:1px solid var(--line);border-radius:10px;padding:9px 12px"><b>${esc(code)}</b>${rest.length ? `<div class="small muted">${esc(rest.join(" · "))}</div>` : ""}</div>`; }).join("")}</div>` : `<p class="muted">No questionnaires.</p>`}
+    <p class="small muted" style="margin-bottom:0">To change them, use Edit on the client.</p>`, [{label: "Edit client", cls: "ghost", fn: () => { setTimeout(() => entityForm("clients", c), 30); }}, {label: "Close"}]);
+}
+document.addEventListener("click", e => { if (S.me?.role !== "admin") return;
+  const q = e.target.closest("[data-clq]"); if (q) { e.preventDefault(); e.stopPropagation(); cliQnModal(q.dataset.clq); return; }
+  const v = e.target.closest("[data-clview]"); if (v) { e.preventDefault(); e.stopPropagation(); go("clientv", {clId: v.dataset.clview}); } }, true);
+function renderClientV(){
+  const c = byId("clients", S.clId); if (!c || S.me.role !== "admin") return `<div class="card empty">Client not found. <button class="btn ghost sm" data-v2="clients">Back to clients</button></div>`;
+  const stores = DB.stores.filter(s => s.clientId === c.id).sort(sortName), {list: qns, all} = cliQns(c), {a, s} = sopCounts(c.id);
+  const av = sopAvailFor(c.id), on = sopOnFor(c.id), opted = sopSorted().filter(x => av.has(x.code) && on.has(x.code)), offered = sopSorted().filter(x => av.has(x.code) && !on.has(x.code));
+  const logins = clientLogins(c.id), rs = DB.reports.filter(r => r.clientId === c.id && r.status === "submitted").sort((x, y) => (y.submittedAt || 0) - (x.submittedAt || 0));
+  const sc = rs.filter(r => r.pct != null), avgP = sc.length ? sc.reduce((t, r) => t + r.pct, 0) / sc.length : null, vis = rs.filter(r => r.clientVisible).length;
+  const obsName = o => DB.users.find(u => u.obsId === o && !u.replacedBy)?.name || DB.users.find(u => u.obsId === o)?.name;
+  const meta = [nameOf("clientTypes", c.clientTypeId), nameOf("locations", c.locationId)].filter(x => x && x !== "—").map(esc).join(" · ");
+  const sec = (t, act, body) => `<div class="card cv-sec"><div class="cv-h"><h3>${t}</h3>${act || ""}</div>${body}</div>`;
+  return `<style>.cv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.cv-sec{min-width:0}.cv-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}.cv-h h3{font-size:16px}
+    .cv-li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #eef2f8}.cv-li:first-of-type{border-top:0}.cv-li .code{font:700 12px/1 ui-monospace,Menlo,monospace;color:#2563eb;margin-right:6px}
+    @media(max-width:900px){.cv-grid{grid-template-columns:minmax(0,1fr)}}</style>
+  <div class="pagehead"><div><h1>${esc(c.name)}</h1><p>${meta}${meta ? " · " : ""}${stores.length} store${stores.length === 1 ? "" : "s"}</p></div>
+    <div class="btnrow"><button class="btn ghost" data-v2="clients">← Clients</button><button class="btn ghost" id="cvEdit">Edit client</button></div></div>
+  <div class="kpis"><div class="kpi"><div class="k">SOPs opted</div><div class="v">${s} <span style="font-size:15px;color:var(--muted);font-weight:600">out of ${a}</span></div></div>
+    <div class="kpi"><div class="k">Questionnaires</div><div class="v">${qns.length}</div>${all ? `<div class="s">all unassigned</div>` : ""}</div>
+    <div class="kpi"><div class="k">Reports</div><div class="v">${rs.length}</div><div class="s">${vis} visible to the client</div></div>
+    <div class="kpi"><div class="k">Average score</div><div class="v" style="color:var(--${rag(avgP) || "ink"})">${pctTxt(avgP)}</div></div></div>
+  <div class="cv-grid" style="margin-top:16px">
+    ${sec("Stores", `<button class="btn ghost sm" data-v2="stores">Manage stores</button>`, stores.length ? stores.map(st => { const n = sopStoreCodes(st).length; return `<div class="cv-li"><div><b>${esc(st.name)}</b><div class="small muted">${esc(nameOf("locations", st.locationId))} · ${(st.observerIds || []).map(obsName).filter(Boolean).map(esc).join(", ") || "no observer yet"}</div></div><button class="btn ghost sm" data-sopgo="s:${esc(st.id)}">${n ? `${n} SOP${n === 1 ? "" : "s"} opted` : "None opted"}</button></div>`; }).join("") : `<p class="muted small">No stores yet.</p>`)}
+    ${sec("Questionnaires", `<button class="btn ghost sm" id="cvEdit2">Change</button>`, (all ? `<p class="small muted" style="margin:0 0 6px">Uses every questionnaire not assigned to a client.</p>` : "") + (qns.length ? qns.map(q => { const [code, ...rest] = String(q.name).split(" · "); return `<div class="cv-li"><div><b>${esc(code)}</b>${rest.length ? `<div class="small muted">${esc(rest.join(" · "))}</div>` : ""}</div></div>`; }).join("") : `<p class="muted small">None.</p>`))}
+    ${sec("SOPs opted", `<button class="btn ghost sm" data-sopgo="c:${esc(c.id)}">Manage SOPs</button>`, (opted.length ? opted.map(x => `<div class="cv-li"><div><span class="code">${esc(x.code)}</span>${esc(x.title)}</div><span class="pill good">Opted</span></div>`).join("") : `<p class="muted small" style="margin:0">No SOPs opted yet.</p>`) + (offered.length ? `<div class="small muted" style="margin:10px 0 2px">Activated, not opted yet</div>${offered.map(x => `<div class="cv-li"><div class="muted"><span class="code">${esc(x.code)}</span>${esc(x.title)}</div></div>`).join("")}` : ""))}
+    ${sec("Client logins", `<button class="btn ghost sm" data-clog="${esc(c.id)}">${logins.length ? "Manage" : "+ Client login"}</button>`, logins.length ? logins.map(u => `<div class="cv-li"><div><b>${esc(u.name)}</b><div class="small muted">username ${esc(u.username)}</div></div><span class="pill ${u.disabled ? "low" : "good"}">${u.disabled ? "Disabled" : "Active"}</span></div>`).join("") : `<p class="muted small">No client login yet.</p>`)}
+    ${sec("Recent reports", `<button class="btn ghost sm" id="cvReps">All reports</button>`, rs.length ? rs.slice(0, 6).map(r => `<div class="cv-li click" data-r="${esc(r.id)}" style="cursor:pointer"><div><b>${esc(r.storeName)}</b> <span class="small muted">· ${esc(r.staffName || "Store level")} · ${fmtDate(r.submittedAt)}</span><div class="small muted">${esc(String(r.questionnaireName || "").split(" · ")[0])}${r.clientVisible ? " · visible to client" : ""}</div></div><span class="pill ${rag(r.pct)}">${pctTxt(r.pct)}</span></div>`).join("") : `<p class="muted small">No submitted reports yet.</p>`)}
+    ${sec("Activity", "", sopLogHTML(c.id, 8))}
+  </div>`;
+}
+AFTER.clientv = () => {
+  document.querySelectorAll("[data-v2]").forEach(b => b.onclick = () => go(b.dataset.v2));
+  const ed = () => { const c = byId("clients", S.clId); if (c) entityForm("clients", c); };
+  $("#cvEdit") && ($("#cvEdit").onclick = ed); $("#cvEdit2") && ($("#cvEdit2").onclick = ed);
+  $("#cvReps") && ($("#cvReps").onclick = () => { S.rf = {...(S.rf || {}), client: S.clId, store: ""}; go("reports"); });
+  document.querySelectorAll("[data-r]").forEach(el => el.onclick = () => go("report", {reportId: el.dataset.r}));
+};
+
 
 /* ---------- Website feedback (admin) ---------- */
 // Feedback sent from www.elearnersforum.com arrives hidden. The admin chooses what the Testimonials page shows.
@@ -3458,11 +4143,11 @@ const ENT = {
         if (want.has(q.id) && !has) await B.update("questionnaires", q.id, {clientIds:[...ids, id]});
         if (!want.has(q.id) && has) await B.update("questionnaires", q.id, {clientIds:ids.filter(x=>x!==id)}); } },
     load: c => ({...c, _qns: DB.questionnaires.filter(q => (q.clientIds||[]).includes(c.id)).map(q=>q.id)}),
-    cols:[["Client",r=>esc(r.name)],["Questionnaires",r=>{ const n = DB.questionnaires.filter(q=>(q.clientIds||[]).includes(r.id)); return n.length ? n.map(q=>esc(q.name)).join("<br>") : `<span class="muted small">All unassigned questionnaires</span>`; }],["Type",r=>esc(nameOf("clientTypes",r.clientTypeId))],["Location",r=>esc(nameOf("locations",r.locationId))],["Stores",r=>DB.stores.filter(s=>s.clientId===r.id).length]]},
+    cols:[["Client",r=>{ const n = DB.stores.filter(s=>s.clientId===r.id).length; return `<button type="button" class="cl-link" data-clview="${esc(r.id)}" title="Open everything about this client"><b class="cl-nm">${esc(r.name)}</b><span class="cl-mt">${[nameOf("clientTypes",r.clientTypeId), nameOf("locations",r.locationId)].filter(x=>x&&x!=="—").map(esc).join(" · ")} · ${n} store${n===1?"":"s"}</span></button>`; }],["Questionnaires",r=>cliQnCell(r)],["SOPs",r=>sopClientCell(r)],["Client logins",r=>clientLoginCell(r)]]},
   stores:{title:"Stores & observer assignment", one:"store", sub:"Add each client store and assign one or more observers to it.",
     fields:[{k:"name",l:"Store name",req:1},{k:"clientId",l:"Client",t:"ref",ref:"clients",req:1},{k:"locationId",l:"Location",t:"ref",ref:"locations"},{k:"address",l:"Address",t:"textarea"},{k:"geo",l:"Map location (for trainer attendance)",t:"geo"},{k:"observerIds",l:"Assigned observers",t:"observers"}],
     cols:[["Store",r=>esc(r.name)],["Client",r=>esc(nameOf("clients",r.clientId))],["Location",r=>esc(nameOf("locations",r.locationId))],["Map location",r=>r.geo?`<a href="${taGmap(r.geo)}" target="_blank" rel="noopener">Set</a>`:`<span class="pill draft">Not set</span>`],
-      ["Observers",r=>{ const n=(r.observerIds||[]).map(o=>{ const u=listedUsers().find(u=>u.obsId===o); return u ? u.name + (u.disabled?" (disabled)":"") : null; }).filter(Boolean); return n.length?n.map(esc).join(", "):`<span class="pill low">None assigned</span>`; }]]},
+      ["Observers",r=>{ const n=(r.observerIds||[]).map(o=>{ const u=listedUsers().find(u=>u.obsId===o); return u ? u.name + (u.disabled?" (disabled)":"") : null; }).filter(Boolean); return n.length?n.map(esc).join(", "):`<span class="pill low">None assigned</span>`; }],["SOPs",r=>sopStoreCell(r)]]},
   modules:{title:"Modules", one:"module", sub:"Sections of a questionnaire, e.g. Greeting, Eye test, Closing.",
     fields:[{k:"name",l:"Module name",req:1},{k:"description",l:"Description",t:"textarea"},{k:"order",l:"Display order (1 shows first)",t:"number"}],
     cols:[["#",r=>esc(r.order||"—")],["Module",r=>esc(r.name)],["Questions",r=>DB.questions.filter(q=>q.moduleId===r.id).length]], sort:()=>modulesSorted()},
@@ -4161,7 +4846,11 @@ function renderObserve(){
   const stores = myStores(), drafts = myDrafts(), visits = {}, loose = [];
   drafts.forEach(r => r.visitId ? (visits[r.visitId] ||= []).push(r) : loose.push(r));
   const vlist = Object.entries(visits).map(([id, rs]) => ({id, rs, storeId:rs[0].storeId, storeName:rs[0].storeName, started:Math.min(...rs.map(r=>r.startedAt||0)), last:Math.max(...rs.map(r=>r.updatedAt||0))})).sort((a,b)=>b.last-a.last);
-  return `<div class="pagehead"><div><h1>My stores</h1><p>Start a visit at a store: every questionnaire assigned to you is available in it, store-level and individual. Answers save as you go; nothing is final until you submit.</p></div></div>
+  const hr = new Date().getHours(), hi = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening", first = String(S.me.name || "").split(" ")[0];
+  const mine = DB.reports.filter(r => r.status === "submitted" && r.observerId === S.me.obsId), m0 = new Date(); m0.setDate(1); m0.setHours(0,0,0,0);
+  const monthN = mine.filter(r => (r.submittedAt || 0) >= m0.getTime()).length, sc = mine.filter(r => r.pct != null), av = sc.length ? sc.reduce((a, r) => a + r.pct, 0) / sc.length : null;
+  return `<div class="pagehead"><div><h1>${hi}, ${esc(first)}</h1><p>Pick a store and start a visit. Answers save as you go; nothing is final until you submit.</p></div></div>
+  <div class="qstats" style="margin-bottom:18px"><div class="qstat"><div class="k">My stores</div><div class="v">${stores.length}</div></div><div class="qstat"><div class="k">Unfinished forms</div><div class="v">${drafts.length}</div></div><div class="qstat"><div class="k">Submitted this month</div><div class="v">${monthN}</div></div><div class="qstat"><div class="k">My average score</div><div class="v" style="color:var(--${rag(av) || "ink"})">${pctTxt(av)}</div></div></div>
   ${draftListHTML()}
   ${stores.length ? `<h3 style="margin:4px 0 10px">My stores</h3>` : ""}
   ${stores.length?`<div class="grid g3">${stores.map(s=>{ const n = qnsForObserver(byId("users", S.me.id) || S.me, s.clientId).length;
@@ -5050,11 +5739,11 @@ function renderReports(){
   <div class="filters"><select id="rfc"><option value="">All clients</option>${opt(clients,f.client)}</select><select id="rfs"><option value="">All stores</option>${opt(stores,f.store)}</select>
   ${isAdmin?`<select id="rfo"><option value="">All observers</option>${opt(obs,f.observer)}</select>`:""}</div>
   ${isAdmin ? "" : pendingHTML()}
-  ${isAdmin && rs.length ? `<div class="selbar"><label class="small" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="selAll"> Select all ${rs.length} shown</label><span class="small muted" id="selCount">0 selected</span><button class="btn danger sm" id="delSel" disabled>Delete selected</button></div>` : ""}
-  ${rs.length?`<table class="t"><thead><tr>${isAdmin?`<th style="width:34px"></th>`:""}<th>Date</th><th>Client / store</th><th>Staff observed</th>${isAdmin?"<th>Observer</th>":""}<th>Questionnaire</th><th>Score</th><th>Status</th></tr></thead><tbody>
+  ${isAdmin && rs.length ? `<div class="selbar"><label class="small" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="selAll"> Select all ${rs.length} shown</label><span class="small muted" id="selCount">0 selected</span><button class="btn danger sm" id="delSel" disabled>Delete selected</button><button class="btn ghost sm" id="cvOn" disabled>Show to client</button><button class="btn ghost sm" id="cvOff" disabled>Hide from client</button></div>` : ""}
+  ${rs.length?`<table class="t"><thead><tr>${isAdmin?`<th style="width:34px"></th>`:""}<th>Date</th><th>Client / store</th><th>Staff observed</th>${isAdmin?"<th>Observer</th>":""}<th>Questionnaire</th><th>Score</th><th>Status</th>${isAdmin?"<th>Client can see</th>":""}</tr></thead><tbody>
   ${rs.map(r=>{ const p = r.status==="submitted" ? r.pct : scoreItems(r.items).pct; return `<tr class="click" data-r="${esc(r.id)}">${isAdmin?`<td class="selcell"><input type="checkbox" class="rsel" value="${esc(r.id)}" aria-label="Select report"></td>`:""}<td data-l="Date">${fmtDate(r.submittedAt||r.updatedAt)}</td><td data-l="Client / store"><b>${esc(r.storeName)}</b><div class="small muted">${esc(r.clientName)}</div></td>
   <td data-l="Staff observed">${esc(r.staffName)}</td>${isAdmin?`<td data-l="Observer">${esc(r.observerName)}${obsStatus(r.observerId)?` <span class="pill ${obsStatus(r.observerId)==="deleted"?"low":"draft"}">${obsStatus(r.observerId)==="deleted"?"Former observer":"Disabled"}</span>`:""}</td>`:""}<td data-l="Questionnaire">${esc(r.questionnaireName)}</td>
-  <td data-l="Score"><span class="pill ${rag(p)}">${pctTxt(p)}</span></td><td data-l="Status">${r.status==="submitted"?`<span class="pill good">Submitted</span>`:formComplete(r)?`<span class="pill ok">Complete — not submitted</span>`:`<span class="pill draft">In progress</span>`}</td></tr>`; }).join("")}</tbody></table>`
+  <td data-l="Score"><span class="pill ${rag(p)}">${pctTxt(p)}</span></td><td data-l="Status">${r.status==="submitted"?`<span class="pill good">Submitted</span>`:formComplete(r)?`<span class="pill ok">Complete — not submitted</span>`:`<span class="pill draft">In progress</span>`}</td>${isAdmin?`<td data-l="Client can see">${r.status==="submitted"?cvSwitch(r):""}</td>`:""}</tr>`; }).join("")}</tbody></table>`
   : `<div class="card empty">No reports match.</div>`}`;
 }
 AFTER.reports = AFTER.myreports = () => {
@@ -5083,7 +5772,8 @@ AFTER.reports = AFTER.myreports = () => {
 };
 function renderReport(){
   const r = byId("reports", S.reportId); if (!r) return `<div class="empty">Report not found.</div>`;
-  const sc = scoreItems(r.items); const back = S.me.role==="admin" ? "reports" : "myreports";
+  if (S.me.role === "client" && !cliVisible(r)) return `<div class="empty">This report isn’t available.</div>`;
+  const sc = scoreItems(r.items); const back = S.me.role==="admin" ? "reports" : S.me.role==="client" ? "creports" : "myreports";
   const groups = {}; r.items.forEach(it => (groups[it.moduleName] ||= []).push(it));
   const blank = `<span class="ans">—</span>`;
   const ans = it => { const v = it.value;
@@ -5109,7 +5799,7 @@ function renderReport(){
     return `<b>${esc(v)}</b>`; };
   const tbl = it => { const rl = lines(it.rows), cols = lines(it.cols); const rows = tableValue(it).map((row,ri)=>({row,ri})).filter(x=>rl.length || x.row.some(c=>String(c).trim()));
     return rows.length ? `<div style="overflow-x:auto;margin-top:6px"><table class="t grid-in"><thead><tr>${rl.length?"<th></th>":""}${cols.map(c=>`<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(({row,ri})=>`<tr>${rl.length?`<th scope="row">${esc(rl[ri])}</th>`:""}${cols.map((c,ci)=>`<td data-l="${esc(c)}">${esc(row[ci]||"")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="small muted">No entries.</div>`; };
-  return `<div class="pagehead"><div><h1>${esc(r.storeName)}${r.staffName?" — "+esc(r.staffName):""}</h1><p>${esc(r.clientName)} · ${esc(r.questionnaireName)} · ${r.status==="submitted"?"Submitted "+fmtDT(r.submittedAt)+(r.submittedByAdmin?` by ${esc(r.submittedBy)} (admin) on behalf of ${esc(r.observerName)}`:"")+(r.editedAt?` · edited by ${esc(r.editedBy)} on ${fmtDT(r.editedAt)}`:""):"In progress"}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${S.me.role==="admin" && r.status==="submitted"?`<button class="btn" id="editRep">Edit report</button>`:""}${S.me.role==="admin"?`<button class="btn danger" id="delRep">Delete report</button>`:""}<button class="btn ghost" id="back">← Back</button></div></div>
+  return `<div class="pagehead"><div><h1>${esc(r.storeName)}${r.staffName?" — "+esc(r.staffName):""}</h1><p>${esc(r.clientName)} · ${esc(r.questionnaireName)} · ${r.status==="submitted"?"Submitted "+fmtDT(r.submittedAt)+(r.submittedByAdmin?` by ${esc(r.submittedBy)} (admin) on behalf of ${esc(r.observerName)}`:"")+(r.editedAt?` · edited by ${esc(r.editedBy)} on ${fmtDT(r.editedAt)}`:""):"In progress"}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${S.me.role==="admin" && r.status==="submitted"?`<button class="btn" id="editRep">Edit report</button>`:""}${S.me.role==="admin"?`${r.status==="submitted"?`<span class="small" style="display:inline-flex;gap:8px;align-items:center;margin-right:6px">Client can see ${cvSwitch(r)}</span>`:""}<button class="btn danger" id="delRep">Delete report</button>`:""}<button class="btn ghost" id="back">← Back</button></div></div>
   <div class="kpis"><div class="kpi"><div class="k">Overall score</div><div class="v" style="color:var(--${rag(sc.pct)||"ink"})">${pctTxt(sc.pct)}</div><div class="s">${sc.score} of ${sc.max} points</div></div>
   <div class="kpi"><div class="k">Observer</div><div class="v" style="font-size:20px">${esc(r.observerName)}</div></div>
   ${r.staffName?`<div class="kpi"><div class="k">Team member(s)</div><div class="v" style="font-size:20px">${esc(r.staffName)}</div><div class="s">${esc(r.staffRole||"")}</div></div>`:""}
@@ -5119,7 +5809,7 @@ function renderReport(){
   ${r.remarks?`<div class="card"><h3>Overall remarks</h3><p style="white-space:pre-wrap">${esc(r.remarks)}</p></div>`:""}`;
 }
 AFTER.report = () => {
-  $("#editRep") && ($("#editRep").onclick = () => { if (S.me.role !== "admin") return; S.editRid = S.reportId; go("form", {reportId:S.reportId}); }); $("#back")?.addEventListener("click", () => { const to = S.backTo; S.backTo = null; go(to === "visit" && S.visit ? "visit" : S.me.role==="admin"?"reports":"myreports"); });
+  $("#editRep") && ($("#editRep").onclick = () => { if (S.me.role !== "admin") return; S.editRid = S.reportId; go("form", {reportId:S.reportId}); }); $("#back")?.addEventListener("click", () => { const to = S.backTo; S.backTo = null; go(to === "visit" && S.visit ? "visit" : S.me.role==="admin"?"reports":S.me.role==="client"?"creports":"myreports"); });
   $("#delRep") && ($("#delRep").onclick = async () => { const r = byId("reports", S.reportId); if (!r || S.me.role !== "admin") return;
     if (!await confirmBox("Delete report", esc(`Delete this report?\n\n${r.storeName} · ${r.staffName||"Store level"} · ${r.questionnaireName} · by ${r.observerName} · ${fmtDate(r.submittedAt||r.updatedAt)}\n\nIt is removed from Reports, scorecards and the Excel export, and cannot be undone.`).replace(/\n/g,"<br>"), "Delete report")) return;
     try { await B.remove("reports", r.id); toast("Report deleted."); go("reports"); } catch(x){ toast("Delete failed: " + x.message, 5000); } }); };
@@ -5183,7 +5873,7 @@ async function exportExcel(rs){
 /* ---------- scorecards ---------- */
 function scData(withUnscored=false){
   const days = {all:0,"30":30,"90":90,"365":365}[S.scRange];
-  return DB.reports.filter(r => r.status==="submitted" && (withUnscored || r.pct != null) && (S.me.role==="admin" || r.observerId===S.me.obsId) && (!S.scClient || r.clientId===S.scClient) && (!S.scForm || r.questionnaireName===S.scForm) && (!days || r.submittedAt >= Date.now()-days*864e5));
+  return DB.reports.filter(r => r.status==="submitted" && (withUnscored || r.pct != null) && (S.me.role==="admin" || (S.me.role==="client" ? cliVisible(r) : r.observerId===S.me.obsId)) && (!S.scClient || r.clientId===S.scClient) && (!S.scForm || r.questionnaireName===S.scForm) && (!days || r.submittedAt >= Date.now()-days*864e5));
 }
 const avg = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : null;
 function aggModules(rs){ const t={}; rs.forEach(r=>Object.entries(scoreItems(r.items).mods).forEach(([k,m])=>{ t[k]=t[k]||{s:0,m:0}; t[k].s+=m.s; t[k].m+=m.m; })); return Object.entries(t).map(([k,m])=>[k, m.m?m.s/m.m*100:null]); }
@@ -5192,6 +5882,7 @@ function questionAvg(rs){ const t={}; rs.forEach(r=>r.items.forEach(it=>{ const 
 const personKey = r => normUser(r.staffName) + "|" + r.storeId;
 
 function renderDashboard(){
+  if (S.me.role === "client") S.scClient = S.me.clientId || "";
   const rs = scData(), rsAll = scData(true);
   const clients = [...new Map(DB.reports.filter(r=>r.status==="submitted").map(r=>[r.clientId,r.clientName])).entries()].sort((a,b)=>String(a[1]).localeCompare(b[1]));
   const forms = [...new Set(DB.reports.filter(r=>r.status==="submitted"&&(S.scMode==="person"||r.pct!=null)).map(r=>r.questionnaireName))].sort();
@@ -5373,7 +6064,7 @@ AFTER.settings = () => {
    IELTS APP — coaches, students, batches, course modules, mock tests,
    online submissions, marking, and uploads to Google Drive
    ===================================================================== */
-const roleLabel = r => ({admin:"Admin", observer:"Observer", coach:"Coach", student:"Student"})[r] || "Observer";
+const roleLabel = r => ({admin:"Admin", observer:"Observer", coach:"Coach", student:"Student", client:"Client"})[r] || "Observer";
 const isTeacher = () => S.me && (S.me.role === "admin" || S.me.role === "coach");
 const I_TRACKS = [["academic","Academic"],["general","General Training"],["both","Academic & General Training"]];
 const I_SEGS = [["listening","Listening"],["reading","Reading"],["writing","Writing"],["speaking","Speaking"]];
@@ -7119,6 +7810,7 @@ service cloud.firestore {
     function teacher() { return active() && (me().role in ['admin', 'coach'] || 'coach' in me().get('roles', [])); }      // IELTS staff
     function coach() { return active() && (me().role == 'coach' || 'coach' in me().get('roles', [])); }
     function student() { return active() && me().role == 'student'; }
+    function client() { return active() && me().role == 'client'; }
     function firstSetup() { return signedIn() && !exists(/databases/$(db)/documents/meta/setup); }
     function markingKeys() { return ['band', 'feedback', 'criteria', 'released', 'releasedAt', 'markedAt', 'markedBy', 'reveal', 'verified']; }
 
@@ -7144,19 +7836,36 @@ service cloud.firestore {
 
     // ---------- Observer app ----------
     match /reports/{id} {
-      allow read: if admin() || (active() && resource.data.observerId == me().obsId);
-      allow create: if admin() || (active() && request.resource.data.observerId == me().obsId);
+      allow read: if admin() || (active() && resource.data.observerId == me().obsId) || (client() && resource.data.clientId == me().clientId && resource.data.clientVisible == true);
+      allow create: if admin() || (staff() && request.resource.data.observerId == me().obsId);
       allow update: if admin() || (active() && resource.data.observerId == me().obsId && resource.data.status == 'draft');
       allow delete: if admin() || (active() && resource.data.observerId == me().obsId && resource.data.status == 'draft');
     }
     match /clientTypes/{id} { allow read: if staff(); allow write: if admin(); }
     match /locations/{id} { allow read: if staff(); allow write: if admin(); }
-    match /clients/{id} { allow read: if staff(); allow write: if admin(); }
-    match /stores/{id} { allow read: if staff(); allow write: if admin(); }
+    match /clients/{id} {
+      allow read: if staff() || (client() && id == me().clientId);
+      allow create, delete: if admin();
+      allow update: if admin() || (client() && id == me().clientId && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sopOn', 'sopUpdatedAt', 'sopUpdatedBy']) && request.resource.data.sopOn.hasOnly(resource.data.get('sopAvail', [])));
+    }
+    match /stores/{id} { allow read: if staff() || (client() && resource.data.clientId == me().clientId); allow write: if admin(); }
     match /modules/{id} { allow read: if staff(); allow write: if admin(); }
     match /questions/{id} { allow read: if staff(); allow write: if admin(); }
     match /questionnaires/{id} { allow read: if staff(); allow write: if admin(); }
     match /settings/{id} { allow read: if staff(); allow write: if admin(); }
+
+    // ---------- Store SOP library: admin manages; observers and coaches read (the app shows each store only the SOPs switched on for its client) ----------
+    // client logins: the SOP list (purpose only) and just the documents the admin has shared with their client
+    function sharedWithMe(fileId) { return fileId in get(/databases/$(db)/documents/clients/$(me().clientId)).data.get('sopShared', []); }
+    match /sops/{id} { allow read: if staff() || teacher() || client(); allow write: if admin(); }
+    match /sopFiles/{id} { allow read: if staff() || teacher() || (client() && sharedWithMe(id)); allow write: if admin(); }
+    match /sopStore/{id} { allow read: if staff() || teacher() || (client() && sharedWithMe(resource.data.fileId) && get(/databases/$(db)/documents/stores/$(resource.data.storeId)).data.clientId == me().clientId); allow write: if admin(); }
+    // footprint of every SOP change: written once, never edited or deleted
+    match /sopLog/{id} {
+      allow read: if admin() || (client() && resource.data.clientId == me().clientId);
+      allow create: if admin() || (client() && request.resource.data.clientId == me().clientId && request.resource.data.byRole == 'client');
+      allow update, delete: if false;
+    }
 
     // ---------- Attendance app ----------
     // anyone with the QR link can add one record with only these fields; staff can read; admin can delete
@@ -7299,7 +8008,7 @@ AFTER.isetup = () => {
 /* ---------- routing ---------- */
 const IVIEWS = { icoaches:renderICoaches, istuds:renderIStuds, istud:renderIStud, idecks:renderIDecks, ideck:renderIDeck, iprog:renderIProg, ipeople:renderIPeople, ibatches:renderIBatches, ibatch:renderIBatch, imodsA:renderIModsA, itestsA:renderITestsA, itedit:renderITEdit, isubs:renderISubs, imark:renderIMark,
   idocsA:renderIDocsA, isetup:renderISetup, imods:renderIMods, itests:renderITests, itake:renderITake, imyres:renderIMyRes, iresult:renderIResult, idocs:renderIDocs };
-const IVIEW_PARENT = {istud:"istuds", ideck:"idecks", ibatch:"ibatches", itedit:"itestsA", imark:"isubs", itake:"itests", iresult:"imyres"};
+const IVIEW_PARENT = {clientv:"clients", sop:"sops", sopedit:"sops", istud:"istuds", ideck:"idecks", ibatch:"ibatches", itedit:"itestsA", imark:"isubs", itake:"itests", iresult:"imyres"};
 const IKEEP = { itake: () => !!$("#itForm"), itedit: () => !!$("#edForm"), imark: () => !!$("#mkForm") && S.mkDirty };
 const IROLE = { icoaches:["admin"], istuds:["admin","coach"], istud:["admin","coach"], idecks:["admin","coach"], ideck:["admin","coach"], iprog:["admin","coach","student"], ipeople:["admin"], isetup:["admin"], ibatches:["admin","coach"], ibatch:["admin","coach"], imodsA:["admin","coach"], itestsA:["admin","coach"], itedit:["admin","coach"], isubs:["admin","coach"], imark:["admin","coach"], idocsA:["admin","coach"],
   imods:STUDENT_MODULES ? ["student"] : [], itests:["student"], imyres:["student"], iresult:["student"], idocs:["student"], itake:["student","admin","coach"] };
@@ -7308,6 +8017,17 @@ for (const k of Object.keys(IVIEWS)) { const fn = IVIEWS[k]; IVIEWS[k] = () => (
 /* ---------- boot ---------- */
 window.addEventListener("beforeunload", () => { if (dirty) flushDraft(); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && dirty) flushDraft(); });
+{ const _ar = AFTER.reports;
+  AFTER.reports = () => { _ar && _ar(); if (S.me?.role !== "admin") return; bindClientVisible();
+    const sel = () => [...document.querySelectorAll(".rsel")].filter(b => b.checked).map(b => b.value);
+    const upd = () => { const n = sel().length; ["#cvOn", "#cvOff"].forEach(k => { const b = $(k); if (b) b.disabled = !n; }); };
+    document.querySelectorAll(".rsel, #selAll").forEach(b => b.addEventListener("change", upd));
+    const bulk = on => async () => { const ids = sel(); if (!ids.length) return; try { const n = await setClientVisible(ids, on); toast(`${n} report(s) ${on ? "now visible to the client" : "hidden from the client"}`); } catch(e){ toast(e.message || String(e)); } };
+    $("#cvOn") && ($("#cvOn").onclick = bulk(true)); $("#cvOff") && ($("#cvOff").onclick = bulk(false)); };
+  const _rp = AFTER.report;
+  AFTER.report = () => { _rp && _rp(); if (S.me?.role === "admin") bindClientVisible(); };
+}
+
 (async function boot(){
   S.attendId = new URLSearchParams(location.search).get("attend") || "";
   try { B = FIREBASE_CONFIG ? await FirebaseBackend(FIREBASE_CONFIG) : LocalBackend(); }
@@ -7316,8 +8036,8 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   await B.start((me, msg) => {
     if (me && xRoles(me).length) me.baseRole = me.role;
     S.me = me; S.loginMsg = msg || ""; if (me && hasRole(me, "coach")) coachSessionStart(me);
-    if (me) { B.subscribe(me, () => { if (me.role === "admin") tagLibraryRoles(); if (!isIeltsRole(me)) { convertNatraj(); syncDrafts(); } if (me.role === "admin" || hasRole(me, "coach")) autoMarkAll(); render(); });
-      S.view = me.role === "admin" ? "dashboard" : me.role === "coach" ? "iprog" : me.role === "student" ? "iprog" : "observe"; S.formReady = false;
+    if (me) { B.subscribe(me, () => { if (me.role === "admin") tagLibraryRoles(); if (!isIeltsRole(me) && me.role !== "client") { convertNatraj(); syncDrafts(); } if (me.role === "admin" || hasRole(me, "coach")) autoMarkAll(); render(); });
+      S.view = me.role === "admin" ? "dashboard" : me.role === "client" ? "chome" : me.role === "coach" ? "iprog" : me.role === "student" ? "iprog" : "observe"; S.formReady = false;
       if (new URLSearchParams(location.search).has("clock")) { if (me.role === "admin") S.view = "tatt"; else if (allRoles(me).includes("observer")) S.view = "tclock"; } }
     else { S.view = null; ALLCOLS.forEach(c => DB[c] = []); }
     render();
