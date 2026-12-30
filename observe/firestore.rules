@@ -1,0 +1,168 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function hasProfile() { return signedIn() && exists(/databases/$(db)/documents/users/$(request.auth.uid)); }
+    function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
+    function active() { return hasProfile() && me().active == true; }
+    function admin() { return active() && me().role == 'admin'; }
+    function staff() { return active() && (me().role in ['admin', 'observer'] || 'observer' in me().get('roles', [])); }   // observation & attendance apps
+    function teacher() { return active() && (me().role in ['admin', 'coach'] || 'coach' in me().get('roles', [])); }      // IELTS staff
+    function coach() { return active() && (me().role == 'coach' || 'coach' in me().get('roles', [])); }
+    function student() { return active() && me().role == 'student'; }
+    function client() { return active() && me().role == 'client'; }
+    function firstSetup() { return signedIn() && !exists(/databases/$(db)/documents/meta/setup); }
+    function markingKeys() { return ['band', 'feedback', 'criteria', 'released', 'releasedAt', 'markedAt', 'markedBy', 'reveal', 'verified']; }
+
+    // username -> sign-in lookup (no passwords are stored here)
+    match /logins/{username} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if admin() || firstSetup();
+    }
+    match /meta/setup {
+      allow get: if true;
+      allow create: if firstSetup();
+      allow update, delete: if false;
+    }
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || staff() || (coach() && resource.data.role == 'student'));
+      allow create: if admin() || (firstSetup() && request.auth.uid == uid && request.resource.data.role == 'admin');
+      allow update: if admin()
+        || (active() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','email','phone','updatedAt','pwChangedAt','pwChangedBy']))
+        || (coach() && resource.data.role == 'student' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['batchIds', 'updatedAt']));
+      allow delete: if admin();
+    }
+
+    // ---------- Observer app ----------
+    match /reports/{id} {
+      allow read: if admin() || (active() && resource.data.observerId == me().obsId) || (client() && resource.data.clientId == me().clientId && resource.data.clientVisible == true);
+      allow create: if admin() || (staff() && request.resource.data.observerId == me().obsId);
+      allow update: if admin() || (active() && resource.data.observerId == me().obsId && resource.data.status == 'draft');
+      allow delete: if admin() || (active() && resource.data.observerId == me().obsId && resource.data.status == 'draft');
+    }
+    match /clientTypes/{id} { allow read: if staff(); allow write: if admin(); }
+    match /locations/{id} { allow read: if staff(); allow write: if admin(); }
+    match /clients/{id} {
+      allow read: if staff() || (client() && id == me().clientId);
+      allow create, delete: if admin();
+      allow update: if admin() || (client() && id == me().clientId && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sopOn', 'sopUpdatedAt', 'sopUpdatedBy']) && request.resource.data.sopOn.hasOnly(resource.data.get('sopAvail', [])));
+    }
+    match /stores/{id} { allow read: if staff() || (client() && resource.data.clientId == me().clientId); allow write: if admin(); }
+    match /modules/{id} { allow read: if staff(); allow write: if admin(); }
+    match /questions/{id} { allow read: if staff(); allow write: if admin(); }
+    match /questionnaires/{id} { allow read: if staff(); allow write: if admin(); }
+    match /settings/{id} { allow read: if staff(); allow write: if admin(); }
+
+    // ---------- Store SOP library: admin manages; observers and coaches read (the app shows each store only the SOPs switched on for its client) ----------
+    // client logins: the SOP list (purpose only) and just the documents the admin has shared with their client
+    function sharedWithMe(fileId) { return fileId in get(/databases/$(db)/documents/clients/$(me().clientId)).data.get('sopShared', []); }
+    match /sops/{id} { allow read: if staff() || teacher() || client(); allow write: if admin(); }
+    match /sopFiles/{id} { allow read: if staff() || teacher() || (client() && sharedWithMe(id)); allow write: if admin(); }
+    match /sopStore/{id} { allow read: if staff() || teacher() || (client() && sharedWithMe(resource.data.fileId) && get(/databases/$(db)/documents/stores/$(resource.data.storeId)).data.clientId == me().clientId); allow write: if admin(); }
+    // footprint of every SOP change: written once, never edited or deleted
+    match /sopLog/{id} {
+      allow read: if admin() || (client() && resource.data.clientId == me().clientId);
+      allow create: if admin() || (client() && request.resource.data.clientId == me().clientId && request.resource.data.byRole == 'client');
+      allow update, delete: if false;
+    }
+
+    // ---------- Attendance app ----------
+    // anyone with the QR link can add one record with only these fields; staff can read; admin can delete
+    match /attendance/{id} {
+      function txt(f, n) { return request.resource.data[f] is string && request.resource.data[f].size() > 0 && request.resource.data[f].size() <= n; }
+      allow create: if request.resource.data.keys().hasOnly(['date','name','clientName','trainerName','program','location','designation','at','createdAt','serverAt'])
+        && request.resource.data.serverAt == request.time
+        && txt('date', 10) && txt('name', 100) && txt('clientName', 100) && txt('trainerName', 100) && txt('program', 120) && txt('location', 100) && txt('designation', 80);
+      allow read: if staff();
+      allow update: if false;
+      allow delete: if admin();
+    }
+
+    // ---------- Trainer attendance ----------
+    // trainerState/{pid}: the trainer's agreement and which login is open. A new login is only possible once the previous one is closed.
+    match /trainerState/{pid} {
+      function mine() { return staff() && me().obsId == pid; }
+      function closed(sid) { return !existsAfter(/databases/$(db)/documents/trainerSessions/$(sid)) || getAfter(/databases/$(db)/documents/trainerSessions/$(sid)).data.outAt != null; }
+      allow read: if admin() || mine();
+      allow create: if mine() && request.resource.data.keys().hasOnly(['consentAt', 'openId', 'updatedAt']);
+      allow update: if mine() && request.resource.data.keys().hasOnly(['consentAt', 'openId', 'updatedAt'])
+        && (request.resource.data.get('openId', '') == resource.data.get('openId', '') || resource.data.get('openId', '') == '' || closed(resource.data.openId));
+      allow delete: if admin();
+    }
+    // login and logout times come from the database's own clock; an open login ends at midnight India time
+    match /trainerSessions/{id} {
+      function own() { return staff() && resource.data.pid == me().obsId; }
+      function place(p) { return p == null || (p.lat is number && p.lng is number); }
+      function midnight() { return request.time.toMillis() + 86400000 - ((request.time.toMillis() + 19800000) % 86400000); }
+      allow get: if staff() && resource == null;
+      allow read: if admin() || own();
+      allow create: if staff() && request.resource.data.pid == me().obsId && request.resource.data.uid == request.auth.uid && request.resource.data.name == me().name
+        && request.resource.data.keys().hasOnly(['pid', 'uid', 'name', 'storeId', 'storeName', 'clientId', 'clientName', 'site', 'inAt', 'endMs', 'inLoc', 'inWhy', 'outAt', 'outLoc', 'outWhy', 'autoOut'])
+        && request.resource.data.inAt == request.time && request.resource.data.endMs == midnight()
+        && request.resource.data.outAt == null && request.resource.data.outLoc == null && request.resource.data.autoOut == false
+        && place(request.resource.data.inLoc)
+        && request.resource.data.site == get(/databases/$(db)/documents/stores/$(request.resource.data.storeId)).data.get('geo', null)
+        && getAfter(/databases/$(db)/documents/trainerState/$(me().obsId)).data.openId == id;
+      allow update: if admin() || (own() && resource.data.outAt == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['outAt', 'outLoc', 'outWhy', 'autoOut'])
+        && ((request.resource.data.outAt == request.time && request.resource.data.autoOut == false && place(request.resource.data.outLoc) && request.time.toMillis() < resource.data.endMs)
+          || (request.resource.data.outAt.toMillis() == resource.data.endMs && request.resource.data.autoOut == true && request.resource.data.outLoc == null && request.time.toMillis() >= resource.data.endMs)));
+      allow delete: if admin();
+    }
+
+    // ---------- Website feedback (www.elearnersforum.com → Testimonials → Share your feedback) ----------
+    // anyone can send feedback; it arrives hidden. Visitors can read only feedback the admin has chosen to show.
+    match /siteFeedback/{id} {
+      function fbt(f, lo, hi) { return request.resource.data[f] is string && request.resource.data[f].size() >= lo && request.resource.data[f].size() <= hi; }
+      allow create: if request.resource.data.keys().hasOnly(['name','program','role','org','text','rating','consent','show','createdAt'])
+        && fbt('name', 1, 80) && fbt('program', 1, 120) && fbt('role', 0, 80) && fbt('org', 0, 100) && fbt('text', 20, 1200)
+        && request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && request.resource.data.consent == true && request.resource.data.show == false && request.resource.data.createdAt is timestamp;
+      allow read: if resource.data.show == true || admin();
+      allow update, delete: if admin();
+    }
+
+    // ---------- IELTS app ----------
+    match /ieltsConfig/{id} { allow read: if active(); allow write: if admin(); }
+    match /ieltsModules/{id} { allow read: if active(); allow write: if teacher(); }
+    match /ieltsTests/{id} { allow read: if active(); allow write: if teacher(); }
+    match /ieltsKeys/{id} { allow read, write: if teacher(); }
+    match /ieltsKeyHash/{id} { allow read: if active(); allow write: if teacher(); }
+    match /ieltsBatches/{id} { allow read, write: if teacher(); }
+    match /ieltsDecks/{id} {
+      allow read: if teacher();
+      allow create, delete: if admin();
+      allow update: if admin() || (coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden', 'updatedAt', 'updatedBy']));
+    }
+    match /ieltsDeckSlides/{id} { allow read: if teacher(); allow write: if admin(); }
+    match /ieltsSessions/{id} {
+      allow read: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if coach() && request.resource.data.uid == request.auth.uid;
+      allow update: if coach() && resource.data.uid == request.auth.uid && request.resource.data.uid == resource.data.uid;
+      allow delete: if admin();
+    }
+    match /ieltsSubmissions/{id} {
+      allow read: if teacher() || (student() && resource.data.studentPid == me().obsId);
+      allow create: if student() && request.resource.data.studentPid == me().obsId && request.resource.data.status == 'draft' && !request.resource.data.keys().hasAny(markingKeys());
+      allow update: if teacher() || (student() && resource.data.studentPid == me().obsId && resource.data.status == 'draft'
+        && request.resource.data.studentPid == resource.data.studentPid && request.resource.data.status in ['draft', 'submitted']
+        && !request.resource.data.keys().hasAny(markingKeys()));
+      allow delete: if admin();
+    }
+    match /ieltsViews/{id} {
+      allow read: if teacher() || (student() && resource.data.studentPid == me().obsId);
+      allow create, update: if student() && request.resource.data.studentPid == me().obsId && id == me().obsId + '_' + request.resource.data.moduleId;
+      allow delete: if admin();
+    }
+    match /ieltsCards/{id} {
+      allow read: if teacher() || (student() && resource.data.studentPid == me().obsId);
+      allow write: if teacher();
+    }
+    match /ieltsUploads/{id} {
+      allow read: if teacher() || (student() && resource.data.studentPid == me().obsId);
+      allow create: if student() && request.resource.data.studentPid == me().obsId;
+      allow update, delete: if teacher();
+    }
+  }
+}
