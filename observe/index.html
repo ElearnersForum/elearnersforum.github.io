@@ -446,7 +446,7 @@ nav.tabs.side{transition:transform .2s ease}
 .ta-hero.ta-left{align-items:flex-start}.ta-hero h1{font-size:21px;margin:0;color:#fff}.ta-hero.ta-left h1{font-size:25px;line-height:1.2}.ta-hero p{margin:8px 0 0;color:#dbe5fb;font-size:15px}
 .ta-hi{align-self:stretch;display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:14px;color:#dbe5fb}.ta-hi span{white-space:nowrap}
 .ta-sum{font-size:38px;font-weight:700;margin-top:8px;line-height:1.1}
-.ta-ring{position:relative;width:212px;height:212px;margin-top:20px;padding:0;border:0;background:transparent;border-radius:50%;cursor:pointer}.ta-ring:disabled{cursor:default}
+.ta-ring{position:relative;width:212px;height:212px;margin-top:20px;padding:0;border:0;background:transparent;border-radius:50%;cursor:pointer}.ta-ring:disabled{cursor:default}.ta[data-m=ready] .ta-ring:disabled .ta-face{background:#3a4a72;color:#dbe5fb}
 .ta-ring svg{position:absolute;inset:0;transform:rotate(-90deg)}.ta-ring circle{fill:none;stroke:rgba(255,255,255,.2);stroke-width:8}.ta-ring .arc{stroke:#fff;stroke-linecap:round;stroke-dasharray:616;stroke-dashoffset:616;transition:stroke-dashoffset .5s linear}
 .ta[data-m=done] .ta-ring .arc{stroke:#86efac}
 .ta-face{position:absolute;inset:16px;border-radius:50%;background:#2563eb;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;transition:background-color .5s}
@@ -462,6 +462,12 @@ nav.tabs.side{transition:transform .2s ease}
 .ta-pair{display:flex;gap:10px}.ta-pair>div{flex:1;padding:11px 14px;border-radius:14px;background:#f0f5fe}.ta-pair span{display:block;font-size:13px;color:var(--muted)}.ta-pair b{font-size:17px}
 .ta-tabs{display:flex;background:#fff;border-top:1px solid var(--line);padding:6px 14px}.ta-tabs button{flex:1;min-height:48px;border:0;background:transparent;font-size:14px;font-weight:700;color:var(--muted);cursor:pointer;border-radius:12px}.ta-tabs button.on{color:#1d4ed8;background:#eaf1fe}
 .ta-add{min-height:46px;border:1.5px solid #2563eb;border-radius:14px;background:#fff;color:#1d4ed8;font-size:15px;font-weight:700;cursor:pointer}
+.ta-day .ta-line{align-items:stretch;gap:9px;padding-top:12px}.ta-line+.ta-line{margin-top:12px;border-top:1px solid #d6e2f5}.ta-lh{display:flex;justify-content:space-between;gap:12px}.ta-lh b{display:block;font-size:15px}.ta-lh span{color:var(--muted)}.ta-lh em{font-style:normal;font-weight:700;white-space:nowrap}
+.ta-io{display:flex;gap:8px}.ta-io>div{flex:1;background:#fff;border-radius:11px;padding:8px 12px}.ta-io span{display:block;font-size:12.5px;color:var(--muted)}.ta-io b{font-size:15.5px}.ta-dh{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.ta-dh h3{margin:0}.ta-dh span{font-weight:700;font-size:14px;white-space:nowrap}
+.ta-hist{display:flex;flex-direction:column;gap:12px;padding-top:6px}.ta-hist h3{margin:0}.ta-mon{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:14px;padding:4px}.ta-mon button{width:44px;height:44px;border:0;border-radius:11px;background:#eaf1fe;color:#1d4ed8;font-size:24px;line-height:1;cursor:pointer}.ta-mon button:disabled{opacity:.35;cursor:default}
+.ta-tot{display:flex;gap:8px}.ta-tot>div{flex:1 1 0;padding:10px 12px;border-radius:14px;background:#f0f5fe}.ta-tot>div:last-child{flex:1.7 1 0}.ta-tot b{display:block;font-size:17px;white-space:nowrap}.ta-tot span{font-size:12.5px;color:var(--muted)}
+.ta-hd{border-top:1px solid var(--line);padding-top:10px}.ta-hd h4{margin:0;font-size:13.5px;color:var(--muted)}.ta-hr{display:flex;justify-content:space-between;gap:12px;padding:7px 0;font-size:14px}.ta-hr b{display:block}.ta-hr span{display:block;color:var(--muted)}.ta-hr .tm{color:var(--ink);font-weight:600}.ta-hr .pill{display:inline-block}.ta-hr em{font-style:normal;font-weight:700;white-space:nowrap}
+.ta-disc{display:flex;gap:10px;margin:0;padding:12px 14px;border:1px solid #bcd0f5;border-radius:14px;font-size:13.5px;line-height:1.5;color:var(--ink)}.ta-disc svg{flex:none;color:#1d4ed8;margin-top:1px}
 .ta-facts{margin:0}.ta-facts dt{font-size:13px;color:var(--muted)}.ta-facts dd{margin:2px 0 14px;font-size:16px;font-weight:600}
 .ta-btn{min-height:54px;border:0;border-radius:16px;background:#2563eb;color:#fff;font-size:17px;font-weight:700;cursor:pointer}.ta-btn:disabled{opacity:.6}.ta-note{margin:0;text-align:center;font-size:13px;color:var(--muted)}
 .ta-bars{display:flex;gap:7px;align-items:flex-end;height:184px}.ta-bars button{flex:1;height:100%;padding:0;border:0;background:transparent;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#0b1e5b;cursor:pointer}.ta-bars span{width:100%;border-radius:9px;background:#c9dafa}.ta-bars button[aria-pressed=true] span{background:#2563eb}
@@ -5183,7 +5189,7 @@ function taCheck(s, k){ // k = "in" or "out": what the record says about where t
   if (k === "out" && (!s.outAt || taAuto(s))) return {txt:"", bad:false};
   const loc = s[k+"Loc"]; if (!loc) return s[k+"Edited"] ? {txt:"Set by admin", bad:false} : {txt: s[k+"Why"] === "denied" ? "Location not shared" : "Location not found", bad:true};
   const d = taDist(loc, taSite(s)), rough = taRough(loc), near = rough ? ` (GPS accurate only to ${taDistTxt(loc.acc)})` : "";
-  if (d == null) return {txt:"Site location not set" + near, bad:rough, loc};
+  if (d == null) return {txt:"Site location not set" + near, bad:false, loc}; // the 50 m check applies only where the client location is defined
   return {txt: taDistTxt(d) + " from site" + near, bad: rough || d > taRadius(), loc, d};
 }
 const taBad = s => !s.okAt && (taCheck(s,"in").bad || taCheck(s,"out").bad);
@@ -5194,14 +5200,14 @@ function parseGeo(raw){
   const N = "(-?\\d{1,3}(?:\\.\\d+)?)", m = t.match(new RegExp("!3d" + N + "!4d" + N)) || t.match(new RegExp("[?&](?:q|query|ll|destination)=" + N + "\\s*,\\s*" + N)) || t.match(new RegExp("@" + N + "," + N)) || t.match(new RegExp("^\\(?" + N + "\\s*,\\s*" + N + "\\)?$"));
   if (!m) return null; const lat = +m[1], lng = +m[2]; return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? {lat, lng} : null;
 }
-function taLocate(){ // keeps reading the GPS until it is accurate enough, then switches it off
+function taLocate(strict = true){ // strict: the site has a map location, so wait for a reading within 50 m; keeps reading the GPS until it is accurate enough, then switches it off
   return new Promise(res => { const g = navigator.geolocation; if (!g) return res({loc:null, why:"unavailable"});
     let best = null, id = null, done = false, soon = 0, end = 0;
     const stop = why => { if (done) return; done = true; if (id != null) g.clearWatch(id); clearTimeout(soon); clearTimeout(end); res({loc:best, why:best ? "" : why}); };
-    soon = setTimeout(() => { if (best && !taRough(best)) stop(""); }, 8000); end = setTimeout(() => stop("unavailable"), 25000);
+    soon = setTimeout(() => { if (best && (!strict || !taRough(best))) stop(""); }, 8000); end = setTimeout(() => stop("unavailable"), 25000);
     const t0 = Date.now();
     id = g.watchPosition(p => { const l = {lat:+p.coords.latitude.toFixed(6), lng:+p.coords.longitude.toFixed(6), acc:Math.round(p.coords.accuracy || 0)};
-        if (!best || l.acc < best.acc) best = l; if (best.acc <= 20 || (!taRough(best) && Date.now() - t0 > 8000)) stop(""); },
+        if (!best || l.acc < best.acc) best = l; if (best.acc <= 20 || ((!strict || !taRough(best)) && Date.now() - t0 > 8000)) stop(""); },
       e => { if (e.code === 1) { best = null; stop("denied"); } }, {enableHighAccuracy:true, timeout:20000, maximumAge:0});
     if (done) g.clearWatch(id); });
 }
@@ -5232,9 +5238,11 @@ async function taMap(host, site, loc, bad){
 }
 
 /* ---------- trainer's page ---------- */
-const TA = () => S.ta ||= {tab:"today", site:"", busy:"", again:false, day:""};
+const TA = () => S.ta ||= {tab:"today", client:"", site:"", busy:"", again:false, day:""};
 const taOpen = () => taMine().find(s => !taOutMs(s));
-const taSites = () => { const mine = myStores(); return mine.length ? mine : [...DB.stores].sort(sortName); };
+// the trainer picks the client first, then the store: every client is listed, not only the assigned ones
+const taClients = () => [...DB.clients].sort(sortName);
+const taSites = cid => DB.stores.filter(x => x.clientId === cid).sort(sortName);
 const siteTxt = s => [s.clientName, s.storeName].filter(Boolean).join(", ");
 const storeTxt = st => [byId("clients", st.clientId)?.name, st.name].filter(Boolean).join(", ");
 const taMode = () => { const t = TA(); if (t.busy) return "finding"; if (taOpen()) return "in"; const l = taMine()[0]; return l && taDayOf(l) === taIso(Date.now()) && !t.again ? "done" : "ready"; };
@@ -5249,50 +5257,61 @@ function renderTClock(){
   if (S.taOff) return taRulesOff();
   if (!S.taReady) return `<div class="card empty">Loading…</div>`;
   const t = TA(), st = DB.trainerState.find(x => x.id === S.me.obsId);
-  if (!st?.consentAt) return `<div class="ta" data-m="ready"><div class="ta-hero ta-left"><h1>Location saved only at login and logout</h1><p>You are not tracked during the day.</p></div>
-    <div class="ta-sheet"><dl class="ta-facts"><dt>What is saved</dt><dd>Time, location and client site</dd><dt>Why</dt><dd>To confirm you were at the client site</dd><dt>Who can see it</dt><dd>You and the ElearnersForum admin</dd></dl>
-    <button type="button" class="ta-btn" id="taAgree">I agree, continue</button><p class="ta-note">Your phone will ask you to allow location when you tap Login.</p></div></div>`;
-  const tabs = `<nav class="ta-tabs" aria-label="Attendance"><button type="button" data-tat="today" class="${t.tab==="today"?"on":""}">Today</button><button type="button" data-tat="days" class="${t.tab==="days"?"on":""}">My days</button></nav>`;
-  if (t.tab === "days") return `<div class="ta" data-m="ready">${taDays()}${tabs}</div>`;
-  const m = taMode(), open = taOpen(), last = open || (m === "done" ? taMine()[0] : null), sites = taSites();
-  if (!sites.some(x => x.id === t.site)) t.site = sites[0]?.id || "";
+  if (!st?.consentAt) return `<div class="ta" data-m="ready"><div class="ta-hero ta-left"><h1>Location is needed to mark your attendance</h1><p>It is read only when you tap Login and Logout.</p></div>
+    <div class="ta-sheet"><dl class="ta-facts"><dt>What is saved</dt><dd>Time, location and client site</dd><dt>Why</dt><dd>To confirm you were at the client site</dd><dt>Who can see it</dt><dd>You and the ElearnersForum admin</dd><dt>Between login and logout</dt><dd>Your activity and movement are not tracked</dd></dl>
+    <button type="button" class="ta-btn" id="taAgree">I agree, continue</button><p class="ta-note">Please keep location switched on. Without it, login and logout cannot be saved.</p></div></div>`;
+  const m = taMode(), open = taOpen(), last = open || (m === "done" ? taMine()[0] : null), clients = taClients();
+  if (!clients.some(x => x.id === t.client)) t.client = clients.length === 1 ? clients[0].id : "";
+  const sites = taSites(t.client); if (!sites.some(x => x.id === t.site)) t.site = sites.length === 1 ? sites[0].id : "";
   const site = byId("stores", t.site), h = +new Date().toLocaleString("en-GB", {timeZone:TA_TZ, hour:"2-digit", hour12:false}) % 24, today = taIso(Date.now());
-  const total = taMine().filter(s => taDayOf(s) === today).reduce((a,s) => a + taLen(s), 0), n = taMine().filter(s => taDayOf(s) === today).length;
+  const total = taMine().filter(s => taDayOf(s) === today).reduce((a,s) => a + taLen(s), 0);
   const face = {ready:["Tap to","Login",`<span data-taclock></span>`], finding:["Finding","Location","Please wait"], in:["Logged in",`<span data-tatimer></span>`,"Tap to log out"], done:["Day so far",taHm(total).replace(" h ","h ").replace(" min","m"),"Log in at another site"]}[m];
-  const c = last && taCheck(last,"in"), o = last && taCheck(last,"out");
-  const status = {ready: site ? "Ready when you reach the site" : "", finding:"Checking where you are", in:"Login saved. Location is off now", done: last && taAuto(last) ? "Logged out automatically at midnight" : "Login and logout saved"}[m];
-  const place = m === "in" || m === "done" ? `<div class="ta-site">${esc(siteTxt(last))}</div>${m === "in" ? `<p class="small muted" style="margin:0">Going to another site? Log out here first.</p>` : n > 1 ? `<p class="small muted" style="margin:0">${n} sites today. This is the last one.</p>` : ""}`
-    : m === "finding" ? `<div class="ta-site">${esc(open ? siteTxt(open) : site ? storeTxt(site) : "")}</div>`
-    : sites.length > 6 ? `<label class="f" for="taSel" style="margin:0">Client site</label><select id="taSel">${sites.map(x => `<option value="${esc(x.id)}" ${x.id===t.site?"selected":""}>${esc(storeTxt(x))}</option>`).join("")}</select>`
-    : `<div class="ta-chips" role="group" aria-label="Client site">${sites.map(x => `<button type="button" data-tas="${esc(x.id)}" aria-pressed="${x.id===t.site}">${esc(storeTxt(x))}</button>`).join("")}</div>`;
-  const cap = last ? [c.loc && c.d != null ? `Login ${c.txt}` : `Login: ${c.txt}`, o.txt ? (o.d != null ? `logout ${o.txt}` : `logout: ${o.txt.toLowerCase()}`) : ""].filter(Boolean).join(", ") : site?.geo ? `Site area: ${taRadius()} m` : "Map location not added for this site yet";
+  const status = {ready: site ? "Ready when you reach the site" : !t.client ? "Choose the client below" : sites.length ? "Choose the store below" : "", finding:"Checking where you are", in:"Login saved. Location is off now", done: last && taAuto(last) ? "Logged out automatically at midnight" : "Login and logout saved"}[m];
+  const place = m === "done" ? "" : m === "in" ? `<div><div class="ta-site">${esc(taPlace(last).join(", "))}</div><p class="small muted" style="margin:4px 0 0">Going to another site? Log out here first.</p></div>`
+    : m === "finding" ? `<div class="ta-site">${esc((open ? taPlace(open) : site ? taPlace({clientName:byId("clients", site.clientId)?.name, storeName:site.name}) : []).join(", "))}</div>`
+    : `<div><label class="f" for="taCli" style="margin:0 0 6px">Client</label><select id="taCli"><option value="">Choose client</option>${clients.map(x => `<option value="${esc(x.id)}" ${x.id===t.client?"selected":""}>${esc(x.name)}</option>`).join("")}</select></div>${!t.client ? "" : !sites.length ? `<p class="small muted" style="margin:0">No store is added for this client yet. Please ask your admin to add it.</p>`
+      : sites.length > 8 ? `<div><label class="f" for="taSel" style="margin:0 0 6px">Store</label><select id="taSel"><option value="">Choose store</option>${sites.map(x => `<option value="${esc(x.id)}" ${x.id===t.site?"selected":""}>${esc(x.name)}</option>`).join("")}</select></div>`
+      : `<div><div class="f" id="taStL" style="font-weight:700;margin:0 0 8px">Store</div><div class="ta-chips" role="group" aria-labelledby="taStL">${sites.map(x => `<button type="button" data-tas="${esc(x.id)}" aria-pressed="${x.id===t.site}">${esc(x.name)}</button>`).join("")}</div></div>`}`;
+  const mineToday = taMine().filter(x => taDayOf(x) === today).reverse(), geo = last ? taSite(last) || last.inLoc : site?.geo;
   return `<div class="ta" data-m="${m}"><div class="ta-hero"><div class="ta-hi"><h1>${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}, ${esc(String(S.me.name||"").split(" ")[0])}</h1><span>${taDate(today)}</span></div>
     <button type="button" class="ta-ring" id="taMain" ${m==="finding" || (m==="ready" && !site) ? "disabled" : ""}><svg viewBox="0 0 212 212" aria-hidden="true"><circle cx="106" cy="106" r="98"/><circle class="arc" cx="106" cy="106" r="98" data-taarc/></svg><span class="ta-face"><i>${face[0]}</i><b>${face[1]}</b><em>${face[2]}</em></span></button>
     <div class="ta-status" aria-live="polite">${status}</div></div>
-    <div class="ta-sheet">${sites.length ? place : `<div class="empty">No client sites are set up yet. Please contact your admin.</div>`}
-    <div class="ta-map"><div id="taMap"></div><p>${esc(cap)}</p></div>
-    <div class="ta-pair"><div><span>Login</span><b>${last ? taTime(taMs(last.inAt)) : "Not yet"}</b></div><div><span>Logout</span><b>${last && taOutMs(last) ? taOutTxt(last) : "Not yet"}</b></div></div>${taApp() ? "" : `<button type="button" class="ta-add" id="taAdd">Add to phone</button>`}</div>${tabs}</div>`;
+    <div class="ta-sheet">${clients.length || last ? place : `<div class="empty">No clients are set up yet. Please contact your admin.</div>`}
+    ${geo ? `<div class="ta-map"><div id="taMap"></div></div>` : ""}
+    <div class="ta-day"><div class="ta-dh"><h3>Today</h3>${mineToday.length ? `<span>${taHm(mineToday.reduce((a,x) => a + taLen(x), 0))}</span>` : ""}</div>${mineToday.length ? mineToday.map(taLine).join("") : `<p class="small muted" style="margin:6px 0 0">No login yet today.</p>`}</div>
+    <p class="ta-disc">${taPinSvg}<span><b>Location must be switched on to log in and log out.</b> It is read only at those two moments. Your activity and movement are not tracked after login or logout.</span></p>
+    ${taHistory()}${taApp() ? "" : `<button type="button" class="ta-add" id="taAdd">Add to phone</button>`}</div></div>`;
 }
 const taApp = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-function taDays(){
-  const t = TA(), today = Date.now(), days = [6,5,4,3,2,1,0].map(i => taIso(today - i*TA_DAY)), by = d => taMine().filter(s => taDayOf(s) === d).reverse();
-  const len = days.map(d => by(d).reduce((a,s) => a + taLen(s), 0)), max = Math.max(...len, 36e5), sum = len.reduce((a,b) => a+b, 0); if (!days.includes(t.day)) t.day = days[6];
-  const list = by(t.day);
-  return `<div class="ta-hero ta-left"><h1>Last 7 days</h1><div class="ta-sum">${taHm(sum)}</div><p>${len.filter(Boolean).length} day(s) with attendance</p></div>
-    <div class="ta-sheet"><div class="ta-bars">${days.map((d,i) => `<button type="button" data-tad="${d}" aria-pressed="${d===t.day}" aria-label="${taDate(d)}, ${taHm(len[i])}"><span style="height:${Math.max(4, Math.round(len[i]/max*150))}px"></span>${taDate(d,{weekday:"short"})}</button>`).join("")}</div>
-    <div class="ta-day"><h3>${taDate(t.day,{weekday:"long", day:"numeric", month:"long"})}</h3>${list.length ? list.map(s => `<div class="ta-line"><b>${esc(siteTxt(s))}</b><span>${taTime(taMs(s.inAt))} to ${taOutMs(s) ? taOutTxt(s) : "now"} · ${taHm(taLen(s))}</span>${taAuto(s) ? `<span class="pill ok">Auto logout</span>` : ""}${s.editedAt ? `<span class="pill">Corrected by admin</span>` : ""}</div>`).join("") : `<p class="small muted" style="margin:6px 0 0">No login this day.</p>`}</div>
-    <p class="ta-note">Something wrong? Ask your admin to correct it.</p></div>`;
+// client and store without repeating the client's name ("Prism Eye Care", "Jayanagar")
+const taPlace = x => { const c = String(x.clientName || ""), n = String(x.storeName || ""), short = c && n.toLowerCase().startsWith(c.toLowerCase()) ? n.slice(c.length).replace(/^[\s,\-–|:]+/, "") : n; return [c, short].filter(Boolean); };
+const taTags = x => `${taAuto(x) ? `<span class="pill ok">Auto logout</span> ` : ""}${x.editedAt ? `<span class="pill">Corrected by admin</span>` : ""}`;
+const taLine = x => { const [a, b] = taPlace(x), out = taOutMs(x), tags = taTags(x); return `<div class="ta-line"><div class="ta-lh"><div><b>${esc(a || "")}</b>${b ? `<span>${esc(b)}</span>` : ""}</div><em>${out ? taHm(taLen(x)) : "Logged in"}</em></div>
+  <div class="ta-io"><div><span>Login</span><b>${taTime(taMs(x.inAt))}</b></div><div><span>Logout</span><b>${out ? taOutTxt(x) : "Not yet"}</b></div></div>${tags ? `<div>${tags}</div>` : ""}</div>`; };
+function taHistory(){ // the trainer's complete attendance, one month at a time, on the same page
+  const t = TA(), today = taIso(Date.now()), now = today.slice(0,7), all = taMine(), first = all.length ? taDayOf(all[all.length-1]).slice(0,7) : now;
+  if (!t.month || t.month > now || t.month < first) t.month = now;
+  const rows = all.filter(x => taDayOf(x).slice(0,7) === t.month), days = [...new Set(rows.map(taDayOf))].sort().reverse(), past = days.filter(d => d !== today);
+  return `<section class="ta-hist" aria-label="Attendance history"><h3>Attendance history</h3>
+    <div class="ta-mon"><button type="button" data-tamon="-1" aria-label="Previous month" ${t.month <= first ? "disabled" : ""}>‹</button><b>${taDate(t.month + "-01",{month:"long", year:"numeric"})}</b><button type="button" data-tamon="1" aria-label="Next month" ${t.month >= now ? "disabled" : ""}>›</button></div>
+    <div class="ta-tot"><div><b>${days.length}</b><span>Days</span></div><div><b>${rows.length}</b><span>Visits</span></div><div><b>${taHm(rows.reduce((a,x) => a + taLen(x), 0))}</b><span>Total time</span></div></div>
+    ${past.length ? past.map(d => `<div class="ta-hd"><h4>${taDate(d,{weekday:"short", day:"numeric", month:"short"})}</h4>${rows.filter(x => taDayOf(x) === d).reverse().map(x => { const p = taPlace(x), tags = taTags(x); return `<div class="ta-hr"><div><b>${esc(p[0] || "")}</b>${p[1] ? `<span>${esc(p[1])}</span>` : ""}<span class="tm">${taTime(taMs(x.inAt))} to ${taOutTxt(x)}</span>${tags ? `<span>${tags}</span>` : ""}</div><em>${taHm(taLen(x))}</em></div>`; }).join("")}</div>`).join("") : `<p class="small muted" style="margin:0">${t.month === now ? "No earlier attendance this month." : "No attendance in this month."}</p>`}
+    <p class="ta-note">Something wrong? Ask your admin to correct it.</p></section>`;
 }
+const taPinSvg = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>`;
 const taRender = () => { if (S.view === "tclock" || S.view === "tatt") render(); };
 async function taGo(kind, skip){ // kind: "in" or "out"
   const t = TA(); if (t.busy) return; const open = taOpen();
   if (kind === "in" ? !!open : !open) return taRender();
   t.busy = kind; taRender();
-  const r = skip || await taLocate();
-  if (!r.loc && !skip) { t.busy = ""; taRender();
-    return openModal(r.why === "denied" ? "Location is off" : "Location not found", `<p>${r.why === "denied" ? "Allow location for this page in your phone’s browser settings, then try again." : "Move near a window or an open area, switch on GPS, then try again."}</p><p class="small muted">You can still ${kind === "in" ? "log in" : "log out"} without it. Your admin will see that the location was missing.</p>`,
-      [{label:kind === "in" ? "Log in without location" : "Log out without location", cls:"ghost", fn:() => { setTimeout(() => taGo(kind, r)); }}, {label:"Try again", fn:() => { setTimeout(() => taGo(kind)); }}]); }
-  if (taRough(r.loc) && !skip) { t.busy = ""; taRender();
+  const checked = !!(kind === "in" ? byId("stores", t.site)?.geo : taSite(open)), r = skip || await taLocate(checked);
+  if (!r.loc) { t.busy = ""; taRender(); // location is mandatory: without it nothing is saved
+    const what = kind === "in" ? "login" : "logout", ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    return openModal("Switch on your location", `<p><b>Your ${what} is not saved.</b> Location is mandatory to mark your attendance.</p>${r.why === "denied"
+      ? `<ol style="line-height:1.8;padding-left:20px">${ios ? `<li>Open <b>Settings › Privacy &amp; Security › Location Services</b> and switch it on.</li><li>Tap <b>Safari Websites</b> and choose <b>While Using the App</b>, with <b>Precise Location</b> on.</li>` : `<li>Switch on <b>Location</b> on your phone.</li><li>In Chrome, tap the icon to the left of the web address, then <b>Permissions</b>, and allow <b>Location</b>.</li>`}<li>Come back here and tap <b>Try again</b>. If it still doesn’t work, reload this page.</li></ol>`
+      : `<p>Switch on GPS, stand near the entrance or a window, then tap <b>Try again</b>.</p>`}<p class="small muted">Location is read only at login and logout. Your activity and movement are not tracked.</p>`,
+      [{label:"Close", cls:"ghost"}, {label:"Try again", fn:() => { setTimeout(() => taGo(kind)); }}]); }
+  if (checked && taRough(r.loc) && !skip) { t.busy = ""; taRender();
     return openModal("GPS is not accurate enough", `<p>Your phone can place you only to within ${r.loc.acc} m. It should be within ${TA_MAX} m. Switch on <b>Precise location</b>, stand near the entrance or a window, then try again.</p><p class="small muted">You can still ${kind === "in" ? "log in" : "log out"}. Your admin will see that the location was not accurate.</p>`,
       [{label:kind === "in" ? "Log in anyway" : "Log out anyway", cls:"ghost", fn:() => { setTimeout(() => taGo(kind, r)); }}, {label:"Try again", fn:() => { setTimeout(() => taGo(kind)); }}]); }
   try { if (kind === "in") { const st = byId("stores", t.site); await B.trainerIn({storeId:st.id, storeName:st.name || "", clientId:st.clientId || "", clientName:byId("clients", st.clientId)?.name || "", loc:r.loc, why:r.why}); t.again = false; toast("Login saved"); }
@@ -5321,14 +5340,15 @@ AFTER.tclock = () => {
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
     openModal("Add to your phone", ios ? `<ol style="line-height:1.9;padding-left:20px"><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button.</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol><p class="small muted">Sign in once more when you open it from the new icon.</p>` : `<ol style="line-height:1.9;padding-left:20px"><li>Open this page in <b>Chrome</b>.</li><li>Tap the <b>three dots</b> at the top right.</li><li>Choose <b>Add to Home screen</b> or <b>Install app</b>.</li></ol>`, [{label:"OK"}]); };
   if ($("#taAgree")) $("#taAgree").onclick = async e => { e.target.disabled = true; try { await B.trainerConsent(); } catch(x){ toast("Could not save: " + x.message, 5000); e.target.disabled = false; } };
-  document.querySelectorAll("[data-tat]").forEach(b => b.onclick = () => { t.tab = b.dataset.tat; render(); });
-  document.querySelectorAll("[data-tad]").forEach(b => b.onclick = () => { t.day = b.dataset.tad; render(); });
+
+  document.querySelectorAll("[data-tamon]").forEach(b => b.onclick = () => { const d = new Date(t.month + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + +b.dataset.tamon); t.month = d.toISOString().slice(0,7); render(); });
   document.querySelectorAll("[data-tas]").forEach(b => b.onclick = () => { t.site = b.dataset.tas; render(); });
+  if ($("#taCli")) $("#taCli").onchange = e => { t.client = e.target.value; t.site = ""; render(); };
   if ($("#taSel")) $("#taSel").onchange = e => { t.site = e.target.value; render(); };
   if ($("#taMain")) $("#taMain").onclick = () => { const m = taMode();
-    if (m === "ready") taGo("in"); else if (m === "done") { t.again = true; render(); }
+    if (m === "ready") taGo("in"); else if (m === "done") { t.again = true; t.client = t.site = ""; render(); }
     else if (m === "in") { const s = taOpen(); openModal("Log out now?", `<p>${esc(siteTxt(s))}, ${taHm(taLen(s))} so far. Your time and location will be saved.</p>`, [{label:"Stay logged in", cls:"ghost"}, {label:"Logout", fn:() => { setTimeout(() => taGo("out")); }}]); } };
-  if ($("#taMap")) { const m = taMode(), s = taOpen() || (m === "done" ? taMine()[0] : null), site = s ? taSite(s) : byId("stores", t.site)?.geo, c = s && taCheck(s,"in"); taMap($("#taMap"), site, s?.inLoc, c?.bad); }
+  if ($("#taMap")) { const m = taMode(), s = taOpen() || (m === "done" ? taMine()[0] : null), site = s ? taSite(s) : byId("stores", t.site)?.geo, loc = s?.inLoc; taMap($("#taMap"), site, taRough(loc) && site ? null : loc, false); }
   taTick();
 };
 
@@ -5368,10 +5388,10 @@ const taShare = () => `ElearnersForum trainer attendance
 1. Open this link on your phone: ${taLink()}
 2. Sign in with your ElearnersForum username and password.
 3. Tap "Add to phone" to keep it on your home screen like an app.
-4. When you reach the client site, choose the site, tap Login and allow location.
+4. When you reach the client site, choose the client and store, tap Login and allow location.
 5. Tap Logout before you leave. Going to another site? Log out first, then log in there.
 
-Your location is saved only at login and logout.`;
+Location must be switched on to log in and log out. It is read only at those two moments. Your activity and movement are not tracked.`;
 const taLocal = t => t ? new Date(t + TA_OFF).toISOString().slice(0,16) : "";
 AFTER.tatt = () => {
   bindRules(); taClose(); const f = taF(), on = (id, fn) => { const e = $("#"+id); if (e) e.onchange = () => { fn(e.value); render(); }; }, one = b => byId("trainerSessions", b);
