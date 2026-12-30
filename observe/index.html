@@ -5888,12 +5888,12 @@ function renderDashboard(){
   const forms = [...new Set(DB.reports.filter(r=>r.status==="submitted"&&(S.scMode==="person"||r.pct!=null)).map(r=>r.questionnaireName))].sort();
   const head = `<div class="pagehead"><div><h1>Scorecards</h1><p>Interactive client-level and individual performance from submitted observations.</p></div>
     <div class="seg" role="tablist"><button type="button" data-m="client" class="${S.scMode==="client"?"on":""}">Client level</button><button type="button" data-m="person" class="${S.scMode==="person"?"on":""}">Individual</button></div></div>
-    <div class="filters"><select id="scc"><option value="">All clients</option>${clients.map(([k,l])=>`<option value="${esc(k)}" ${k===S.scClient?"selected":""}>${esc(l)}</option>`).join("")}</select>
+    <div class="filters">${S.me.role === "client" ? "" : `<select id="scc"><option value="">All clients</option>${clients.map(([k,l])=>`<option value="${esc(k)}" ${k===S.scClient?"selected":""}>${esc(l)}</option>`).join("")}</select>`}
     <select id="scf"><option value="">All questionnaires</option>${forms.map(f=>`<option value="${esc(f)}" ${f===S.scForm?"selected":""}>${esc(f)}</option>`).join("")}</select>
     <select id="scr">${[["all","All time"],["30","Last 30 days"],["90","Last 90 days"],["365","Last 12 months"]].map(([k,l])=>`<option value="${k}" ${k===S.scRange?"selected":""}>${l}</option>`).join("")}</select>
     ${S.scMode==="person" ? personSelect(rsAll) : ""}</div>`;
   const dl = S.me.role === "admin" ? draftListHTML() : "";
-  if (!(S.scMode==="person" ? rsAll : rs).length) return dl + head + `<div class="card empty">No submitted observations for this selection yet.</div>`;
+  if (!(S.scMode==="person" ? rsAll : rs).length) return dl + head + `<div class="card empty">${S.me.role === "client" ? "No observation reports have been shared with you yet. Your scorecards appear here once ElearnersForum shares reports with you." : "No submitted observations for this selection yet."}</div>`;
   return dl + head + (S.scMode==="client" ? clientCard(rs) : personCard(rs, rsAll));
 }
 function personSelect(rs){
