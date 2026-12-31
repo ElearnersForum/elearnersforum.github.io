@@ -2994,7 +2994,11 @@ let charts = [];
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const rid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
-const byId = (c,id) => DB[c].find(x => x.id === id);
+const byId = (c,id) => DB[c].find(x => x.id === id) || (c === "ieltsSubmissions" ? (DB.ieltsArchived || []).find(x => x.id === id) : undefined);
+// Reset keeps old attempts: they are archived (kept for admin, left out of scores, progress and unlocking)
+let _cleanSubs = null;
+function splitArchived(){ const all = DB.ieltsSubmissions || []; if (all === _cleanSubs) return;
+  DB.ieltsArchived = all.filter(x => x.archived).sort((a, b) => (b.archivedAt || 0) - (a.archivedAt || 0)); DB.ieltsSubmissions = all.filter(x => !x.archived); _cleanSubs = DB.ieltsSubmissions; }
 const nameOf = (c,id,f="name") => (byId(c,id)||{})[f] || "—";
 const fmtDate = t => t ? new Date(t).toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}) : "—";
 const fmtDT = t => t ? new Date(t).toLocaleString("en-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "—";
@@ -6344,8 +6348,8 @@ const listenPill = (x, t) => { const L = listenInfo(x, t); return L ? `<span cla
 // Admin: clear one student's attempts at one test so it starts fresh
 function bindResets(){ document.querySelectorAll("[data-rst]").forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation();
   const [tid, pid] = b.dataset.rst.split("|"), t = byId("ieltsTests", tid), u = pidUser(pid), xs = attemptsOf(tid, pid); if (!t || !u || !xs.length) return;
-  if (!await confirmBox("Reset this test", `Reset <b>${esc(t.title.replace(/^.*?· /, ""))}</b> for <b>${esc(u.name)}</b>?<br><br>This deletes their ${xs.length} attempt${xs.length === 1 ? "" : "s"} at this test, with the answers, scores and feedback. It can’t be undone. The test stays open for them to take again from the start. Their other tests are not affected.`, "Reset test")) return;
-  b.disabled = true; try { for (const x of xs) await B.remove("ieltsSubmissions", x.id); toast(`${t.title.replace(/^.*?· /, "")} reset for ${u.name.split(" ")[0]}`); } catch(err){ toast(err.message || String(err), 5000); b.disabled = false; } }); }
+  if (!await confirmBox("Reset this test", `Reset <b>${esc(t.title.replace(/^.*?· /, ""))}</b> for <b>${esc(u.name)}</b>?<br><br>Their ${xs.length} attempt${xs.length === 1 ? "" : "s"} at this test will be <b>kept in the background</b> with the answers, scores and feedback, and listed under <b>Reset history</b> on their page and in the Excel export. They no longer count towards the student's scores or progress. The test opens again for them to take from the start. Their other tests are not affected.`, "Reset test")) return;
+  b.disabled = true; try { const now = Date.now(); for (const x of xs) await B.update("ieltsSubmissions", x.id, {archived: true, archivedAt: now, archivedBy: S.me.name || "Admin"}); toast(`${t.title.replace(/^.*?· /, "")} reset for ${u.name.split(" ")[0]} — old attempts kept in Reset history`); } catch(err){ toast(err.message || String(err), 5000); b.disabled = false; } }); }
 // Course type: a student is Academic or General Training; older students without one follow their batches' format
 const stuTrack = u => { if (!u) return ""; if (u.track === "academic" || u.track === "general") return u.track;
   const tr = [...new Set(DB.ieltsBatches.filter(b => (u.batchIds || []).includes(b.id)).map(b => b.track))]; return tr.length === 1 && tr[0] !== "both" ? tr[0] : ""; };
@@ -6966,7 +6970,7 @@ function renderIProg(){
       <span class="chev" aria-hidden="true">▾</span></summary>
       <div class="sdet"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;grid-column:1/-1"><button type="button" class="btn sm" data-scard="${esc(u.obsId)}">🎓 Band score card</button><span class="small muted">${byId("ieltsCards", u.obsId) ? `Shared ${esc(fmtDate(byId("ieltsCards", u.obsId).sharedAt))}` : "Not shared yet"}</span></div>${paths.filter(([, p]) => p.length).map(([k, p]) => `<div class="secc" style="--c:${SEGC[k]}"><div class="sech"><span class="kicker">${SEGI[k]} ${esc(segTxt(k))}</span><span class="small muted">${p.filter(r => r.done.length).length} of ${p.length} done</span></div>
         ${p.map(r => { const l = r.done.at(-1), st = r.draft ? "ip" : r.done.length ? "done" : r.unlocked ? "cur" : "lk", best = bestBand(r.done);
-          const acts = `${l ? `<button type="button" class="ibtn" data-mk="${esc(l.id)}" title="Open the latest attempt" aria-label="Open"><svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg></button>` : ""}${isAdm && r.all.length ? `<button type="button" class="ibtn" data-rst="${esc(r.t.id)}|${esc(u.obsId)}" title="Reset: delete this student's attempts at this test" aria-label="Reset"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7 M3 4v5h5"/></svg></button>` : ""}`;
+          const acts = `${l ? `<button type="button" class="ibtn" data-mk="${esc(l.id)}" title="Open the latest attempt" aria-label="Open"><svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg></button>` : ""}${isAdm && r.all.length ? `<button type="button" class="ibtn" data-rst="${esc(r.t.id)}|${esc(u.obsId)}" title="Reset: the student takes this test again; old attempts are kept in Reset history" aria-label="Reset"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7 M3 4v5h5"/></svg></button>` : ""}`;
           const ttl = r.t.title.replace(/^.*?· /, "");
           return `<div class="mini mini2 ${st}"><span class="mn">${st === "done" ? "✓" : st === "lk" ? "🔒" : r.i + 1}</span><span class="mt" title="${esc(ttl)}">${esc(ttl)}</span><span class="mr">${st === "lk" ? "Locked" : st === "ip" ? "In progress" : r.done.length ? `${r.done.length}× · ${scoreTxt(l)}${best !== null ? ` · ${bandTxt(best)}` : ""}` : "Not started"}</span>${l ? listenDot(l, r.t) : ""}${acts ? `<span class="ma">${acts}</span>` : ""}</div>`; }).join("")}</div>`).join("") || `<p class="muted">No tests open for this student yet.</p>`}
         ${(() => { const ms = DB.ieltsModules.filter(coachSees).filter(m => trackFits(m, u) && (m.unlockedBatchIds || []).some(id => (u.batchIds || []).includes(id))).sort(sortTitle); return ms.length ? `<div class="secc" style="--c:#0b2a6f"><div class="sech"><span class="kicker">📚 Course modules</span><span class="small muted">${ms.filter(m => opensOf(u.obsId, m.id)).length} of ${ms.length} opened</span></div>${ms.map(m => { const v = byId("ieltsViews", viewId(u.obsId, m.id));
@@ -7056,6 +7060,11 @@ async function exportIeltsExcel(){
     const keys = Object.keys(rows[0] || {"": ""}); ws["!cols"] = keys.map(k => ({wch: Math.min(40, Math.max(k.length + 2, ...rows.map(rw => String(rw[k] ?? "").length + 1)))}));
     XLSX.utils.book_append_sheet(wb, ws, name); };
   add(coachRows, "Coaches"); add(stuRows, "Students"); add(attRows, "Attempts");
+  if (isAdm) { const arch = (DB.ieltsArchived || []).filter(x => stuPids.has(x.studentPid)).map(x => { const u = pidUser(x.studentPid), t = byId("ieltsTests", x.testId);
+      const b = isLR(x.segment) ? (x.autoMarked ? (x.autoBand ?? suggestBand(x.segment, t?.track || x.track, +x.raw, +x.total)) : null) : (x.released ? x.band : null);
+      return {"Student": u?.name || "", "Section": segTxt(x.segment), "Test": x.testTitle || t?.title || "", "Score": isLR(x.segment) && x.autoMarked ? `${x.raw} / ${x.total}` : "", "Band": band(b),
+        "Submitted": dt(x.submittedAt), "Reset on": dt(x.archivedAt), "Reset by": x.archivedBy || ""}; }).sort((a, b) => a.Student.localeCompare(b.Student));
+    if (arch.length) add(arch, "Reset history"); }
   XLSX.writeFile(wb, `IELTS report ${todayISO()}.xlsx`);
   toast(`Exported ${coachRows.length} coach${coachRows.length === 1 ? "" : "es"}, ${stuRows.length} student${stuRows.length === 1 ? "" : "s"} and ${attRows.length} attempt${attRows.length === 1 ? "" : "s"}`);
 }
@@ -7111,13 +7120,20 @@ function renderIStud(){
   const row = t => { const b = batchVis(t, u), vis = testVisFor(t, u.obsId, u.batchIds), own = (t.showPids || []).includes(u.obsId) || (t.hidePids || []).includes(u.obsId), done = attemptsOf(t.id, u.obsId).filter(y => y.status !== "draft");
     return `<div class="trow" style="grid-template-columns:minmax(0,1.5fr) minmax(0,1.2fr) minmax(220px,auto)"><div class="tt"><b>${esc(t.title.replace(/^.*?· /, ""))}</b><div class="small muted">${esc(trackTxt(t.track))}${done.length ? ` · ${done.length} attempt${done.length === 1 ? "" : "s"}` : ""}</div></div>
       <div class="small">${own ? `<span class="pill ${vis ? "good" : "low"}">${vis ? "Shown" : "Hidden"} for this student</span> <button type="button" class="btn ghost sm" data-sreset="${esc(t.id)}" style="min-height:28px;padding:2px 10px">Use batch setting</button>` : `<span class="muted">Batch setting: ${b ? "visible" : "hidden"}</span>`}</div>
-      <div class="ta">${S.me.role === "admin" && attemptsOf(t.id, u.obsId).length ? `<button type="button" class="ibtn" data-rst="${esc(t.id)}|${esc(u.obsId)}" title="Reset: delete this student's attempts at this test" aria-label="Reset"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7 M3 4v5h5"/></svg></button>` : ""}${toggle(vis, `data-stv="${esc(t.id)}"`, ["Visible", "Hidden"])}</div></div>`; };
+      <div class="ta">${S.me.role === "admin" && attemptsOf(t.id, u.obsId).length ? `<button type="button" class="ibtn" data-rst="${esc(t.id)}|${esc(u.obsId)}" title="Reset: the student takes this test again; old attempts are kept in Reset history" aria-label="Reset"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7 M3 4v5h5"/></svg></button>` : ""}${toggle(vis, `data-stv="${esc(t.id)}"`, ["Visible", "Hidden"])}</div></div>`; };
   return ACC_CSS + `<div class="pagehead"><div><h1>${esc(u.name)}</h1><p>${esc(TRK_SHORT[stuTrack(u)] || "Course type not set")} · ${esc(DB.ieltsBatches.filter(b => (u.batchIds || []).includes(b.id)).map(b => b.name).join(", ") || "No batch")} · ${esc(u.username)}</p></div><div class="btnrow"><button class="btn" data-scard="${esc(u.obsId)}">🎓 Band score card</button><button class="btn ghost" data-v2="istuds">← All students</button></div></div>
   <div class="banner" style="background:var(--tint);border-color:var(--line);color:var(--ink)">Tests follow the batch setting unless you change them here. A change here applies to <b>${esc(u.name.split(" ")[0])}</b> only. Visible tests still open in order: each one after the previous test is submitted.</div>
   ${I_SEGS.map(([k, l]) => { const g = ts.filter(t => t.segment === k); if (!g.length) return ""; const vis = g.filter(t => testVisFor(t, u.obsId, u.batchIds)).length;
     return `<details class="acc" style="--c:${SEGC[k]}" data-suacc="${k}" ${open[k] ? "open" : ""}><summary><span style="font-size:22px">${SEGI[k]}</span><h2>${esc(l)}</h2><span class="cnt">${vis} of ${g.length} visible to ${esc(u.name.split(" ")[0])}</span><span class="chev">▾</span></summary>
       <div class="inner"><div class="btnrow" style="margin-bottom:8px"><button type="button" class="btn sm ghost" data-sall="${k}" data-on="1">Show all</button><button type="button" class="btn sm ghost" data-sall="${k}" data-on="0">Hide all</button><button type="button" class="btn sm ghost" data-sall="${k}" data-on="">Use batch settings</button></div>
-      <div class="tlist">${g.map(row).join("")}</div></div></details>`; }).join("")}`;
+      <div class="tlist">${g.map(row).join("")}</div></div></details>`; }).join("")}
+  ${(() => { if (S.me.role !== "admin") return ""; const ax = (DB.ieltsArchived || []).filter(x => x.studentPid === u.obsId); if (!ax.length) return "";
+    const bandOfX = x => { const t = byId("ieltsTests", x.testId); if (isLR(x.segment)) { if (!x.autoMarked) return ""; const b = x.autoBand ?? suggestBand(x.segment, t?.track || x.track, +x.raw, +x.total); return b === null || b === undefined ? "" : bandTxt(b); } return x.released && x.band !== undefined && x.band !== "" ? bandTxt(x.band) : ""; };
+    return `<details class="acc" style="--c:#64748b" data-suacc="hist" ${open.hist ? "open" : ""}><summary><span style="font-size:22px">🗂</span><h2>Reset history</h2><span class="cnt">${ax.length} earlier attempt${ax.length === 1 ? "" : "s"} kept</span><span class="chev" aria-hidden="true">▾</span></summary>
+      <div class="inner"><div class="small muted" style="margin-bottom:8px">Attempts from before a reset. They don't count towards scores or progress. Only admin sees this.</div>
+      ${ax.map(x => `<div class="trow" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto"><div class="tt"><b>${esc((x.testTitle || "").replace(/^.*?· /, ""))}</b><div class="small muted">${esc(segTxt(x.segment))} · taken ${fmtDate(x.submittedAt || x.startedAt)}</div></div>
+        <div class="small">${isLR(x.segment) && x.autoMarked ? `${esc(x.raw)} / ${esc(x.total)} · ` : ""}${bandOfX(x) ? `Band <b>${bandOfX(x)}</b>` : `<span class="muted">${x.status === "draft" ? "Not submitted" : "Not marked"}</span>`}<div class="muted">Reset ${fmtDate(x.archivedAt)} by ${esc(x.archivedBy || "admin")}</div></div>
+        <div class="ta"><button type="button" class="ibtn" data-mkh="${esc(x.id)}" title="Open this earlier attempt" aria-label="Open"><svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>`).join("")}</div></details>`; })()}`;
 }
 async function setStudentVis(t, u, want){ // want: true / false, or null for the batch setting
   const sp = new Set(t.showPids || []), hp = new Set(t.hidePids || []), pid = u.obsId; sp.delete(pid); hp.delete(pid);
@@ -7132,6 +7148,7 @@ AFTER.istud = () => {
     try { await setStudentVis(t, u, !now); toast(`${t.title.replace(/^.*?· /, "")} ${now ? "hidden from" : "shown to"} ${u.name.split(" ")[0]}`); } catch(e){ toast(e.message, 5000); b.disabled = false; } });
   document.querySelectorAll("[data-sreset]").forEach(b => b.onclick = async () => { b.disabled = true; await setStudentVis(byId("ieltsTests", b.dataset.sreset), u, null); toast("Back to the batch setting"); });
   bindResets(); bindScoreCards();
+  document.querySelectorAll("[data-mkh]").forEach(b => b.onclick = () => { S.mkDirty = false; S.mkHl = null; go("imark", {mk: b.dataset.mkh}); });
   document.querySelectorAll("[data-sall]").forEach(b => b.onclick = async () => { const seg = b.dataset.sall, want = b.dataset.on === "" ? null : b.dataset.on === "1"; b.disabled = true;
     const g = testsSorted().filter(t => t.segment === seg && inTrack(t, u)); for (const t of g) await setStudentVis(t, u, want);
     toast(want === null ? `${segTxt(seg)} back to batch settings` : `All ${segTxt(seg)} tests ${want ? "shown to" : "hidden from"} ${u.name.split(" ")[0]}`); });
@@ -8144,7 +8161,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   await B.start((me, msg) => {
     if (me && xRoles(me).length) me.baseRole = me.role;
     S.me = me; S.loginMsg = msg || ""; if (me && hasRole(me, "coach")) coachSessionStart(me);
-    if (me) { B.subscribe(me, () => { if (me.role === "admin") tagLibraryRoles(); if (!isIeltsRole(me) && me.role !== "client") { convertNatraj(); syncDrafts(); } if (me.role === "admin" || hasRole(me, "coach")) autoMarkAll(); render(); });
+    if (me) { B.subscribe(me, () => { splitArchived(); if (me.role === "admin") tagLibraryRoles(); if (!isIeltsRole(me) && me.role !== "client") { convertNatraj(); syncDrafts(); } if (me.role === "admin" || hasRole(me, "coach")) autoMarkAll(); render(); });
       S.view = me.role === "admin" ? "dashboard" : me.role === "client" ? "chome" : me.role === "coach" ? "iprog" : me.role === "student" ? "iprog" : "observe"; S.formReady = false;
       if (new URLSearchParams(location.search).has("clock")) { if (me.role === "admin") S.view = "tatt"; else if (allRoles(me).includes("observer")) S.view = "tclock"; } }
     else { S.view = null; ALLCOLS.forEach(c => DB[c] = []); }
