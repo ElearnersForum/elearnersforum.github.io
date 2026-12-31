@@ -62,7 +62,7 @@ service cloud.firestore {
     match /sopStore/{id} { allow read: if staff() || teacher() || (client() && sharedWithMe(resource.data.fileId) && get(/databases/$(db)/documents/stores/$(resource.data.storeId)).data.clientId == me().clientId); allow write: if admin(); }
     // footprint of every SOP change: written once, never edited or deleted
     match /sopLog/{id} {
-      allow read: if admin() || (client() && resource.data.clientId == me().clientId);
+      allow read: if admin() || (client() && resource.data.clientId == me().clientId && resource.data.byRole == 'client');
       allow create: if admin() || (client() && request.resource.data.clientId == me().clientId && request.resource.data.byRole == 'client');
       allow update, delete: if false;
     }

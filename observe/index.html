@@ -3361,7 +3361,7 @@ async function FirebaseBackend(cfg){
         unsubs.push(F.onSnapshot(F.doc(fs,"clients",cid), d => { DB.clients = d.exists() ? [{...d.data(), id:d.id}] : []; fn(); }, snapErr("client")));
         unsubs.push(F.onSnapshot(F.query(F.collection(fs,"stores"), F.where("clientId","==",cid)), snap => { DB.stores = toRows(snap); fn(); }, snapErr("stores")));
         unsubs.push(F.onSnapshot(F.query(F.collection(fs,"reports"), F.where("clientId","==",cid), F.where("clientVisible","==",true)), snap => { DB.reports = toRows(snap); fn(); }, snapErr("reports")));
-        unsubs.push(F.onSnapshot(F.query(F.collection(fs,"sopLog"), F.where("clientId","==",cid)), snap => { DB.sopLog = toRows(snap); fn(); }, snapErr("activity")));
+        unsubs.push(F.onSnapshot(F.query(F.collection(fs,"sopLog"), F.where("clientId","==",cid), F.where("byRole","==","client")), snap => { DB.sopLog = toRows(snap); fn(); }, snapErr("activity")));
         return;
       }
       if (asCoach || me.role === "student") { // IELTS app users: only the IELTS data they are allowed to see
@@ -3958,7 +3958,7 @@ function sopLogAdd(cl, action, x, extra){
 }
 const SOP_ACT = {on: "Opted", off: "Opted out", allon: "Opted for all SOPs", alloff: "Opted out of all SOPs", activate: "Activated", deactivate: "Deactivated", allactivate: "Activated all SOPs", alldeactivate: "Deactivated all SOPs", share: "Changed the documents shared"};
 function sopLogHTML(clientId, max){
-  const rows = (DB.sopLog || []).filter(l => l.clientId === clientId).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, max || 50);
+  const rows = (DB.sopLog || []).filter(l => l.clientId === clientId && (S.me?.role === "admin" || l.byRole === "client")).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, max || 50);
   if (!rows.length) return `<div class="small muted" style="padding:4px 0">No changes recorded yet.</div>`;
   const when = t => t ? new Date(t).toLocaleString("en-IN", {day:"numeric", month:"short", hour:"numeric", minute:"2-digit"}) : "";
   const tone = a => /^(on|allon|activate|allactivate)$/.test(a) ? "#15803d" : /^(off|alloff|deactivate|alldeactivate)$/.test(a) ? "#b91c1c" : "#64748b";
@@ -4018,7 +4018,7 @@ function renderCSops(){
     <div class="sopbox">SOPs opted: <b>${nOn}</b> out of <b>${nAv}</b> · <b>${esc(cl.name)}</b></div>
     ${all.length ? sopSearch("Search by code or title, e.g. OPS-001 or repair") : ""}
     ${all.length ? (groups || `<div class="card empty" style="margin-top:12px">Nothing matches “${esc(S.sopQ)}”.</div>`) : `<div class="card empty" style="margin-top:12px">No SOPs have been activated for you yet. ElearnersForum will activate them for you.</div>`}
-    <h2 style="margin:24px 0 8px;font-size:18px">Activity</h2>${sopLogHTML(cl.id, 60)}`;
+    <h2 style="margin:24px 0 8px;font-size:18px">Your activity</h2>${sopLogHTML(cl.id, 60)}`;
 }
 AFTER.csops = () => {
   const qi = $("#sopQ"); if (qi) qi.oninput = () => { S.sopQ = qi.value; const pos = qi.selectionStart; render(); const n = $("#sopQ"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
@@ -8056,7 +8056,7 @@ service cloud.firestore {
     match /sopStore/{id} { allow read: if staff() || teacher() || (client() && sharedWithMe(resource.data.fileId) && get(/databases/$(db)/documents/stores/$(resource.data.storeId)).data.clientId == me().clientId); allow write: if admin(); }
     // footprint of every SOP change: written once, never edited or deleted
     match /sopLog/{id} {
-      allow read: if admin() || (client() && resource.data.clientId == me().clientId);
+      allow read: if admin() || (client() && resource.data.clientId == me().clientId && resource.data.byRole == 'client');
       allow create: if admin() || (client() && request.resource.data.clientId == me().clientId && request.resource.data.byRole == 'client');
       allow update, delete: if false;
     }
