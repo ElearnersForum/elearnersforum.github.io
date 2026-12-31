@@ -4044,7 +4044,7 @@ function clientLoginsModal(cid, msg){
     ${msg ? `<div class="banner" style="margin:0 0 10px">${msg}</div>` : ""}
     ${us.length ? `<div style="display:grid;gap:8px;margin-bottom:14px">${us.map(u => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px">
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(u.name)}</b><span class="small muted">username <b>${esc(u.username)}</b></span><span class="pill ${u.disabled ? "low" : "good"}">${u.disabled ? "Disabled" : "Active"}</span>
-        <button type="button" class="btn ghost sm" style="margin-left:auto" data-cldis="${esc(u.id)}">${u.disabled ? "Enable" : "Disable"}</button></div>
+        <button type="button" class="btn sm" style="margin-left:auto" data-clmsg="${esc(u.id)}">Sign-in message</button><button type="button" class="btn ghost sm" data-cldis="${esc(u.id)}">${u.disabled ? "Enable" : "Disable"}</button></div>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><input type="password" placeholder="New password (6+ characters)" data-clpw="${esc(u.id)}" style="flex:1 1 200px" autocomplete="new-password"><button type="button" class="btn ghost sm" data-clset="${esc(u.id)}">Set new password</button></div></div>`).join("")}</div>` : `<p class="muted small">No logins yet for this client.</p>`}
     <h3 style="margin:6px 0 8px;font-size:16px">Add a login</h3>
     <label class="f">Name</label><input type="text" id="clN" placeholder="e.g. Owner’s name">
@@ -4055,12 +4055,26 @@ function clientLoginsModal(cid, msg){
       if (!n || !u || !p) { er.textContent = "Fill in name, username and password."; return false; }
       if (p.length < 6) { er.textContent = "The password needs at least 6 characters."; return false; }
       try { await B.createUser({name: n, username: u, role: "client", clientId: cid, clientName: cl.name}, p); } catch(e){ er.textContent = e.message || String(e); return false; }
-      setTimeout(() => clientLoginsModal(cid, `Login created for <b>${esc(n)}</b>. Share the username and password with them; they sign in at www.elearnersforum.com/observe.`), 50); }}]);
+      setTimeout(() => clientSignInMessage({name: n, username: u}, cl, p), 50); }}]);
   document.querySelectorAll("[data-cldis]").forEach(b => b.onclick = async () => { const u = byId("users", b.dataset.cldis); if (!u) return;
     try { await B.setDisabled(u, !u.disabled); clientLoginsModal(cid, `${esc(u.name)} ${u.disabled ? "enabled" : "disabled"}.`); } catch(e){ toast(e.message || String(e)); } });
   document.querySelectorAll("[data-clset]").forEach(b => b.onclick = async () => { const u = byId("users", b.dataset.clset), p = document.querySelector(`[data-clpw="${CSS.escape(b.dataset.clset)}"]`)?.value || "";
     if (p.length < 6) { toast("The password needs at least 6 characters."); return; }
-    try { await B.resetPassword(u, p); clientLoginsModal(cid, `New password set for <b>${esc(u.name)}</b>.`); } catch(e){ toast(e.message || String(e)); } });
+    try { await B.resetPassword(u, p); clientSignInMessage(u, cl, p); } catch(e){ toast(e.message || String(e)); } });
+  document.querySelectorAll("[data-clmsg]").forEach(b => b.onclick = () => { const u = byId("users", b.dataset.clmsg); if (u) clientSignInMessage(u, cl); });
+}
+/* sign-in message for a client login: same pattern as the IELTS sign-in message */
+function clientSignInMessage(u, cl, pw){
+  const first = String(u.name || "").trim().split(/\s+/)[0] || "there";
+  const build = p => `Hello ${first},\n\nYour ElearnersForum client sign-in for ${cl.name} is ready.\n\nLink: ${appLink()}?u=${u.username}\nUsername: ${u.username}\nPassword: ${p || "(shared separately)"}\n\nOnce signed in you can:\n• choose the SOPs you want for your stores\n• see your store scorecards\n• read the observation reports we share with you\n\nPlease keep your password private.\n\nTeam ElearnersForum\nwww.elearnersforum.com`;
+  openModal("Sign-in message", `${pw ? `<div class="banner" style="margin:0 0 10px">Sign-in ready for <b>${esc(u.name)}</b>. The password is filled in below; it isn’t shown again after you close this.</div>` : `<label class="f" for="csmPw" style="margin-top:0">Password to include</label><input type="text" id="csmPw" autocomplete="off" placeholder="Type the password you set for ${esc(first)}"><div class="hint">Passwords aren’t stored in the app, so type the one you set. Forgotten it? Close this, type a new one under Client logins and press Set new password: the message then opens with the new password filled in.</div>`}
+    <label class="f" for="csmMsg" ${pw ? `style="margin-top:0"` : ""}>You can edit it before sending</label><textarea id="csmMsg" style="min-height:300px;font-size:14px">${esc(build(pw))}</textarea>
+    <label class="f" for="csmPh">Client’s WhatsApp number (optional, with country code)</label><input type="text" id="csmPh" inputmode="tel" placeholder="+91 98xxxxxxxx" value="${esc(u.phone || "")}">`,
+    [{label: "Close", cls: "ghost"},
+     {label: "Open in email", cls: "ghost", fn: () => { location.href = "mailto:?subject=" + encodeURIComponent("Your ElearnersForum client sign-in") + "&body=" + encodeURIComponent($("#csmMsg").value); return false; }},
+     {label: "Open in WhatsApp", cls: "ghost", fn: () => { let ph = $("#csmPh").value.replace(/\D/g, ""); if (ph.length === 10) ph = "91" + ph; window.open("https://wa.me/" + ph + "?text=" + encodeURIComponent($("#csmMsg").value), "_blank", "noopener"); return false; }},
+     {label: "Copy message", fn: async () => { try { await navigator.clipboard.writeText($("#csmMsg").value); toast("Copied — paste it into WhatsApp or email"); } catch(e){ $("#csmMsg").select(); toast("Press Ctrl+C / Cmd+C to copy"); } return false; }}]);
+  const ip = $("#csmPw"); if (ip) ip.oninput = () => { $("#csmMsg").value = build(ip.value.trim()); };
 }
 /* ---- admin: which reports a client can see ---- */
 const cvSwitch = r => `<label class="sw cvsw" title="${r.clientVisible ? "Client can see this report" : "Hidden from the client"}" onclick="event.stopPropagation()"><input type="checkbox" data-cvr="${esc(r.id)}" ${r.clientVisible ? "checked" : ""} aria-label="Client can see this report"><span></span></label>`;
