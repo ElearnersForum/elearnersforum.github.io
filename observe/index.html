@@ -6765,11 +6765,11 @@ function renderICoaches(){
     return `<details class="cocard" data-coid="${esc(u.id)}" ${open[u.id] ? "open" : ""}><summary>
       <span class="av">${esc((u.name || "?").replace(/\(.*?\)/g, "").trim().split(/\s+/).map(x => x[0]).slice(0, 2).join("").toUpperCase())}</span>
       <span class="who"><b>${esc(u.name)}</b><span class="small muted">@${esc(u.username)} · ${cb.length ? cb.map(b => esc(b.name)).join(", ") : "No batch yet"}</span></span>
-      <span class="kv"><span class="small muted">Students</span><b>${studs.length}</b><span class="small muted" style="font-size:11px">${studs.filter(x => stuTrack(x) === "academic").length} Ac · ${studs.filter(x => stuTrack(x) === "general").length} GT</span></span>
-      <span class="kv"><span class="small muted">Attempts</span><b>${atts}</b></span>
-      <span class="kv"><span class="small muted">Avg band</span><b>${ov === null ? "—" : bandTxt(ov)}</b></span>
+      <span class="kv k1"><span class="small muted">Students</span><b>${studs.length}</b><span class="small muted" style="font-size:11px">${studs.filter(x => stuTrack(x) === "academic").length} Ac · ${studs.filter(x => stuTrack(x) === "general").length} GT</span></span>
+      <span class="kv k2"><span class="small muted">Attempts</span><b>${atts}</b></span>
+      <span class="kv k3"><span class="small muted">Avg band</span><b>${ov === null ? "—" : bandTxt(ov)}</b></span>
       <span class="kv wide"><span class="small muted">Last sign-in</span><b style="font-size:13.5px">${lastIn ? esc(fmtDT(lastIn.loginAt)) : "Never"}</b></span>
-      <span>${u.disabled ? `<span class="pill low">Disabled</span>` : `<span class="pill good">Active</span>`}${u.aiAccess ? ` <span class="pill" title="This coach can use the AI suggestion for Writing" style="background:#f3e8ff;color:#6d28d9">✨ AI</span>` : ""}</span><span class="chev" aria-hidden="true">▾</span></summary>
+      <span class="stt">${u.disabled ? `<span class="pill low">Disabled</span>` : `<span class="pill good">Active</span>`}${u.aiAccess ? ` <span class="pill" title="This coach can use the AI suggestion for Writing" style="background:#f3e8ff;color:#6d28d9">✨ AI</span>` : ""}</span><span class="chev" aria-hidden="true">▾</span></summary>
       <div class="codet">
         <div class="btnrow" style="margin:0 0 12px"><button class="btn ghost sm" data-ipe="${esc(u.id)}">Edit coach</button><button class="btn ghost sm" data-ipas="${esc(u.id)}">👥 Assign students</button><button class="btn sm ${u.aiAccess ? "" : "ghost"}" data-ipai="${esc(u.id)}" title="Let this coach use the AI suggestion when marking Writing">✨ AI support: ${u.aiAccess ? "On" : "Off"}</button><button class="btn ghost sm" data-ipp="${esc(u.id)}">Reset password</button><button class="btn ghost sm" data-ipm="${esc(u.id)}">Sign-in message</button><button class="btn ghost sm" data-ipo="${esc(u.id)}">${u.disabled ? "Enable" : "Disable"}</button><button class="btn danger sm" data-ipd="${esc(u.id)}">Remove coach</button></div>
         <div class="segrow" style="margin-bottom:10px"><div class="seg"><button type="button" class="segb" data-cotab="${esc(u.id)}|s" aria-pressed="${t === "s"}">Students & scores <small>${studs.length}</small></button><button type="button" class="segb" data-cotab="${esc(u.id)}|l" aria-pressed="${t === "l"}">Sign-in & sign-out <small>${ses.length}</small></button></div></div>
@@ -6802,6 +6802,15 @@ function renderICoaches(){
     .stu .cocard summary{grid-template-columns:auto repeat(3,minmax(0,1fr)) auto}.stu .cocard summary .who{grid-column:2/5}.stu .cocard summary .kv{grid-row:2}.stu .cocard summary .kv.wide{grid-column:2/5;grid-row:3}.stu .cocard summary>span:nth-last-child(2){grid-column:5;grid-row:1}.stu .cocard summary .chev{grid-column:5;grid-row:2}
     .stu .coh{display:none}.stu .cor,.stu .cotbl.lg .cor{grid-template-columns:repeat(3,minmax(0,1fr))}.stu .cor>span:first-child{grid-column:1/-1}.stu .cor>span:nth-child(2){grid-column:1/-1}
     .stu .cor>span[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted);font-weight:600}}
+  @media(max-width:1000px){.stu .cocard summary{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px;padding:14px}
+    .stu .cocard summary .av{grid-column:1;grid-row:1;width:40px;height:40px}
+    .stu .cocard summary .who{grid-column:1/4;grid-row:1;padding:0 26px 0 50px;min-height:40px;justify-content:center}.stu .cocard summary .who b{font-size:16px}
+    .stu .cocard summary .chev{grid-column:3;grid-row:1;justify-self:end;align-self:center}
+    .stu .cocard summary>span.stt{grid-column:1/4;grid-row:2;display:flex;gap:6px;flex-wrap:wrap;padding-left:50px}
+    .stu .cocard summary .kv{grid-row:3;align-self:stretch;background:#f5f8fe;border-radius:10px;padding:8px 10px;min-width:0}.stu .cocard summary .kv b{font-size:17px;line-height:1.2}
+    .stu .cocard summary .kv.k1{grid-column:1}.stu .cocard summary .kv.k2{grid-column:2}.stu .cocard summary .kv.k3{grid-column:3}
+    .stu .cocard summary .kv.wide{grid-column:1/4;grid-row:4;flex-direction:row;align-items:baseline;justify-content:space-between;gap:8px}
+    .stu .codet{padding:12px 14px 14px}}
   </style><div class="stu">
   <div class="pagehead"><div><h1>Coaches</h1><p>Each coach’s students, their average scores and attempts, and when the coach signed in and out. Tap a coach to open the details.</p></div><button class="btn" data-ipadd="coach">+ Add coach</button></div>
   ${cs.length ? cs.map(card).join("") : `<div class="empty2"><div style="font-size:40px">🧑‍🏫</div><h2>No coaches yet</h2><p>Add a coach and choose the batches they run.</p></div>`}</div>`;
